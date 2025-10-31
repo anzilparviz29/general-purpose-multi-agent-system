@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+fronend/.next/
+fronend/node_modules/
+fronend/package-lock.json
+fronend/yarn.lock
+fronend/pnpm-lock.yaml

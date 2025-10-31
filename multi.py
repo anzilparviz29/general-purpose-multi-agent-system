@@ -370,32 +370,51 @@ class DAGNode:
 
 
 class Orchestrator:
-    def __init__(self, nodes: Dict[str, DAGNode], start: str, max_steps: int = 20):
-
+    def __init__(
+        self,
+        nodes: Dict[str, DAGNode],
+        start: str,
+        max_steps: int = 20,
+        event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ):
         self.nodes = nodes
         self.start = start
         self.max_steps = max_steps
-       
+        self.event_callback = event_callback
 
     def run(self, task: Dict[str, Any]) -> Dict[str, Any]:
         shared_state: Dict[str, Any] = {"trace_id": f"tr_{int(time.time())}"}
-       
+        events: List[Dict[str, Any]] = shared_state.setdefault("_events", [])
+
+        def emit(event_type: str, **data: Any) -> None:
+            event = {"type": event_type, "timestamp": time.time(), **data}
+            events.append(event)
+            if self.event_callback:
+                self.event_callback(event)
+
         steps = 0
         node_name = self.start
-        print(f"[TRACE] Starting trace_id={shared_state['trace_id']}")
-
-        
+        trace_id = shared_state["trace_id"]
+        print(f"[TRACE] Starting trace_id={trace_id}")
+        emit("trace_started", trace_id=trace_id, task=task)
 
         while node_name and steps < self.max_steps:
             node = self.nodes[node_name]
+            emit("node_started", node=node_name, step=steps + 1)
             outcome, _ = node.run(task, shared_state)
             steps += 1
-           
+            emit(
+                "node_completed",
+                node=node_name,
+                step=steps,
+                outcome=outcome,
+                output=shared_state.get(f"{node_name}_output"),
+            )
 
-            # Choose next node via transitions
             trans = node.transitions.get(outcome) or node.transitions.get("*")
             if trans is None:
                 print(f"[HALT] No transition for outcome '{outcome}' from node '{node_name}'.")
+                emit("halted", node=node_name, outcome=outcome, reason="missing_transition")
                 break
 
             next_val = trans.next_node
@@ -406,11 +425,15 @@ class Orchestrator:
 
             if node_name == "DONE":
                 print("[DONE] Reached terminal state.")
+                emit("trace_completed", trace_id=trace_id, steps=steps, status="done")
                 break
 
         if steps >= self.max_steps:
             print("[CIRCUIT BREAKER] Max steps reached; halting.")
-           
+            emit("trace_completed", trace_id=trace_id, steps=steps, status="circuit_breaker")
+        elif node_name != "DONE":
+            emit("trace_completed", trace_id=trace_id, steps=steps, status="halted")
+
         return shared_state
 
 
@@ -602,7 +625,76 @@ def build_task_from_inputs(question: Optional[str], task_json_path: Optional[str
     return base_task
 
 
+def run_server(host: str, port: int, default_mock: bool) -> None:
+    """Expose a simple JSON API that the Next.js frontend can consume."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+    class AgentAPI(BaseHTTPRequestHandler):
+        def _send(self, status: int, body: Dict[str, Any]) -> None:
+            payload = json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+            self.end_headers()
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path != "/run":
+                self.send_error(404, "Not Found")
+                return
+
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                payload = json.loads(raw.decode("utf-8") or "{}")
+            except json.JSONDecodeError:
+                self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                return
+
+            question = payload.get("question") or None
+            dry_run = bool(payload.get("dry_run", default_mock))
+            skip_tests = bool(payload.get("skip_tests", True))
+
+            try:
+                if not skip_tests:
+                    run_self_tests()
+
+                orch = build_system(force_mock=dry_run)
+                task = build_task_from_inputs(question, None)
+                shared_state = orch.run(task)
+                self._send(
+                    200,
+                    {
+                        "success": True,
+                        "events": shared_state.get("_events", []),
+                        "shared_state": shared_state,
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._send(500, {"success": False, "error": str(exc)})
+
+        def log_message(self, fmt: str, *args: Any) -> None:  # noqa: N802
+            print(f"[SERVER] {self.address_string()} {self.command} {self.path} -> {fmt % args}")
+
+    server = ThreadingHTTPServer((host, port), AgentAPI)
+    print(f"[SERVER] API listening on http://{host}:{port}/run (mock default={default_mock})")
+    print("[SERVER] Press Ctrl+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[SERVER] Shutting down…")
+    finally:
+        server.server_close()
 
 
 def main():
@@ -611,17 +703,20 @@ def main():
     parser.add_argument("--question", type=str, help="Ask the agents to answer this free-form question")
     parser.add_argument("--task-json", type=str, help="Path to JSON file describing the task payload")
     parser.add_argument("--skip-tests", action="store_true", help="Skip built-in mock self-tests")
-   
+    parser.add_argument("--server", action="store_true", help="Launch JSON API server for the frontend")
+    parser.add_argument("--host", default="127.0.0.1", help="Server host (default 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Server port (default 8000)")
+
     args = parser.parse_args()
 
-    
+    if args.server:
+        run_server(host=args.host, port=args.port, default_mock=args.dry_run)
+        return
 
-    # If user only wants tests, allow: python file.py --dry-run then run
     if not args.skip_tests:
         run_self_tests()
 
     orch = build_system(force_mock=args.dry_run)
-
     task = build_task_from_inputs(args.question, args.task_json)
 
     if args.question:
@@ -630,10 +725,13 @@ def main():
         print(f"\n[INFO] Running orchestrator with task loaded from {args.task_json}\n")
 
     final_state = orch.run(task)
+    events = final_state.get("_events", [])
 
     print("\n================= FINAL STATE =================")
-    print(json.dumps(final_state, indent=2))
-   
+    printable = {k: v for k, v in final_state.items() if k != "_events"}
+    print(json.dumps(printable, indent=2))
+    if events:
+        print(f"\n[INFO] Captured {len(events)} agent events. Launch --server and the frontend to visualize.")
 
 
 if __name__ == "__main__":
