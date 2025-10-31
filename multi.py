@@ -697,6 +697,27 @@ def run_server(host: str, port: int, default_mock: bool) -> None:
         server.server_close()
 
 
+def prewarm_ollama(host: Optional[str], model: Optional[str]) -> bool:
+    """Ping the Ollama model so it loads into memory before real work."""
+    print("[PREWARM] Warming up Ollama…")
+    client = QwenClient(host=host, model=model, request_timeout=90.0, max_retries=3)
+    if client.mode != "ollama":
+        print("[PREWARM] Ollama not reachable (client fell back to mock mode).")
+        return False
+
+    system_prompt = "You are a readiness probe. Confirm the model is loaded."
+    user_prompt = "Reply with a short acknowledgment that you are ready."
+
+    try:
+        reply = client._ollama_chat(system_prompt, user_prompt, require_json=False)  # noqa: SLF001
+        snippet = reply.strip().splitlines()[0] if reply else "(empty response)"
+        print(f"[PREWARM] Ollama responded: {snippet}")
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[PREWARM] Warm-up failed: {exc}")
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Orchestrator + DAG for Qwen (Ollama or mock)")
     parser.add_argument("--dry-run", action="store_true", help="Force mock mode (no Ollama calls)")
@@ -704,10 +725,15 @@ def main():
     parser.add_argument("--task-json", type=str, help="Path to JSON file describing the task payload")
     parser.add_argument("--skip-tests", action="store_true", help="Skip built-in mock self-tests")
     parser.add_argument("--server", action="store_true", help="Launch JSON API server for the frontend")
+    parser.add_argument("--prewarm", action="store_true", help="Send a warm-up request to Ollama and exit")
     parser.add_argument("--host", default="127.0.0.1", help="Server host (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Server port (default 8000)")
 
     args = parser.parse_args()
+
+    if args.prewarm:
+        ok = prewarm_ollama(os.getenv("OLLAMA_HOST"), os.getenv("QWEN_MODEL"))
+        raise SystemExit(0 if ok else 1)
 
     if args.server:
         run_server(host=args.host, port=args.port, default_mock=args.dry_run)
