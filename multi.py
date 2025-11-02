@@ -1,11 +1,13 @@
 """
-General-Purpose Multi‑Agent System (Orchestrator + DAG) for Qwen (Ollama‑ready)
+General-Purpose Multi‑Agent System (Orchestrator + DAG) for Azure OpenAI & Qwen
 -------------------------------------------------------------------------------
-Single-file, dependency-light reference implementation. Now resilient to a missing
-or unreachable Ollama service by falling back to a deterministic **mock** mode.
+Single-file, dependency-light reference implementation. Prefers Azure OpenAI and
+falls back to Ollama or a deterministic **mock** mode when network models are
+unavailable.
 
 What you get:
-- **Ollama client** for qwen2.5:7b with health‑check and retries
+- **Azure OpenAI client** driven by deployment/env configuration
+- **Ollama client** for qwen2.5:7b with health-check and retries
 - **Automatic fallback** to mock outputs when Ollama is down (or use --dry-run)
 - Five agents: Planner, Researcher, Synthesizer, Executor, Reviewer
 - Orchestrator running a small **DAG** with branching & halting
@@ -15,16 +17,19 @@ What you get:
 - **Self-tests** you can run without Ollama
 
 How to use:
-1) (Optional real LLM) Start Ollama and pull a model:
+1) (Preferred) Provide Azure OpenAI env vars (see `.env` examples).
+2) (Optional fallback) Start Ollama and pull a model:
    - `ollama serve`
    - `ollama pull qwen2.5:7b`
-2) Run the demo (auto-fallback if Ollama is unreachable):
-   - `python orchestrator_dag_qwen3.py`
-3) Force dry run (mock only):
-   - `python orchestrator_dag_qwen3.py --dry-run`
+3) Run the demo (auto-fallback if Azure/Ollama are unreachable):
+   - `python multi.py`
+4) Force dry run (mock only):
+   - `python multi.py --dry-run`
    - or `export DRY_RUN=1`
 
 Config via env:
+- `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT_NAME`
+- `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`
 - `OLLAMA_HOST` (default `http://127.0.0.1:11434`)
 - `QWEN_MODEL`  (default `qwen2.5:7b`)
 - `DRY_RUN=1`   (force mock mode)
@@ -32,15 +37,145 @@ Config via env:
 from __future__ import annotations
 
 import argparse
+import re
 import json
 import os
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+# -----------------------------
+# Lightweight .env loader (so we can share Azure keys)
+# -----------------------------
+
+
+def load_env_file(path: Path) -> None:
+    if not path.exists():
+        return
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            if not key or key in os.environ:
+                continue
+            value = value.strip().strip('"').strip("'")
+            os.environ[key] = value
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] Could not load env file {path}: {exc}")
+
+
+CURRENT_DIR = Path(__file__).resolve().parent
+PARENT_DIR = CURRENT_DIR.parent
+for candidate in (CURRENT_DIR / ".env", PARENT_DIR / "aero-monitor" / ".env"):
+    load_env_file(candidate)
+
 
 # -----------------------------
 # Utilities
 # -----------------------------
+
+
+def extract_json_payload(raw: str) -> Optional[str]:
+    """Return best-effort JSON object/array substring from raw text."""
+    if not raw:
+        return None
+    text = raw.strip()
+    # Strip Markdown fences if present
+    if text.startswith("```"):
+        fence_match = re.match(r"```(?:json)?\s*(.*)```", text, flags=re.DOTALL | re.IGNORECASE)
+        if fence_match:
+            text = fence_match.group(1).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1:
+        if end >= start:
+            candidate = text[start : end + 1]
+            return candidate
+        # No closing brace – return remainder for repair attempts
+        return text[start:]
+    # Fall back to array extraction
+    start = text.find("[")
+    end = text.rfind("]")
+    if start != -1:
+        if end >= start:
+            candidate = text[start : end + 1]
+            return candidate
+        return text[start:]
+    return None
+
+
+def _has_unclosed_quote(text: str) -> bool:
+    in_string = False
+    escape = False
+    for ch in text:
+        if escape:
+            escape = False
+            continue
+        if ch == "\\":
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+    return in_string
+
+
+def _strip_trailing_commas(text: str) -> str:
+    trimmed = text.rstrip()
+    while trimmed.endswith(","):
+        trimmed = trimmed[:-1].rstrip()
+    return trimmed
+
+
+def _missing_closers(text: str) -> str:
+    stack: List[str] = []
+    in_string = False
+    escape = False
+    for ch in text:
+        if escape:
+            escape = False
+            continue
+        if ch == "\\":
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch == "{":
+            stack.append("}")
+        elif ch == "[":
+            stack.append("]")
+        elif ch in ("}", "]"):
+            if stack and stack[-1] == ch:
+                stack.pop()
+    return "".join(reversed(stack))
+
+
+def repair_json_payload(text: str) -> Optional[str]:
+    candidate = text.strip()
+    if not candidate:
+        return None
+    candidate = candidate.replace("“", '"').replace("”", '"').replace("’", "'")
+    if candidate[0] not in "{[":
+        brace_index = candidate.find("{")
+        bracket_index = candidate.find("[")
+        indices = [idx for idx in (brace_index, bracket_index) if idx != -1]
+        if not indices:
+            return None
+        candidate = candidate[min(indices) :].strip()
+    while _has_unclosed_quote(candidate):
+        candidate += '"'
+    candidate = _strip_trailing_commas(candidate)
+    missing = _missing_closers(candidate)
+    if missing:
+        candidate = f"{candidate}{missing}"
+    return candidate if candidate else None
+
 
 class JSONSchemaError(Exception):
     pass
@@ -79,13 +214,14 @@ def validate_json_schema(obj: Dict[str, Any], schema: Dict[str, Any], path: str 
 
 
 # -----------------------------
-# Qwen Client (Ollama with safe fallback to mock)
+# Qwen Client (Azure OpenAI or Ollama with safe fallback to mock)
 # -----------------------------
 
 class QwenClient:
-    """Ollama-backed client for Qwen models with auto-fallback to mock.
+    """Universal LLM client that prefers Azure OpenAI, falls back to Ollama, then mock.
 
     Modes:
+      - "azure":  use Azure OpenAI Chat Completions
       - "ollama": use Ollama /api/chat
       - "mock":   deterministic JSON suitable for dry-run & tests
     """
@@ -102,6 +238,13 @@ class QwenClient:
         self.model = model or os.getenv("QWEN_MODEL", "qwen2.5:7b")
         self.temperature = temperature
         self.host = host or os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
+
+        # Azure OpenAI configuration (preferred if available)
+        self.azure_endpoint = (os.getenv("AZURE_OPENAI_ENDPOINT") or "").rstrip("/")
+        self.azure_deployment = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME")
+        self.azure_api_key = os.getenv("AZURE_OPENAI_API_KEY")
+        self.azure_api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
+
         timeout_override = os.getenv("OLLAMA_TIMEOUT") or os.getenv("OLLAMA_REQUEST_TIMEOUT")
         if timeout_override:
             try:
@@ -120,11 +263,30 @@ class QwenClient:
                 self.max_retries = max_retries
         else:
             self.max_retries = max_retries
+        tokens_override = (
+            os.getenv("AZURE_OPENAI_MAX_TOKENS")
+            or os.getenv("OLLAMA_NUM_PREDICT")
+            or os.getenv("OLLAMA_MAX_TOKENS")
+        )
+        self.default_max_tokens: Optional[int] = None
+        if tokens_override:
+            try:
+                parsed = int(tokens_override)
+                if parsed > 0:
+                    self.default_max_tokens = parsed
+            except ValueError:
+                print(f"[WARN] Invalid max token override '{tokens_override}'. Ignoring.")
         # Decide mode
-        self.mode = "mock" if (force_mock or os.getenv("DRY_RUN") == "1") else "ollama"
-        if self.mode == "ollama" and not self._ollama_healthy():
-            print(f"[WARN] Ollama at {self.host} is unreachable or has no models – switching to mock mode.")
+        explicit_mock = force_mock or os.getenv("DRY_RUN") == "1"
+        if explicit_mock:
             self.mode = "mock"
+        elif self.azure_endpoint and self.azure_deployment and self.azure_api_key:
+            self.mode = "azure"
+        else:
+            self.mode = "ollama"
+            if not self._ollama_healthy():
+                print(f"[WARN] Ollama at {self.host} is unreachable or has no models – switching to mock mode.")
+                self.mode = "mock"
 
     # -------- internal helpers --------
     def _ollama_healthy(self) -> bool:
@@ -140,8 +302,18 @@ class QwenClient:
         except Exception:
             return False
 
-    def _ollama_chat(self, system_prompt: str, user_prompt: str, require_json: bool) -> str:
+    def _ollama_chat(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        require_json: bool,
+        max_output_tokens: Optional[int] = None,
+    ) -> str:
         import urllib.request
+        options: Dict[str, Any] = {"temperature": self.temperature}
+        num_predict = max_output_tokens or self.default_max_tokens
+        if num_predict:
+            options["num_predict"] = num_predict
         payload = {
             "model": self.model,
             "messages": [
@@ -149,7 +321,7 @@ class QwenClient:
                 {"role": "user", "content": user_prompt},
             ],
             **({"format": "json"} if require_json else {}),
-            "options": {"temperature": self.temperature},
+            "options": options,
             "stream": False,
         }
         data = json.dumps(payload).encode("utf-8")
@@ -177,10 +349,79 @@ class QwenClient:
             f"Failed to call Ollama at {self.host}. Is ollama running and the model pulled? Error: {last_err}"
         )
 
-    def _mock_json(self, system_prompt: str, schema_hint: Optional[Dict[str, Any]]) -> str:
-        # Heuristic by role keyword in system prompt
+    def _azure_chat(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        require_json: bool,
+        max_output_tokens: Optional[int] = None,
+    ) -> str:
+        import urllib.request
+        import urllib.error
+
+        if not (self.azure_endpoint and self.azure_deployment and self.azure_api_key):
+            raise RuntimeError("Azure OpenAI configuration missing required values.")
+
+        url = (
+            f"{self.azure_endpoint}/openai/deployments/"
+            f"{self.azure_deployment}/chat/completions?api-version={self.azure_api_version}"
+        )
+        payload: Dict[str, Any] = {
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": self.temperature,
+        }
+        token_limit = max_output_tokens or self.default_max_tokens or 2048
+        payload["max_tokens"] = max(1, int(token_limit))
+        if require_json:
+            payload["response_format"] = {"type": "json_object"}
+
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            url=url,
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "api-key": self.azure_api_key,
+            },
+            method="POST",
+        )
+
+        last_err: Optional[Exception] = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.request_timeout) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                choices = payload.get("choices")
+                if not choices:
+                    raise RuntimeError("Azure OpenAI response missing choices.")
+                msg = choices[0].get("message", {}).get("content", "")
+                if not isinstance(msg, str):
+                    raise RuntimeError("Azure OpenAI response missing message.content.")
+                return msg
+            except urllib.error.HTTPError as http_err:
+                body = http_err.read().decode("utf-8", errors="ignore")
+                last_err = RuntimeError(f"HTTP {http_err.code}: {body or http_err.reason}")
+            except Exception as err:  # noqa: BLE001
+                last_err = err
+            if attempt < self.max_retries:
+                print(f"[WARN] Azure OpenAI call failed (attempt {attempt}/{self.max_retries}): {last_err}")
+                time.sleep(0.5 * attempt)
+        raise RuntimeError(f"Failed to call Azure OpenAI deployment '{self.azure_deployment}': {last_err}")
+
+    def _mock_json(self, system_prompt: str, schema_hint: Optional[Dict[str, Any]], role: Optional[str]) -> str:
+        match_role = (role or "").lower()
+        if not match_role and system_prompt:
+            # Fallback to basic heuristics for legacy callers
+            lowered = system_prompt.lower()
+            for candidate in ("planner", "researcher", "synthesizer", "executor", "reviewer"):
+                if candidate in lowered:
+                    match_role = candidate
+                    break
         if schema_hint:
-            if "Planner" in system_prompt:
+            if match_role == "planner":
                 out = {
                     "steps": [
                         {"id": "S1", "owner": "Researcher", "goal": "Gather facts and sources"},
@@ -192,7 +433,7 @@ class QwenClient:
                     "notes": "Focus on citations and acceptance criteria."
                 }
                 return json.dumps(out)
-            if "Researcher" in system_prompt:
+            if match_role == "researcher":
                 out = {
                     "findings": [
                         {"claim": "Use orchestrator + DAG for reliability.", "source": "design-notes"},
@@ -204,7 +445,7 @@ class QwenClient:
                     ]
                 }
                 return json.dumps(out)
-            if "Synthesizer" in system_prompt:
+            if match_role == "synthesizer":
                 out = {
                     "draft": "Solution: Orchestrator drives a DAG (Planner→Researcher→Synthesizer→Executor→Reviewer).",
                     "sections": [
@@ -213,7 +454,7 @@ class QwenClient:
                     ]
                 }
                 return json.dumps(out)
-            if "Executor" in system_prompt:
+            if match_role == "executor":
                 out = {
                     "actions": [
                         {"tool": "echo", "args": {"message": "Dry-run executor"}, "status": "ok"}
@@ -221,7 +462,7 @@ class QwenClient:
                     "artifacts": []
                 }
                 return json.dumps(out)
-            if "Reviewer" in system_prompt:
+            if match_role == "reviewer":
                 out = {
                     "approved": True,
                     "issues": [],
@@ -231,18 +472,48 @@ class QwenClient:
         return "{}"
 
     # -------- public API --------
-    def call(self, system_prompt: str, user_prompt: str, schema_hint: Optional[Dict[str, Any]] = None) -> str:
+    def call(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        schema_hint: Optional[Dict[str, Any]] = None,
+        max_output_tokens: Optional[int] = None,
+        role: Optional[str] = None,
+    ) -> str:
         require_json = schema_hint is not None
         if self.mode == "mock":
-            return self._mock_json(system_prompt, schema_hint)
+            return self._mock_json(system_prompt, schema_hint, role)
         try:
-            return self._ollama_chat(system_prompt, user_prompt, require_json)
+            if self.mode == "azure":
+                return self._azure_chat(
+                    system_prompt,
+                    user_prompt,
+                    require_json,
+                    max_output_tokens=max_output_tokens,
+                )
+            return self._ollama_chat(
+                system_prompt,
+                user_prompt,
+                require_json,
+                max_output_tokens=max_output_tokens,
+            )
         except RuntimeError as err:
             err_msg = str(err).lower()
-            if any(keyword in err_msg for keyword in ("timed out", "connection refused", "connection reset")):
+            transient_keywords = (
+                "timed out",
+                "connection refused",
+                "connection reset",
+                "nodename nor servname",
+                "name or service not known",
+            )
+            if self.mode == "azure" and any(keyword in err_msg for keyword in transient_keywords):
+                print(f"[WARN] Azure OpenAI call failed permanently ({err}); switching to mock mode.")
+                self.mode = "mock"
+                return self._mock_json(system_prompt, schema_hint, role)
+            if self.mode == "ollama" and any(keyword in err_msg for keyword in transient_keywords):
                 print(f"[WARN] Ollama call failed permanently ({err}); switching to mock mode.")
                 self.mode = "mock"
-                return self._mock_json(system_prompt, schema_hint)
+                return self._mock_json(system_prompt, schema_hint, role)
             raise
 
 
@@ -254,6 +525,7 @@ class QwenClient:
 class AgentIO:
     schema: Dict[str, Any]
     temperature: float
+    max_output_tokens: Optional[int] = None
 
 
 class Agent:
@@ -272,18 +544,43 @@ class Agent:
         self.scratch: List[Dict[str, Any]] = []
 
     def act(self, task: Dict[str, Any], shared_state: Dict[str, Any]) -> Dict[str, Any]:
+        # Agents do not need verbose event telemetry; strip internal keys to keep prompts lean.
+        shared_view = {k: v for k, v in shared_state.items() if not k.startswith("_")}
         user_prompt = json.dumps({
             "task": task,
-            "shared_state": shared_state,
+            "shared_state": shared_view,
             "instructions": f"Perform the {self.name} role and output JSON matching the schema.",
             "schema": self.io.schema,
         }, indent=2)
-        raw = self.client.call(self.system_prompt, user_prompt, schema_hint=self.io.schema)
-        try:
-            data = json.loads(raw)
-            validate_json_schema(data, self.io.schema)
-        except Exception as e:
-            raise JSONSchemaError(f"{self.name} produced invalid JSON: {e}\nRaw: {raw}")
+        raw = self.client.call(
+            self.system_prompt,
+            user_prompt,
+            schema_hint=self.io.schema,
+            max_output_tokens=self.io.max_output_tokens,
+            role=self.name,
+        )
+        payloads = [raw]
+        extracted = extract_json_payload(raw)
+        if extracted and extracted not in payloads:
+            payloads.append(extracted)
+            fixed = repair_json_payload(extracted)
+            if fixed and fixed not in payloads:
+                payloads.append(fixed)
+        fixed_raw = repair_json_payload(raw)
+        if fixed_raw and fixed_raw not in payloads:
+            payloads.append(fixed_raw)
+        last_err: Optional[Exception] = None
+        data: Optional[Dict[str, Any]] = None
+        for candidate in payloads:
+            try:
+                data = json.loads(candidate)
+                validate_json_schema(data, self.io.schema)
+                break
+            except Exception as err:  # noqa: BLE001
+                last_err = err
+                data = None
+        if data is None:
+            raise JSONSchemaError(f"{self.name} produced invalid JSON: {last_err}\nRaw: {raw}")
         self.scratch.append(data)
         return data
 
@@ -450,6 +747,13 @@ def build_system(force_mock: bool = False) -> Orchestrator:
         "Executor": 0.3,
         "Reviewer": 0.2,
     }
+    token_limits = {
+        "Planner": 256,
+        "Researcher": 320,
+        "Synthesizer": 640,
+        "Executor": 640,
+        "Reviewer": 320,
+    }
 
     def client_for(role: str) -> QwenClient:
         return QwenClient(temperature=temps[role], force_mock=force_mock)
@@ -460,7 +764,11 @@ def build_system(force_mock: bool = False) -> Orchestrator:
             "You are the Planner. Break the problem into steps, assign owners "
             "(Researcher/Synthesizer/Executor/Reviewer). Decide if research is needed."
         ),
-        io=AgentIO(schema=PLANNER_SCHEMA, temperature=temps["Planner"]),
+        io=AgentIO(
+            schema=PLANNER_SCHEMA,
+            temperature=temps["Planner"],
+            max_output_tokens=token_limits["Planner"],
+        ),
         client=client_for("Planner"),
     )
 
@@ -470,7 +778,11 @@ def build_system(force_mock: bool = False) -> Orchestrator:
             "You are the Researcher. Gather concise facts with citations. "
             "Output JSON with findings[] and citations[]."
         ),
-        io=AgentIO(schema=RESEARCHER_SCHEMA, temperature=temps["Researcher"]),
+        io=AgentIO(
+            schema=RESEARCHER_SCHEMA,
+            temperature=temps["Researcher"],
+            max_output_tokens=token_limits["Researcher"],
+        ),
         client=client_for("Researcher"),
     )
 
@@ -479,16 +791,28 @@ def build_system(force_mock: bool = False) -> Orchestrator:
         system_prompt=(
             "You are the Synthesizer. Merge plan & findings into a coherent draft with sections."
         ),
-        io=AgentIO(schema=SYNTHESIZER_SCHEMA, temperature=temps["Synthesizer"]),
+        io=AgentIO(
+            schema=SYNTHESIZER_SCHEMA,
+            temperature=temps["Synthesizer"],
+            max_output_tokens=token_limits["Synthesizer"],
+        ),
         client=client_for("Synthesizer"),
     )
 
     executor = Agent(
         name="Executor",
         system_prompt=(
-            "You are the Executor. Decide minimal actions to realize the plan using available tools."
+            "You are the Executor. Produce the final answer for the user.\n"
+            "- Summarize the solution clearly with actionable steps.\n"
+            "- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n"
+            "- Include a concise Sources section referencing the provided citations.\n"
+            "- Finish your response; do NOT stop mid-sentence."
         ),
-        io=AgentIO(schema=EXECUTOR_SCHEMA, temperature=temps["Executor"]),
+        io=AgentIO(
+            schema=EXECUTOR_SCHEMA,
+            temperature=temps["Executor"],
+            max_output_tokens=token_limits["Executor"],
+        ),
         client=client_for("Executor"),
     )
 
@@ -498,7 +822,11 @@ def build_system(force_mock: bool = False) -> Orchestrator:
             "You are the Reviewer. Check correctness, policy, and quality. "
             "If acceptable, set approved=true and include final. Else, approved=false and list issues."
         ),
-        io=AgentIO(schema=REVIEWER_SCHEMA, temperature=temps["Reviewer"]),
+        io=AgentIO(
+            schema=REVIEWER_SCHEMA,
+            temperature=temps["Reviewer"],
+            max_output_tokens=token_limits["Reviewer"],
+        ),
         client=client_for("Reviewer"),
     )
 
@@ -697,21 +1025,25 @@ def run_server(host: str, port: int, default_mock: bool) -> None:
         server.server_close()
 
 
-def prewarm_ollama(host: Optional[str], model: Optional[str]) -> bool:
-    """Ping the Ollama model so it loads into memory before real work."""
-    print("[PREWARM] Warming up Ollama…")
+def prewarm_model(host: Optional[str], model: Optional[str]) -> bool:
+    """Ping the configured LLM backend so it is ready before real work."""
     client = QwenClient(host=host, model=model, request_timeout=90.0, max_retries=3)
-    if client.mode != "ollama":
-        print("[PREWARM] Ollama not reachable (client fell back to mock mode).")
-        return False
-
     system_prompt = "You are a readiness probe. Confirm the model is loaded."
     user_prompt = "Reply with a short acknowledgment that you are ready."
 
+    if client.mode == "mock":
+        print("[PREWARM] Running in mock mode; no external model to warm up.")
+        return False
+
+    if client.mode == "azure":
+        print("[PREWARM] Warming up Azure OpenAI deployment…")
+    elif client.mode == "ollama":
+        print("[PREWARM] Warming up Ollama…")
+
     try:
-        reply = client._ollama_chat(system_prompt, user_prompt, require_json=False)  # noqa: SLF001
+        reply = client.call(system_prompt, user_prompt, schema_hint=None)
         snippet = reply.strip().splitlines()[0] if reply else "(empty response)"
-        print(f"[PREWARM] Ollama responded: {snippet}")
+        print(f"[PREWARM] LLM responded: {snippet}")
         return True
     except Exception as exc:  # noqa: BLE001
         print(f"[PREWARM] Warm-up failed: {exc}")
@@ -719,20 +1051,20 @@ def prewarm_ollama(host: Optional[str], model: Optional[str]) -> bool:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Orchestrator + DAG for Qwen (Ollama or mock)")
-    parser.add_argument("--dry-run", action="store_true", help="Force mock mode (no Ollama calls)")
+    parser = argparse.ArgumentParser(description="Orchestrator + DAG for Qwen (Azure OpenAI, Ollama, or mock)")
+    parser.add_argument("--dry-run", action="store_true", help="Force mock mode (no external LLM calls)")
     parser.add_argument("--question", type=str, help="Ask the agents to answer this free-form question")
     parser.add_argument("--task-json", type=str, help="Path to JSON file describing the task payload")
     parser.add_argument("--skip-tests", action="store_true", help="Skip built-in mock self-tests")
     parser.add_argument("--server", action="store_true", help="Launch JSON API server for the frontend")
-    parser.add_argument("--prewarm", action="store_true", help="Send a warm-up request to Ollama and exit")
+    parser.add_argument("--prewarm", action="store_true", help="Send a warm-up request to the active LLM backend and exit")
     parser.add_argument("--host", default="127.0.0.1", help="Server host (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Server port (default 8000)")
 
     args = parser.parse_args()
 
     if args.prewarm:
-        ok = prewarm_ollama(os.getenv("OLLAMA_HOST"), os.getenv("QWEN_MODEL"))
+        ok = prewarm_model(os.getenv("OLLAMA_HOST"), os.getenv("QWEN_MODEL"))
         raise SystemExit(0 if ok else 1)
 
     if args.server:
