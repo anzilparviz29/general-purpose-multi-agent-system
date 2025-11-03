@@ -456,6 +456,7 @@ class QwenClient:
                 return json.dumps(out)
             if match_role == "executor":
                 out = {
+                    "response": "Provide final answer summary with actionable steps and cite sources as needed. (mock)",
                     "actions": [
                         {"tool": "echo", "args": {"message": "Dry-run executor"}, "status": "ok"}
                     ],
@@ -574,11 +575,50 @@ class Agent:
         for candidate in payloads:
             try:
                 data = json.loads(candidate)
+                if self.name == "Planner" and isinstance(data, dict):
+                    if "needs_research" not in data:
+                        steps = data.get("steps")
+                        default_research = False
+                        if isinstance(steps, list):
+                            for step in steps:
+                                if not isinstance(step, dict):
+                                    continue
+                                owner = step.get("owner")
+                                role = step.get("role")
+                                owner_str = owner or role
+                                if isinstance(owner_str, str) and owner_str.lower().startswith("research"):
+                                    default_research = True
+                                    break
+                        data["needs_research"] = default_research
+                if self.name == "Researcher" and isinstance(data, dict):
+                    if "citations" not in data or not isinstance(data.get("citations"), list):
+                        data["citations"] = []
                 validate_json_schema(data, self.io.schema)
                 break
             except Exception as err:  # noqa: BLE001
                 last_err = err
                 data = None
+        if data is None and self.name == "Executor":
+            # As a last resort, build a fallback response from action summaries.
+            for candidate in payloads:
+                try:
+                    temp = json.loads(candidate)
+                    if isinstance(temp, dict):
+                        actions = temp.get("actions")
+                        if isinstance(actions, list):
+                            summaries = []
+                            for act in actions:
+                                if isinstance(act, dict):
+                                    desc = act.get("description") or act.get("summary")
+                                    if isinstance(desc, str):
+                                        summaries.append(desc)
+                            if summaries:
+                                temp["response"] = " ".join(summaries)
+                                validate_json_schema(temp, self.io.schema)
+                                data = temp
+                                break
+                except Exception:  # noqa: BLE001
+                    continue
         if data is None:
             raise JSONSchemaError(f"{self.name} produced invalid JSON: {last_err}\nRaw: {raw}")
         self.scratch.append(data)
@@ -620,10 +660,11 @@ SYNTHESIZER_SCHEMA = {
 EXECUTOR_SCHEMA = {
     "type": "object",
     "properties": {
+        "response": {"type": "string"},
         "actions": {"type": "array"},
         "artifacts": {"type": "array"},
     },
-    "required": ["actions"],
+    "required": ["response", "actions"],
 }
 
 REVIEWER_SCHEMA = {
@@ -803,9 +844,10 @@ def build_system(force_mock: bool = False) -> Orchestrator:
         name="Executor",
         system_prompt=(
             "You are the Executor. Produce the final answer for the user.\n"
-            "- Summarize the solution clearly with actionable steps.\n"
+            "- Summarize the solution clearly with actionable steps in the `response` string.\n"
             "- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n"
             "- Include a concise Sources section referencing the provided citations.\n"
+            "- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n"
             "- Finish your response; do NOT stop mid-sentence."
         ),
         io=AgentIO(

@@ -1,4 +1,4 @@
-// File: /Users/mohammadanzilparveez/Documents/multi/frontend/app/layout.tsx
+// File: /Users/mohammadanzilparveez/Desktop/general-purpose-multi-agent/multi/frontend/app/layout.tsx
 import * as entry from '../../../app/layout.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

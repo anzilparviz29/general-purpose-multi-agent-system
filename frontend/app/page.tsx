@@ -49,6 +49,65 @@ export default function Home() {
     return reviewer;
   }, [sharedState]);
 
+  const executorOutput = useMemo(() => {
+    if (!sharedState) return null;
+    const executor = sharedState["Executor_output"] as
+      | {
+          response?: string;
+          actions?: unknown;
+          artifacts?: unknown;
+          sources?: unknown;
+        }
+      | undefined;
+    if (!executor || typeof executor !== "object") return null;
+
+    const toList = (value: unknown) =>
+      Array.isArray(value)
+        ? value.filter((item) => item && typeof item === "object")
+        : [];
+
+    const cleanResponse =
+      typeof executor.response === "string" && executor.response.trim().length > 0
+        ? executor.response.trim()
+        : null;
+
+    const sources =
+      Array.isArray(executor.sources)
+        ? executor.sources
+            .map((item) => {
+              if (typeof item === "string" && item.trim().length > 0) {
+                return { label: item.trim(), href: null as string | null };
+              }
+              if (item && typeof item === "object") {
+                const label =
+                  (typeof (item as { title?: unknown }).title === "string" &&
+                    (item as { title?: string }).title?.trim()) ||
+                  (typeof (item as { name?: unknown }).name === "string" &&
+                    (item as { name?: string }).name?.trim()) ||
+                  null;
+                const href =
+                  (typeof (item as { url?: unknown }).url === "string" &&
+                    (item as { url?: string }).url?.trim()) ||
+                  (typeof (item as { href?: unknown }).href === "string" &&
+                    (item as { href?: string }).href?.trim()) ||
+                  null;
+                if (label || href) {
+                  return { label: label || href, href };
+                }
+              }
+              return null;
+            })
+            .filter((entry): entry is { label: string; href: string | null } => !!entry)
+        : [];
+
+    return {
+      response: cleanResponse,
+      actions: toList(executor.actions) as Array<Record<string, unknown>>,
+      artifacts: toList(executor.artifacts) as Array<Record<string, unknown>>,
+      sources
+    };
+  }, [sharedState]);
+
   async function runOrchestrator() {
     setLoading(true);
     setError(null);
@@ -143,6 +202,75 @@ export default function Home() {
           <p className="final-copy">
             {reviewerSummary.final || "No reviewer summary available."}
           </p>
+          {executorOutput && (
+            <div className="final-response">
+              <h3>Final response</h3>
+              {executorOutput.response && <p>{executorOutput.response}</p>}
+              {executorOutput.actions.length > 0 && (
+                <div className="final-section">
+                  <h4>Actions</h4>
+                  <ol>
+                    {executorOutput.actions.map((action, index) => {
+                      const title =
+                        (typeof action.title === "string" && action.title.trim()) ||
+                        (typeof action.tool === "string" && action.tool.trim()) ||
+                        `Step ${index + 1}`;
+                      const description =
+                        (typeof action.description === "string" && action.description.trim()) ||
+                        (typeof action.summary === "string" && action.summary.trim()) ||
+                        null;
+                      return (
+                        <li key={index}>
+                          <strong>{title}</strong>
+                          {description && <span>: {description}</span>}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
+              {executorOutput.artifacts.length > 0 && (
+                <div className="final-section">
+                  <h4>Artifacts</h4>
+                  <ul>
+                    {executorOutput.artifacts.map((artifact, index) => {
+                      const title =
+                        (typeof artifact.title === "string" && artifact.title.trim()) ||
+                        `Artifact ${index + 1}`;
+                      const description =
+                        (typeof artifact.description === "string" && artifact.description.trim()) ||
+                        null;
+                      return (
+                        <li key={index}>
+                          <strong>{title}</strong>
+                          {description && <span>: {description}</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              {executorOutput.sources.length > 0 && (
+                <div className="final-section">
+                  <h4>Sources</h4>
+                  <ul>
+                    {executorOutput.sources.map((source, index) => {
+                      if (source.href) {
+                        return (
+                          <li key={index}>
+                            <a href={source.href} target="_blank" rel="noreferrer">
+                              {source.label || source.href}
+                            </a>
+                          </li>
+                        );
+                      }
+                      return <li key={index}>{source.label}</li>;
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
           {sharedState?.trace_id && (
             <p className="muted">Trace ID {sharedState.trace_id as string}</p>
           )}
