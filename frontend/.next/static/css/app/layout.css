@@ -617,6 +617,36 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.final-response-card {
+  display: grid;
+  grid-gap: 16px;
+  gap: 16px;
+}
+.final-response-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.final-response-header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+.final-response-body {
+  background: rgba(148, 163, 184, 0.12);
+  border-radius: 18px;
+  padding: 18px;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.65;
+  min-height: 88px;
+}
+.final-response-body p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
 .timeline-card { display: grid; grid-gap: 16px; gap: 16px; width: 100%; }
 .timeline {
   margin: 0;

@@ -41,6 +41,7 @@ import re
 import json
 import os
 import time
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -211,6 +212,82 @@ def validate_json_schema(obj: Dict[str, Any], schema: Dict[str, Any], path: str 
         for key, subschema in props.items():
             if key in obj:
                 validate_json_schema(obj[key], subschema, path=f"{path}.{key}")
+
+
+# -----------------------------
+# Project configuration layer
+# -----------------------------
+
+DEFAULT_CONFIG_PATH = CURRENT_DIR / "config" / "project_default.json"
+ROLE_NAMES = ("Planner", "Researcher", "Synthesizer", "Executor", "Reviewer")
+
+
+@dataclass
+class RoleOverride:
+    prompt: Optional[str] = None
+    schema: Optional[Dict[str, Any]] = None
+    temperature: Optional[float] = None
+    max_output_tokens: Optional[int] = None
+
+
+@dataclass
+class DAGOverride:
+    transitions: Dict[str, Dict[str, str]] = field(default_factory=dict)
+
+
+@dataclass
+class ProjectConfig:
+    name: str = "General Purpose"
+    charter: str = ""
+    roles: Dict[str, RoleOverride] = field(default_factory=dict)
+    dag: DAGOverride = field(default_factory=DAGOverride)
+
+
+def _merge_dicts(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    result = deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _merge_dicts(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def load_project_config(path: Optional[str]) -> ProjectConfig:
+    config_path = Path(path).expanduser() if path else DEFAULT_CONFIG_PATH
+    if not config_path.exists():
+        return ProjectConfig()
+    try:
+        raw = json.loads(config_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] Could not load project config {config_path}: {exc}")
+        return ProjectConfig()
+
+    roles: Dict[str, RoleOverride] = {}
+    for role, payload in raw.get("roles", {}).items():
+        if not isinstance(payload, dict):
+            continue
+        roles[role] = RoleOverride(
+            prompt=payload.get("prompt"),
+            schema=payload.get("schema"),
+            temperature=payload.get("temperature"),
+            max_output_tokens=payload.get("max_output_tokens"),
+        )
+
+    dag_raw = raw.get("dag") or {}
+    if isinstance(dag_raw, dict) and "transitions" in dag_raw and isinstance(dag_raw["transitions"], dict):
+        dag_transitions = dag_raw["transitions"]
+    elif isinstance(dag_raw, dict):
+        dag_transitions = dag_raw
+    else:
+        dag_transitions = {}
+
+    return ProjectConfig(
+        name=raw.get("name", "General Purpose"),
+        charter=raw.get("charter", ""),
+        roles=roles,
+        dag=DAGOverride(transitions=dag_transitions),
+    )
 
 
 # -----------------------------
@@ -779,7 +856,8 @@ class Orchestrator:
 # Build the system
 # -----------------------------
 
-def build_system(force_mock: bool = False) -> Orchestrator:
+def build_system(force_mock: bool = False, project_config: Optional[ProjectConfig] = None) -> Orchestrator:
+    project_config = project_config or ProjectConfig()
     # Per-role temperatures (you can wire these into Qwen params)
     temps = {
         "Planner": 0.2,
@@ -796,78 +874,104 @@ def build_system(force_mock: bool = False) -> Orchestrator:
         "Reviewer": 320,
     }
 
+    def configure_role(role: str, base_prompt: str, base_schema: Dict[str, Any]) -> Tuple[str, Dict[str, Any], float, int]:
+        override = project_config.roles.get(role)
+        prompt_parts = [base_prompt]
+        if role == "Planner" and project_config.charter:
+            prompt_parts.append(f"Project charter:\n{project_config.charter}")
+        if override and override.prompt:
+            prompt_parts.append(override.prompt)
+        prompt = "\n\n".join(part.strip() for part in prompt_parts if part)
+
+        schema = deepcopy(base_schema)
+        if override and override.schema:
+            schema = _merge_dicts(schema, override.schema)
+
+        temperature = override.temperature if override and override.temperature is not None else temps[role]
+        max_tokens = override.max_output_tokens if override and override.max_output_tokens is not None else token_limits[role]
+        temps[role] = temperature
+        token_limits[role] = max_tokens
+        return prompt, schema, temperature, max_tokens
+
     def client_for(role: str) -> QwenClient:
         return QwenClient(temperature=temps[role], force_mock=force_mock)
 
+    planner_prompt, planner_schema, planner_temp, planner_tokens = configure_role(
+        "Planner",
+        "You are the Planner. Break the problem into steps, assign owners (Researcher/Synthesizer/Executor/Reviewer). Decide if research is needed.",
+        PLANNER_SCHEMA,
+    )
     planner = Agent(
         name="Planner",
-        system_prompt=(
-            "You are the Planner. Break the problem into steps, assign owners "
-            "(Researcher/Synthesizer/Executor/Reviewer). Decide if research is needed."
-        ),
+        system_prompt=planner_prompt,
         io=AgentIO(
-            schema=PLANNER_SCHEMA,
-            temperature=temps["Planner"],
-            max_output_tokens=token_limits["Planner"],
+            schema=planner_schema,
+            temperature=planner_temp,
+            max_output_tokens=planner_tokens,
         ),
         client=client_for("Planner"),
     )
 
+    researcher_prompt, researcher_schema, researcher_temp, researcher_tokens = configure_role(
+        "Researcher",
+        "You are the Researcher. Gather concise facts with citations. Output JSON with findings[] and citations[].",
+        RESEARCHER_SCHEMA,
+    )
     researcher = Agent(
         name="Researcher",
-        system_prompt=(
-            "You are the Researcher. Gather concise facts with citations. "
-            "Output JSON with findings[] and citations[]."
-        ),
+        system_prompt=researcher_prompt,
         io=AgentIO(
-            schema=RESEARCHER_SCHEMA,
-            temperature=temps["Researcher"],
-            max_output_tokens=token_limits["Researcher"],
+            schema=researcher_schema,
+            temperature=researcher_temp,
+            max_output_tokens=researcher_tokens,
         ),
         client=client_for("Researcher"),
     )
 
+    synthesizer_prompt, synthesizer_schema, synthesizer_temp, synthesizer_tokens = configure_role(
+        "Synthesizer",
+        "You are the Synthesizer. Merge plan & findings into a coherent draft with sections.",
+        SYNTHESIZER_SCHEMA,
+    )
     synthesizer = Agent(
         name="Synthesizer",
-        system_prompt=(
-            "You are the Synthesizer. Merge plan & findings into a coherent draft with sections."
-        ),
+        system_prompt=synthesizer_prompt,
         io=AgentIO(
-            schema=SYNTHESIZER_SCHEMA,
-            temperature=temps["Synthesizer"],
-            max_output_tokens=token_limits["Synthesizer"],
+            schema=synthesizer_schema,
+            temperature=synthesizer_temp,
+            max_output_tokens=synthesizer_tokens,
         ),
         client=client_for("Synthesizer"),
     )
 
+    executor_prompt, executor_schema, executor_temp, executor_tokens = configure_role(
+        "Executor",
+        "You are the Executor. Produce the final answer for the user.\n- Summarize the solution clearly with actionable steps in the `response` string.\n- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n- Include a concise Sources section referencing the provided citations.\n- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n- Finish your response; do NOT stop mid-sentence.",
+        EXECUTOR_SCHEMA,
+    )
     executor = Agent(
         name="Executor",
-        system_prompt=(
-            "You are the Executor. Produce the final answer for the user.\n"
-            "- Summarize the solution clearly with actionable steps in the `response` string.\n"
-            "- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n"
-            "- Include a concise Sources section referencing the provided citations.\n"
-            "- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n"
-            "- Finish your response; do NOT stop mid-sentence."
-        ),
+        system_prompt=executor_prompt,
         io=AgentIO(
-            schema=EXECUTOR_SCHEMA,
-            temperature=temps["Executor"],
-            max_output_tokens=token_limits["Executor"],
+            schema=executor_schema,
+            temperature=executor_temp,
+            max_output_tokens=executor_tokens,
         ),
         client=client_for("Executor"),
     )
 
+    reviewer_prompt, reviewer_schema, reviewer_temp, reviewer_tokens = configure_role(
+        "Reviewer",
+        "You are the Reviewer. Check correctness, policy, and quality. If acceptable, set approved=true and include final. Else, approved=false and list issues.",
+        REVIEWER_SCHEMA,
+    )
     reviewer = Agent(
         name="Reviewer",
-        system_prompt=(
-            "You are the Reviewer. Check correctness, policy, and quality. "
-            "If acceptable, set approved=true and include final. Else, approved=false and list issues."
-        ),
+        system_prompt=reviewer_prompt,
         io=AgentIO(
-            schema=REVIEWER_SCHEMA,
-            temperature=temps["Reviewer"],
-            max_output_tokens=token_limits["Reviewer"],
+            schema=reviewer_schema,
+            temperature=reviewer_temp,
+            max_output_tokens=reviewer_tokens,
         ),
         client=client_for("Reviewer"),
     )
@@ -913,6 +1017,16 @@ def build_system(force_mock: bool = False) -> Orchestrator:
         ),
     }
 
+    if project_config.dag.transitions:
+        for node_name, mapping in project_config.dag.transitions.items():
+            if node_name not in nodes or not isinstance(mapping, dict):
+                continue
+            for outcome, target in mapping.items():
+                if isinstance(target, str) and target.upper() == "DONE":
+                    nodes[node_name].transitions[outcome] = Transition("DONE")
+                elif isinstance(target, str):
+                    nodes[node_name].transitions[outcome] = Transition(target)
+
     orch = Orchestrator(nodes=nodes, start="Planner", max_steps=12)
     return orch
 
@@ -921,12 +1035,12 @@ def build_system(force_mock: bool = False) -> Orchestrator:
 # Self-tests & Demo
 # -----------------------------
 
-def run_self_tests() -> None:
+def run_self_tests(project_config: Optional[ProjectConfig] = None) -> None:
     """Basic test cases that run even without Ollama.
     These are not exhaustive, but ensure the orchestrator completes and schemas hold.
     """
     print("\n[TEST] Running self-tests (mock mode)…")
-    orch = build_system(force_mock=True)
+    orch = build_system(force_mock=True, project_config=project_config)
 
     demo_task = {
         "title": "Self-test: orchestrator flow",
@@ -957,13 +1071,21 @@ def run_self_tests() -> None:
     print("[TEST] All self-tests passed.\n")
 
 
-def build_task_from_inputs(question: Optional[str], task_json_path: Optional[str]) -> Dict[str, Any]:
+def build_task_from_inputs(
+    question: Optional[str],
+    task_json_path: Optional[str],
+    project_config: ProjectConfig,
+) -> Dict[str, Any]:
     """Return the task payload based on CLI inputs."""
     if task_json_path:
         with open(task_json_path, "r", encoding="utf-8") as fh:
             task = json.load(fh)
         if not isinstance(task, dict):
             raise ValueError(f"Task JSON at {task_json_path} must define a top-level object.")
+        if project_config.name and not task.get("project_name"):
+            task["project_name"] = project_config.name
+        if project_config.charter and not task.get("project_charter"):
+            task["project_charter"] = project_config.charter
         return task
 
     base_task = {
@@ -992,10 +1114,14 @@ def build_task_from_inputs(question: Optional[str], task_json_path: Optional[str
             "Final response answers the question and cites sources if claims need support.",
             "Reviewer approves or requests rework.",
         ]
+    if project_config.name:
+        base_task["project_name"] = project_config.name
+    if project_config.charter:
+        base_task["project_charter"] = project_config.charter
     return base_task
 
 
-def run_server(host: str, port: int, default_mock: bool) -> None:
+def run_server(host: str, port: int, default_mock: bool, project_config: ProjectConfig) -> None:
     """Expose a simple JSON API that the Next.js frontend can consume."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -1037,10 +1163,10 @@ def run_server(host: str, port: int, default_mock: bool) -> None:
 
             try:
                 if not skip_tests:
-                    run_self_tests()
+                    run_self_tests(project_config)
 
-                orch = build_system(force_mock=dry_run)
-                task = build_task_from_inputs(question, None)
+                orch = build_system(force_mock=dry_run, project_config=project_config)
+                task = build_task_from_inputs(question, None, project_config)
                 shared_state = orch.run(task)
                 self._send(
                     200,
@@ -1058,6 +1184,7 @@ def run_server(host: str, port: int, default_mock: bool) -> None:
 
     server = ThreadingHTTPServer((host, port), AgentAPI)
     print(f"[SERVER] API listening on http://{host}:{port}/run (mock default={default_mock})")
+    print(f"[SERVER] Project configuration: {project_config.name}")
     print("[SERVER] Press Ctrl+C to stop.")
     try:
         server.serve_forever()
@@ -1098,6 +1225,7 @@ def main():
     parser.add_argument("--question", type=str, help="Ask the agents to answer this free-form question")
     parser.add_argument("--task-json", type=str, help="Path to JSON file describing the task payload")
     parser.add_argument("--skip-tests", action="store_true", help="Skip built-in mock self-tests")
+    parser.add_argument("--config", type=str, help="Path to project configuration JSON")
     parser.add_argument("--server", action="store_true", help="Launch JSON API server for the frontend")
     parser.add_argument("--prewarm", action="store_true", help="Send a warm-up request to the active LLM backend and exit")
     parser.add_argument("--host", default="127.0.0.1", help="Server host (default 127.0.0.1)")
@@ -1105,24 +1233,28 @@ def main():
 
     args = parser.parse_args()
 
+    project_config = load_project_config(args.config)
+
     if args.prewarm:
         ok = prewarm_model(os.getenv("OLLAMA_HOST"), os.getenv("QWEN_MODEL"))
         raise SystemExit(0 if ok else 1)
 
     if args.server:
-        run_server(host=args.host, port=args.port, default_mock=args.dry_run)
+        run_server(host=args.host, port=args.port, default_mock=args.dry_run, project_config=project_config)
         return
 
     if not args.skip_tests:
-        run_self_tests()
+        run_self_tests(project_config)
 
-    orch = build_system(force_mock=args.dry_run)
-    task = build_task_from_inputs(args.question, args.task_json)
+    orch = build_system(force_mock=args.dry_run, project_config=project_config)
+    task = build_task_from_inputs(args.question, args.task_json, project_config)
 
     if args.question:
         print(f"\n[INFO] Running orchestrator for user question: {args.question}\n")
     elif args.task_json:
         print(f"\n[INFO] Running orchestrator with task loaded from {args.task_json}\n")
+    if project_config.name:
+        print(f"[INFO] Project configuration: {project_config.name}")
 
     final_state = orch.run(task)
     events = final_state.get("_events", [])

@@ -57,6 +57,13 @@ export default function Home() {
 
   const closeModal = () => setSelectedAgent(null);
 
+  const shorten = useMemo(
+    () =>
+      (text: string, max = 220) =>
+        text.length > max ? `${text.slice(0, max)}…` : text,
+    []
+  );
+
   type AgentCard = {
     id: string;
     name: string;
@@ -422,6 +429,17 @@ export default function Home() {
     ];
   }, [sharedState, latestEvents]);
 
+  const executorCard = useMemo(
+    () => agentCards.find((card) => card.id === "Executor"),
+    [agentCards]
+  );
+
+  const finalResponseText = useMemo(() => {
+    if (!executorCard?.output) return null;
+    const raw = executorCard.output as { response?: unknown };
+    return typeof raw.response === "string" ? raw.response.trim() : null;
+  }, [executorCard]);
+
   async function runOrchestrator() {
     setLoading(true);
     setError(null);
@@ -592,6 +610,31 @@ export default function Home() {
             ))}
           </div>
         </section>
+
+        {executorCard && (
+          <section className="card final-response-card">
+            <div className="final-response-header">
+              <div>
+                <h2>Final response</h2>
+                <p className="section-subtitle">Latest output prepared for delivery.</p>
+              </div>
+              <button
+                type="button"
+                className="agent-button"
+                onClick={() => setSelectedAgent(executorCard)}
+              >
+                View executor output
+              </button>
+            </div>
+            <div className="final-response-body">
+              {finalResponseText ? (
+                <p>{shorten(finalResponseText, 320)}</p>
+              ) : (
+                <p>The executor has not produced a final response yet.</p>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="card">
           <label htmlFor="question">Ask the team a question</label>
