@@ -868,7 +868,7 @@ class Orchestrator:
         self,
         nodes: Dict[str, DAGNode],
         start: str,
-        max_steps: int = 20,
+        max_steps: int = 200,
         event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
     ):
         self.nodes = nodes

@@ -106,9 +106,19 @@ export default function Home() {
     const executorArtifacts = Array.isArray(executorOutputRaw?.artifacts) ? executorOutputRaw.artifacts.length : 0;
     const reviewerIssues = Array.isArray(reviewerOutput?.issues) ? reviewerOutput.issues.length : 0;
 
-    const snippet = (text?: string, max = 180) => {
-      if (!text) return "";
-      const compact = text.replace(/\s+/g, " ").trim();
+    const snippet = (text?: unknown, max = 180) => {
+      if (text === undefined || text === null) return "";
+      const raw =
+        typeof text === "string"
+          ? text
+          : (() => {
+              try {
+                return JSON.stringify(text);
+              } catch {
+                return String(text);
+              }
+            })();
+      const compact = raw.replace(/\s+/g, " ").trim();
       return compact.length > max ? `${compact.slice(0, max)}…` : compact;
     };
 
@@ -480,7 +490,7 @@ export default function Home() {
         <div className="brand">
           <span className="brand-icon">✈️</span>
           <div>
-            <strong>ACME Operations Control</strong>
+          
             <span>Multi-Agent Workspace</span>
           </div>
         </div>
@@ -490,8 +500,7 @@ export default function Home() {
         <div className="nav-status">
           <span className="status-pill ok">All Systems Operational</span>
           <div className="nav-meta">
-            <span>LIS Terminal 1</span>
-            <span>{new Date().toLocaleString()}</span>
+            
           </div>
         </div>
       </header>
