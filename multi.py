@@ -237,6 +237,7 @@ TOOL_USAGE_GUIDANCE = (
     "\nTool usage:\n"
     "- If you require external data, include a `tool_requests` array in your JSON output.\n"
     "- Each request must be an object with `tool` and `input` keys (plus optional `reason`).\n"
+    "- Available tools are listed under `shared_state.available_tools`.\n"
     "- After the orchestrator calls the tools, results appear in shared_state as "
     "`\"<Role>_tool_results\"`.\n"
     "- When you request tools, do not finalize your answer; wait for the rerun with results.\n"
