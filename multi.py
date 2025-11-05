@@ -44,7 +44,7 @@ import time
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 # -----------------------------
 # Lightweight .env loader (so we can share Azure keys)
@@ -73,6 +73,18 @@ CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
 for candidate in (CURRENT_DIR / ".env", PARENT_DIR / "aero-monitor" / ".env"):
     load_env_file(candidate)
+
+# -----------------------------
+# MCP setup
+# -----------------------------
+
+try:
+    from mcp.server import default_server
+    from mcp.tools import bootstrap_default_tools
+except ModuleNotFoundError:  # pragma: no cover
+    default_server = None  # type: ignore
+else:
+    bootstrap_default_tools(default_server)
 
 
 # -----------------------------
@@ -220,6 +232,15 @@ def validate_json_schema(obj: Dict[str, Any], schema: Dict[str, Any], path: str 
 
 DEFAULT_CONFIG_PATH = CURRENT_DIR / "config" / "project_default.json"
 ROLE_NAMES = ("Planner", "Researcher", "Synthesizer", "Executor", "Reviewer")
+
+TOOL_USAGE_GUIDANCE = (
+    "\nTool usage:\n"
+    "- If you require external data, include a `tool_requests` array in your JSON output.\n"
+    "- Each request must be an object with `tool` and `input` keys (plus optional `reason`).\n"
+    "- After the orchestrator calls the tools, results appear in shared_state as "
+    "`\"<Role>_tool_results\"`.\n"
+    "- When you request tools, do not finalize your answer; wait for the rerun with results.\n"
+)
 
 
 @dataclass
@@ -613,93 +634,150 @@ class Agent:
 
     def __init__(self, name: str, system_prompt: str, io: AgentIO, client: QwenClient):
         self.name = name
-        self.system_prompt = (
-            "Output ONLY valid JSON that matches the schema. "
-            + system_prompt
-        )
+        prompt_parts = [
+            "Output ONLY valid JSON that matches the schema.",
+            TOOL_USAGE_GUIDANCE.strip(),
+            system_prompt,
+        ]
+        self.system_prompt = "\n".join(part.strip() for part in prompt_parts if part)
         self.io = io
         self.client = client
         self.scratch: List[Dict[str, Any]] = []
 
+    def _execute_tool_requests(
+        self,
+        requests: Iterable[Dict[str, Any]],
+        shared_state: Dict[str, Any],
+    ) -> List[Dict[str, Any]]:
+        if default_server is None:
+            raise RuntimeError("MCP server is not initialized; cannot satisfy tool request.")
+        results: List[Dict[str, Any]] = []
+        for req in requests:
+            if not isinstance(req, dict):
+                raise ValueError(f"{self.name} produced malformed tool request: {req!r}")
+            tool_name = req.get("tool")
+            if not isinstance(tool_name, str) or not tool_name:
+                raise ValueError(f"{self.name} tool request missing 'tool' name: {req!r}")
+            tool_input = req.get("input") or {}
+            if not isinstance(tool_input, dict):
+                raise ValueError(f"{self.name} tool request '{tool_name}' input must be object.")
+            print(f"[TOOL] {self.name} → {tool_name} ({tool_input})")
+            response = default_server.call_tool(tool_name, tool_input)
+            results.append({"request": req, "result": response})
+        bucket = shared_state.setdefault("tool_results", {}).setdefault(self.name, [])
+        bucket.extend(results)
+        shared_state[f"{self.name}_tool_results"] = bucket
+        return results
+
     def act(self, task: Dict[str, Any], shared_state: Dict[str, Any]) -> Dict[str, Any]:
-        # Agents do not need verbose event telemetry; strip internal keys to keep prompts lean.
-        shared_view = {k: v for k, v in shared_state.items() if not k.startswith("_")}
-        user_prompt = json.dumps({
-            "task": task,
-            "shared_state": shared_view,
-            "instructions": f"Perform the {self.name} role and output JSON matching the schema.",
-            "schema": self.io.schema,
-        }, indent=2)
-        raw = self.client.call(
-            self.system_prompt,
-            user_prompt,
-            schema_hint=self.io.schema,
-            max_output_tokens=self.io.max_output_tokens,
-            role=self.name,
-        )
-        payloads = [raw]
-        extracted = extract_json_payload(raw)
-        if extracted and extracted not in payloads:
-            payloads.append(extracted)
-            fixed = repair_json_payload(extracted)
-            if fixed and fixed not in payloads:
-                payloads.append(fixed)
-        fixed_raw = repair_json_payload(raw)
-        if fixed_raw and fixed_raw not in payloads:
-            payloads.append(fixed_raw)
+        max_tool_cycles = 2
+        tool_cycles = 0
         last_err: Optional[Exception] = None
-        data: Optional[Dict[str, Any]] = None
-        for candidate in payloads:
-            try:
-                data = json.loads(candidate)
-                if self.name == "Planner" and isinstance(data, dict):
-                    if "needs_research" not in data:
-                        steps = data.get("steps")
-                        default_research = False
-                        if isinstance(steps, list):
-                            for step in steps:
-                                if not isinstance(step, dict):
-                                    continue
-                                owner = step.get("owner")
-                                role = step.get("role")
-                                owner_str = owner or role
-                                if isinstance(owner_str, str) and owner_str.lower().startswith("research"):
-                                    default_research = True
-                                    break
-                        data["needs_research"] = default_research
-                if self.name == "Researcher" and isinstance(data, dict):
-                    if "citations" not in data or not isinstance(data.get("citations"), list):
-                        data["citations"] = []
-                validate_json_schema(data, self.io.schema)
-                break
-            except Exception as err:  # noqa: BLE001
-                last_err = err
-                data = None
-        if data is None and self.name == "Executor":
-            # As a last resort, build a fallback response from action summaries.
+        while True:
+            shared_view = {k: v for k, v in shared_state.items() if not k.startswith("_")}
+            user_prompt = json.dumps(
+                {
+                    "task": task,
+                    "shared_state": shared_view,
+                    "instructions": f"Perform the {self.name} role and output JSON matching the schema.",
+                    "schema": self.io.schema,
+                },
+                indent=2,
+            )
+            raw = self.client.call(
+                self.system_prompt,
+                user_prompt,
+                schema_hint=self.io.schema,
+                max_output_tokens=self.io.max_output_tokens,
+                role=self.name,
+            )
+            payloads = [raw]
+            extracted = extract_json_payload(raw)
+            if extracted and extracted not in payloads:
+                payloads.append(extracted)
+                fixed = repair_json_payload(extracted)
+                if fixed and fixed not in payloads:
+                    payloads.append(fixed)
+            fixed_raw = repair_json_payload(raw)
+            if fixed_raw and fixed_raw not in payloads:
+                payloads.append(fixed_raw)
+
+            data: Optional[Dict[str, Any]] = None
+            pending_tool_requests: Optional[List[Dict[str, Any]]] = None
+            last_err = None
+
             for candidate in payloads:
                 try:
-                    temp = json.loads(candidate)
-                    if isinstance(temp, dict):
-                        actions = temp.get("actions")
-                        if isinstance(actions, list):
-                            summaries = []
-                            for act in actions:
-                                if isinstance(act, dict):
-                                    desc = act.get("description") or act.get("summary")
-                                    if isinstance(desc, str):
-                                        summaries.append(desc)
-                            if summaries:
-                                temp["response"] = " ".join(summaries)
-                                validate_json_schema(temp, self.io.schema)
-                                data = temp
-                                break
-                except Exception:  # noqa: BLE001
+                    parsed = json.loads(candidate)
+                except Exception as err:  # noqa: BLE001
+                    last_err = err
                     continue
-        if data is None:
-            raise JSONSchemaError(f"{self.name} produced invalid JSON: {last_err}\nRaw: {raw}")
-        self.scratch.append(data)
-        return data
+
+                if isinstance(parsed, dict):
+                    tool_requests = parsed.get("tool_requests")
+                    if tool_requests:
+                        if tool_cycles >= max_tool_cycles:
+                            raise JSONSchemaError(f"{self.name} exceeded tool request attempts.")
+                        if isinstance(tool_requests, dict):
+                            tool_requests = [tool_requests]
+                        if not isinstance(tool_requests, list):
+                            raise ValueError(f"{self.name} tool_requests must be a list.")
+                        pending_tool_requests = tool_requests  # type: ignore[assignment]
+                        break
+
+                    parsed.pop("tool_requests", None)
+                    if self.name == "Planner":
+                        if "needs_research" not in parsed:
+                            steps = parsed.get("steps")
+                            default_research = False
+                            if isinstance(steps, list):
+                                for step in steps:
+                                    if not isinstance(step, dict):
+                                        continue
+                                    owner = step.get("owner")
+                                    role = step.get("role")
+                                    owner_str = owner or role
+                                    if isinstance(owner_str, str) and owner_str.lower().startswith("research"):
+                                        default_research = True
+                                        break
+                            parsed["needs_research"] = default_research
+                    if self.name == "Researcher":
+                        if "citations" not in parsed or not isinstance(parsed.get("citations"), list):
+                            parsed["citations"] = []
+                    validate_json_schema(parsed, self.io.schema)
+                    data = parsed
+                    break
+
+            if pending_tool_requests is not None:
+                tool_cycles += 1
+                self._execute_tool_requests(pending_tool_requests, shared_state)
+                continue
+
+            if data is None and self.name == "Executor":
+                for candidate in payloads:
+                    try:
+                        temp = json.loads(candidate)
+                        if isinstance(temp, dict):
+                            actions = temp.get("actions")
+                            if isinstance(actions, list):
+                                summaries = []
+                                for act in actions:
+                                    if isinstance(act, dict):
+                                        desc = act.get("description") or act.get("summary")
+                                        if isinstance(desc, str):
+                                            summaries.append(desc)
+                                if summaries:
+                                    temp["response"] = " ".join(summaries)
+                                    validate_json_schema(temp, self.io.schema)
+                                    data = temp
+                                    break
+                    except Exception:  # noqa: BLE001
+                        continue
+
+            if data is None:
+                raise JSONSchemaError(f"{self.name} produced invalid JSON: {last_err}\nRaw: {raw}")
+            self.scratch.append(data)
+            return data
 
 
 # -----------------------------
@@ -800,6 +878,10 @@ class Orchestrator:
     def run(self, task: Dict[str, Any]) -> Dict[str, Any]:
         shared_state: Dict[str, Any] = {"trace_id": f"tr_{int(time.time())}"}
         events: List[Dict[str, Any]] = shared_state.setdefault("_events", [])
+        if default_server:
+            shared_state["available_tools"] = default_server.list_tools()
+        else:
+            shared_state["available_tools"] = []
 
         def emit(event_type: str, **data: Any) -> None:
             event = {"type": event_type, "timestamp": time.time(), **data}

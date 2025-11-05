@@ -305,7 +305,9 @@ export default function Home() {
           { label: "Needs Research", value: plannerOutput?.needs_research ? "Yes" : "No" }
         ],
         lastActivity: formatActivityTime("Planner"),
-        footer: plannerOutput?.notes || "No planner notes captured yet.",
+        footer: plannerOutput?.notes
+          ? "Planner notes captured — open output to read details."
+          : "No planner notes captured yet.",
         details: plannerDetails,
         links: [
           plannerOutput?.needs_research ? "Planner ➜ Researcher" : "Planner ➜ Synthesizer"
@@ -483,10 +485,7 @@ export default function Home() {
           </div>
         </div>
         <nav className="nav-links">
-          <button type="button" className="nav-link">IT Operations</button>
           <button type="button" className="nav-link active">Multi-Agent</button>
-          <button type="button" className="nav-link">Flight Operations</button>
-          <button type="button" className="nav-link">Passenger Portal</button>
         </nav>
         <div className="nav-status">
           <span className="status-pill ok">All Systems Operational</span>
@@ -509,8 +508,6 @@ export default function Home() {
             </div>
             <div className="hero-actions">
               <button type="button" className="secondary">Refresh Data</button>
-              <button type="button" className="secondary warn">Clean Inappropriate Offers</button>
-              <button type="button" className="secondary danger">Wipe All Data</button>
             </div>
           </div>
           <div className="hero-metrics">

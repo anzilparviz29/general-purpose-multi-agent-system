@@ -151,7 +151,7 @@ button { font-family: inherit; }
   grid-gap: 32px;
   gap: 32px;
   width: 100%;
-  max-width: 1280px;
+  max-width: 4280px;
 }
 
 .hero {
