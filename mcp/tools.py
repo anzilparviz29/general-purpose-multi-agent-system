@@ -222,6 +222,21 @@ def register_servicenow(server: MCPServer) -> None:
     if not instance_url:
         return
 
+    default_fields_env = {
+        "short_description": os.getenv("SERVICENOW_DEFAULT_SHORT_DESCRIPTION"),
+        "description": os.getenv("SERVICENOW_DEFAULT_DESCRIPTION"),
+        "impact": os.getenv("SERVICENOW_DEFAULT_IMPACT"),
+        "urgency": os.getenv("SERVICENOW_DEFAULT_URGENCY"),
+        "priority": os.getenv("SERVICENOW_DEFAULT_PRIORITY"),
+        "category": os.getenv("SERVICENOW_DEFAULT_CATEGORY"),
+        "subcategory": os.getenv("SERVICENOW_DEFAULT_SUBCATEGORY"),
+        "state": os.getenv("SERVICENOW_DEFAULT_STATE"),
+        "caller_id": os.getenv("SERVICENOW_DEFAULT_CALLER_ID"),
+    }
+    default_fields = {
+        key: value for key, value in default_fields_env.items() if value not in (None, "")
+    }
+
     oauth_token = os.getenv("SERVICENOW_OAUTH_TOKEN", "").strip()
     username = os.getenv("SERVICENOW_USERNAME", "").strip()
     password = os.getenv("SERVICENOW_PASSWORD", "").strip()
@@ -243,11 +258,12 @@ def register_servicenow(server: MCPServer) -> None:
 
     def build_create_request(payload: Dict[str, Any]) -> Dict[str, Any]:
         table = payload["table"]
-        fields = payload.get("fields") or {}
+        provided_fields = payload.get("fields")
+        if provided_fields is not None and not isinstance(provided_fields, dict):
+            raise ValueError("ServiceNow create tool expects 'fields' to be an object when provided.")
+        fields = {**default_fields, **(provided_fields or {})}
         if not isinstance(table, str) or not table:
             raise ValueError("ServiceNow create tool requires non-empty string 'table'.")
-        if not isinstance(fields, dict) or not fields:
-            raise ValueError("ServiceNow create tool requires non-empty object 'fields'.")
         url = f"{instance_url}/api/now/table/{table}"
         return {
             "method": "POST",
@@ -262,7 +278,7 @@ def register_servicenow(server: MCPServer) -> None:
         description="Create a record in a ServiceNow table.",
         schema={
             "type": "object",
-            "required": ["table", "fields"],
+            "required": ["table"],
             "properties": {
                 "table": {
                     "type": "string",
@@ -270,7 +286,7 @@ def register_servicenow(server: MCPServer) -> None:
                 },
                 "fields": {
                     "type": "object",
-                    "description": "Field/value map for the new record.",
+                    "description": "Field/value map for the new record (optional; defaults applied if omitted).",
                 },
                 "timeout": {
                     "type": "number",
