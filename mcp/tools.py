@@ -60,7 +60,7 @@ def register_elasticsearch(server: MCPServer) -> None:
     if not base_url:
         return
 
-    api_key = os.getenv("ELASTICSEARCH_API_KEY", "c2cxRFZKb0IycmE5dC1odFBYVDA6YWNMUlN4RjR2NWN4My1MVFJYVkVyZw==").strip()
+    api_key = os.getenv("ELASTICSEARCH_API_KEY").strip()
     username = os.getenv("ELASTICSEARCH_USERNAME", "").strip()
     password = os.getenv("ELASTICSEARCH_PASSWORD", "").strip()
 
@@ -215,9 +215,129 @@ def register_elasticsearch(server: MCPServer) -> None:
     )
 
 
+def register_servicenow(server: MCPServer) -> None:
+    """Register ServiceNow table tools if instance credentials are available."""
+
+    instance_url = (os.getenv("SERVICENOW_INSTANCE_URL") or "").strip().rstrip("/")
+    if not instance_url:
+        return
+
+    oauth_token = os.getenv("SERVICENOW_OAUTH_TOKEN", "").strip()
+    username = os.getenv("SERVICENOW_USERNAME", "").strip()
+    password = os.getenv("SERVICENOW_PASSWORD", "").strip()
+
+    if not oauth_token and not (username and password):
+        return
+
+    def auth_headers() -> Dict[str, str]:
+        headers: Dict[str, str] = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        if oauth_token:
+            headers["Authorization"] = f"Bearer {oauth_token}"
+        else:
+            token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("utf-8")
+            headers["Authorization"] = f"Basic {token}"
+        return headers
+
+    def build_create_request(payload: Dict[str, Any]) -> Dict[str, Any]:
+        table = payload["table"]
+        fields = payload.get("fields") or {}
+        if not isinstance(table, str) or not table:
+            raise ValueError("ServiceNow create tool requires non-empty string 'table'.")
+        if not isinstance(fields, dict) or not fields:
+            raise ValueError("ServiceNow create tool requires non-empty object 'fields'.")
+        url = f"{instance_url}/api/now/table/{table}"
+        return {
+            "method": "POST",
+            "url": url,
+            "headers": auth_headers(),
+            "json": fields,
+            "timeout": payload.get("timeout", 15),
+        }
+
+    server.add_http_tool(
+        name="servicenow.create_record",
+        description="Create a record in a ServiceNow table.",
+        schema={
+            "type": "object",
+            "required": ["table", "fields"],
+            "properties": {
+                "table": {
+                    "type": "string",
+                    "description": "ServiceNow table name, e.g. 'incident'.",
+                },
+                "fields": {
+                    "type": "object",
+                    "description": "Field/value map for the new record.",
+                },
+                "timeout": {
+                    "type": "number",
+                    "description": "Request timeout in seconds (default 15).",
+                },
+            },
+        },
+        request_builder=build_create_request,
+    )
+
+    def build_query_request(payload: Dict[str, Any]) -> Dict[str, Any]:
+        table = payload["table"]
+        sysparm_query = payload.get("query")
+        limit = payload.get("limit")
+        if not isinstance(table, str) or not table:
+            raise ValueError("ServiceNow query tool requires non-empty string 'table'.")
+        params: Dict[str, Any] = {}
+        if sysparm_query:
+            if not isinstance(sysparm_query, str):
+                raise ValueError("ServiceNow query 'query' must be a string.")
+            params["sysparm_query"] = sysparm_query
+        if limit is not None:
+            if not isinstance(limit, int) or limit <= 0:
+                raise ValueError("ServiceNow query 'limit' must be a positive integer.")
+            params["sysparm_limit"] = limit
+        url = f"{instance_url}/api/now/table/{table}"
+        return {
+            "method": "GET",
+            "url": url,
+            "headers": auth_headers(),
+            "params": params or None,
+            "timeout": payload.get("timeout", 15),
+        }
+
+    server.add_http_tool(
+        name="servicenow.query_table",
+        description="Query records from a ServiceNow table via sysparm parameters.",
+        schema={
+            "type": "object",
+            "required": ["table"],
+            "properties": {
+                "table": {
+                    "type": "string",
+                    "description": "ServiceNow table name, e.g. 'incident'.",
+                },
+                "query": {
+                    "type": "string",
+                    "description": "Optional sysparm_query string (e.g., 'priority=1^state=2').",
+                },
+                "limit": {
+                    "type": "number",
+                    "description": "Maximum number of rows to return.",
+                },
+                "timeout": {
+                    "type": "number",
+                    "description": "Request timeout in seconds (default 15).",
+                },
+            },
+        },
+        request_builder=build_query_request,
+    )
+
+
 def bootstrap_default_tools(server: MCPServer | None = None) -> MCPServer:
     """Register all built-in tools and return the server singleton."""
     srv = server or default_server
     register_openweather(srv)
     register_elasticsearch(srv)
+    register_servicenow(srv)
     return srv
