@@ -28,7 +28,7 @@ jobs:
           rm -rf node_modules package-lock.json
           rm -rf node_modules/drizzle-kit || true
 
-          # Install dependencies
+          
           cd frontend
           npm install
 
