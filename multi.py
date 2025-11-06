@@ -1340,7 +1340,7 @@ def main():
     parser.add_argument("--server", action="store_true", help="Launch JSON API server for the frontend")
     parser.add_argument("--prewarm", action="store_true", help="Send a warm-up request to the active LLM backend and exit")
     parser.add_argument("--host", default="127.0.0.1", help="Server host (default 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8000, help="Server port (default 8000)")
+    parser.add_argument("--port", type=int, default=8008, help="Server port (default 8008)")
 
     args = parser.parse_args()
 
