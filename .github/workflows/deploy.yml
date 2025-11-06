@@ -35,7 +35,7 @@ jobs:
          
 
          
-          # Start or restart Expo tunnel via PM2 (for QR code and live reload
+          # Start or restart Expo tunnel via PM2 
           if pm2 list | grep -q "general-multi-ai-system"; then 
             pm2 restart general-multi-ai-system 
           else 
