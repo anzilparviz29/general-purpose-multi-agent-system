@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type AgentEvent = {
   type: string;
@@ -18,8 +18,17 @@ type RunResponse = {
   error?: string;
 };
 
+type ServiceNowEvent = {
+  sysId: string;
+  number: string;
+  shortDescription: string;
+  state: string;
+  priority: string;
+  receivedAt: Date;
+};
+
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "http://127.0.0.1:8000";
+  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "https://jlf043m7-8008.use.devtunnels.ms";
 
 export default function Home() {
   const [question, setQuestion] = useState("");
@@ -32,6 +41,127 @@ export default function Home() {
     null
   );
   const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
+  const [serviceNowEvents, setServiceNowEvents] = useState<ServiceNowEvent[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let controller: AbortController | null = null;
+
+    async function fetchEvents() {
+      try {
+        controller = new AbortController();
+        const response = await fetch(`${API_BASE}/hooks/servicenow`, {
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) {
+          return;
+        }
+        const payload = (await response.json()) as {
+          events?: Array<Record<string, unknown>>;
+        };
+        if (!payload?.events || !Array.isArray(payload.events)) {
+          return;
+        }
+        const parsed = payload.events
+          .map((entry) => {
+            if (!entry || typeof entry !== "object") return null;
+            const record =
+              (entry.record as Record<string, unknown> | undefined) ||
+              (entry.payload as Record<string, unknown> | undefined) ||
+              ((entry as { payload?: { result?: Record<string, unknown> } }).payload?.result ??
+                null);
+            if (!record || typeof record !== "object") return null;
+            const sysId = (record.sys_id as string) ?? "unknown";
+            const number = (record.number as string) ?? "—";
+            const shortDescription =
+              (record.short_description as string) ??
+              (record.description as string) ??
+              "";
+            const state = (record.state as string) ?? "";
+            const priority = (record.priority as string) ?? "";
+            const ts =
+              (entry.received_at as number | undefined) ??
+              (record.inserted_at as string | number | undefined);
+            const receivedAt =
+              typeof ts === "number"
+                ? new Date(ts * 1000)
+                : ts
+                ? new Date(ts)
+                : new Date();
+            return {
+              sysId,
+              number,
+              shortDescription,
+              state,
+              priority,
+              receivedAt,
+            };
+          })
+          .filter((item): item is ServiceNowEvent => item !== null);
+
+        if (!cancelled) {
+          setServiceNowEvents(parsed);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        console.error("Failed to fetch ServiceNow events", err);
+      }
+    }
+
+    fetchEvents();
+    const interval = window.setInterval(fetchEvents, 5000);
+    return () => {
+      cancelled = true;
+      if (controller) {
+        controller.abort();
+      }
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  const webhookEvents = useMemo(() => {
+    if (serviceNowEvents.length > 0) {
+      return serviceNowEvents;
+    }
+    const raw = (sharedState?._webhook_events ?? []) as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((entry) => {
+        if (!entry || typeof entry !== "object") return null;
+        const e = entry as {
+          received_at?: number;
+          source?: string;
+          payload?: Record<string, unknown>;
+          record?: Record<string, unknown>;
+        };
+        const result =
+          (e.record as Record<string, unknown> | undefined) ||
+          (e.payload as { result?: Record<string, unknown> })?.result ||
+          e.payload;
+        if (!result || typeof result !== "object") return null;
+        const sysId = (result.sys_id as string) ?? "unknown";
+        const number = (result.number as string) ?? "—";
+        const shortDescription =
+          (result.short_description as string) ?? (result.description as string) ?? "";
+        const state = (result.state as string) ?? "";
+        const priority = (result.priority as string) ?? "";
+        const receivedAt = e.received_at
+          ? new Date(e.received_at * 1000)
+          : new Date();
+        return {
+          sysId,
+          number,
+          shortDescription,
+          state,
+          priority,
+          receivedAt,
+        };
+      })
+      .filter((item): item is ServiceNowEvent => item !== null);
+  }, [serviceNowEvents, sharedState]);
 
   const nodeEvents = useMemo(
     () => events.filter((event) => event.type === "node_completed"),
@@ -680,6 +810,50 @@ export default function Home() {
             )}
           </div>
         </section>
+
+        {webhookEvents.length > 0 && (
+          <section className="card">
+            <div className="card-header">
+              <h2>Recent ServiceNow Inserts</h2>
+              <p className="section-subtitle">
+                Captured via webhook in the last run.
+              </p>
+            </div>
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Number</th>
+                    <th>Description</th>
+                    <th>Priority</th>
+                    <th>State</th>
+                    <th>Received</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {webhookEvents.slice().reverse().map((entry) => (
+                    <tr key={entry.sysId + entry.receivedAt.toISOString()}>
+                      <td>{entry.number}</td>
+                      <td>{entry.shortDescription || "—"}</td>
+                      <td>{entry.priority || "—"}</td>
+                      <td>{entry.state || "—"}</td>
+                      <td>
+                        {entry.receivedAt.toLocaleString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                          year: "numeric",
+                          month: "short",
+                          day: "2-digit",
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {selectedAgent && (
           <div className="modal-backdrop" onClick={closeModal}>
