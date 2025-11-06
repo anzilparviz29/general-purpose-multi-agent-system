@@ -812,32 +812,42 @@ export default function Home() {
         </section>
 
         {webhookEvents.length > 0 && (
-          <section className="card">
+          <section className="card servicenow-card">
             <div className="card-header">
               <h2>Recent ServiceNow Inserts</h2>
               <p className="section-subtitle">
-                Captured via webhook in the last run.
+                Captured automatically from the ServiceNow webhook.
               </p>
             </div>
             <div className="table-wrapper">
-              <table className="data-table">
+              <table className="data-table sn-table">
                 <thead>
                   <tr>
                     <th>Number</th>
                     <th>Description</th>
                     <th>Priority</th>
                     <th>State</th>
-                    <th>Received</th>
+                    <th className="sn-table__time">Received</th>
                   </tr>
                 </thead>
                 <tbody>
                   {webhookEvents.slice().reverse().map((entry) => (
                     <tr key={entry.sysId + entry.receivedAt.toISOString()}>
-                      <td>{entry.number}</td>
-                      <td>{entry.shortDescription || "—"}</td>
-                      <td>{entry.priority || "—"}</td>
-                      <td>{entry.state || "—"}</td>
+                      <td className="sn-table__number">{entry.number}</td>
+                      <td title={entry.shortDescription || "—"}>
+                        {entry.shortDescription || "—"}
+                      </td>
                       <td>
+                        <span className={`sn-chip sn-chip--priority-${entry.priority || "default"}`}>
+                          {entry.priority || "—"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`sn-pill sn-pill--state-${entry.state || "default"}`}>
+                          {entry.state || "—"}
+                        </span>
+                      </td>
+                      <td className="sn-table__time">
                         {entry.receivedAt.toLocaleString([], {
                           hour: "2-digit",
                           minute: "2-digit",

@@ -793,6 +793,124 @@ img, video { max-width: 100%; height: auto; display: block; }
   word-break: break-word;
 }
 
+/* ServiceNow card */
+.servicenow-card .card-header h2 {
+  font-size: 26px;
+  letter-spacing: -0.5px;
+}
+.servicenow-card .card-header p {
+  font-size: 15px;
+}
+.servicenow-card .table-wrapper {
+  border-radius: 20px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 20px 45px -32px rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+}
+.servicenow-card .sn-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+}
+.servicenow-card .sn-table thead th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 14px 18px;
+}
+.servicenow-card .sn-table tbody tr {
+  transition: background 0.2s ease, transform 0.18s ease;
+}
+.servicenow-card .sn-table tbody tr:nth-child(odd) {
+  background: rgba(148, 163, 184, 0.07);
+}
+.servicenow-card .sn-table tbody tr:hover {
+  background: rgba(37, 99, 235, 0.09);
+  transform: translateX(4px);
+}
+.servicenow-card .sn-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  white-space: nowrap;
+}
+.servicenow-card .sn-table__number {
+  font-family: "Roboto Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.servicenow-card .sn-table__time {
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.servicenow-card .sn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--text-muted);
+}
+.servicenow-card .sn-chip::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.servicenow-card .sn-chip--priority-1 {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+.servicenow-card .sn-chip--priority-2 {
+  background: rgba(234, 179, 8, 0.16);
+  color: #ca8a04;
+}
+.servicenow-card .sn-chip--priority-3,
+.servicenow-card .sn-chip--priority-4 {
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--accent);
+}
+.servicenow-card .sn-chip--priority-5 {
+  background: rgba(14, 116, 144, 0.12);
+  color: #0f6cf3;
+}
+.servicenow-card .sn-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--text-soft);
+}
+.servicenow-card .sn-pill--state-1,
+.servicenow-card .sn-pill--state-New {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--accent);
+}
+.servicenow-card .sn-pill--state-2,
+.servicenow-card .sn-pill--state-3 {
+  background: rgba(234, 179, 8, 0.15);
+  color: #b45309;
+}
+.servicenow-card .sn-pill--state-6,
+.servicenow-card .sn-pill--state-7 {
+  background: rgba(22, 163, 74, 0.2);
+  color: var(--success);
+}
+
 @media (max-width: 960px) {
   .app { padding: 36px 18px 60px; gap: 24px; }
   .top-nav { flex-wrap: wrap; padding: 16px 18px; }
