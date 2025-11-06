@@ -39,7 +39,7 @@ jobs:
           if pm2 list | grep -q "general-multi-ai-system"; then 
             pm2 restart general-multi-ai-system 
           else 
-            pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE" -- run dev 
+            pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run dev 
           fi 
  
           pm2 save 
