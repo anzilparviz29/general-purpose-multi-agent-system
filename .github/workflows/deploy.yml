@@ -1,0 +1,45 @@
+name: Deploy General-Purpose_Multi-Agent System App
+
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to VM and publish OTA
+        run: |
+          # Start SSH agent and add key
+          eval "$(ssh-agent -s)"
+          ssh-add ~/anzil/.ssh/id_ed25519
+
+          cd $GITHUB_WORKSPACE
+
+          # Pull only updated commits from main branch
+          git fetch origin main
+          git merge origin/main
+
+          rm -rf node_modules package-lock.json
+          rm -rf node_modules/drizzle-kit || true
+
+          # Install dependencies
+          npm install
+
+         
+
+         
+          # Start or restart Expo tunnel via PM2 (for QR code and live reload)
+          if pm2 list | grep -q "general-multi-ai-system"; then 
+            pm2 restart general-multi-ai-system 
+          else 
+            pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE" -- run dev -- --host 0.0.0.0 --port 5005
+          fi 
+ 
+          pm2 save 
+ 
