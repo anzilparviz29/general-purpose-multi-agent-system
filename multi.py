@@ -1208,6 +1208,8 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
     """Expose a simple JSON API that the Next.js frontend can consume."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+    webhook_events: List[Dict[str, Any]] = []
+
     class AgentAPI(BaseHTTPRequestHandler):
         def _send(self, status: int, body: Dict[str, Any]) -> None:
             payload = json.dumps(body).encode("utf-8")
@@ -1229,6 +1231,24 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
 
         def do_POST(self) -> None:  # noqa: N802
             if self.path != "/run":
+                if self.path == "/hooks/servicenow":
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    entry = {
+                        "received_at": time.time(),
+                        "source": self.client_address[0],
+                        "payload": payload,
+                        "record": payload.get("result") if isinstance(payload, dict) else None,
+                    }
+                    webhook_events.append(entry)
+                    self._send(202, {"success": True})
+                    return
+
                 self.send_error(404, "Not Found")
                 return
 
@@ -1251,6 +1271,8 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 orch = build_system(force_mock=dry_run, project_config=project_config)
                 task = build_task_from_inputs(question, None, project_config)
                 shared_state = orch.run(task)
+                if webhook_events:
+                    shared_state["_webhook_events"] = webhook_events[-50:]
                 self._send(
                     200,
                     {
@@ -1261,6 +1283,12 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 )
             except Exception as exc:  # noqa: BLE001
                 self._send(500, {"success": False, "error": str(exc)})
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/hooks/servicenow":
+                self._send(200, {"success": True, "events": webhook_events[-200:]})
+                return
+            self.send_error(404, "Not Found")
 
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: N802
             print(f"[SERVER] {self.address_string()} {self.command} {self.path} -> {fmt % args}")
