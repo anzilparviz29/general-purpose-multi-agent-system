@@ -28,7 +28,7 @@ type ServiceNowEvent = {
 };
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "https://jlf043m7-8008.use.devtunnels.ms";
+  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "http://127.0.0.1:8008";
 
 export default function Home() {
   const [question, setQuestion] = useState("");
@@ -42,6 +42,18 @@ export default function Home() {
   );
   const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
   const [serviceNowEvents, setServiceNowEvents] = useState<ServiceNowEvent[]>([]);
+
+  const priorityClass = (value: string) => {
+    if (!value) return "default";
+    const token = value.toString().trim().split(/[^\w]/)[0];
+    return token ? token.toLowerCase() : "default";
+  };
+
+  const stateClass = (value: string) => {
+    if (!value) return "default";
+    const token = value.toString().trim().split(/[^\w]/)[0];
+    return token ? token.toLowerCase() : "default";
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -427,7 +439,7 @@ export default function Home() {
     return [
       {
         id: "Planner",
-        name: "Strategic Planner Agent",
+        name: "Supervisor Agent",
         role: "Planner",
         icon: "🗺️",
         status: plannerSteps > 0 || plannerOutput?.notes ? "active" : "idle",
@@ -838,12 +850,12 @@ export default function Home() {
                         {entry.shortDescription || "—"}
                       </td>
                       <td>
-                        <span className={`sn-chip sn-chip--priority-${entry.priority || "default"}`}>
+                        <span className={`sn-chip sn-chip--priority-${priorityClass(entry.priority)}`}>
                           {entry.priority || "—"}
                         </span>
                       </td>
                       <td>
-                        <span className={`sn-pill sn-pill--state-${entry.state || "default"}`}>
+                        <span className={`sn-pill sn-pill--state-${stateClass(entry.state)}`}>
                           {entry.state || "—"}
                         </span>
                       </td>

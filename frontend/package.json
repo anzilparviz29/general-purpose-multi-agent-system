@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "concurrently \"npm run dev:ui\" \"npm run dev:api\"",
     "dev:ui": "next dev -p 5005",
+    "dev:api": "cd .. && python3 multi.py --server --port 8008",
+
 
     "build": "next build",
     "start": "next start",

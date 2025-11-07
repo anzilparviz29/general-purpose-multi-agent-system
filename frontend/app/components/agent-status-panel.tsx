@@ -317,7 +317,7 @@ export function AgentStatusPanel({
     return [
       {
         id: "Planner",
-        name: "Strategic Planner Agent",
+        name: "Supervisor Agent",
         role: "Planner",
         icon: "🗺️",
         status:
