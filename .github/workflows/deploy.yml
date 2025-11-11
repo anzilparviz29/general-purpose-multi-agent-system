@@ -19,10 +19,21 @@ jobs:
 
       - name: Deploy to VM and publish 
         run: |
-          # Start SSH agent and ad
+          # Start SSH agent and a
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil/.ssh/id_ed25519
           pm2 delete general-multi-ai-system 2>/dev/null || true
+          echo "Checking processes on port 8008..."
+          sudo lsof -i :8008 || true
+
+          echo "Killing any process on port 8008..."
+          PIDS=$(sudo lsof -t -i:8008 || true)
+          if [ -n "$PIDS" ]; then
+            echo "Killing PIDs: $PIDS"
+            sudo kill -9 $PIDS
+          else
+            echo "No process found on port 8008."
+          fi
 
           cd $GITHUB_WORKSPACE/frontend
 
