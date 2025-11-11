@@ -161,6 +161,11 @@ export default function BuilderPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
+      const ct = response.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        const text = await response.text();
+        throw new Error(`HTTP ${response.status} ${response.statusText}: ${text.slice(0, 180)}`);
+      }
       const data = (await response.json()) as RunResponse & {
         resources?: {
           files?: Array<Record<string, unknown>>;

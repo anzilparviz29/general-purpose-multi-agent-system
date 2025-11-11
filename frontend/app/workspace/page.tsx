@@ -68,6 +68,11 @@ export default function Workspace() {
         },
         body: JSON.stringify(payload)
       });
+      const ct = resp.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        const text = await resp.text();
+        throw new Error(`HTTP ${resp.status} ${resp.statusText}: ${text.slice(0, 180)}`);
+      }
       const data = await resp.json();
       if (!resp.ok || data.success === false) {
         throw new Error(data.error || "Request failed");

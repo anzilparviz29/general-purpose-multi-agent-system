@@ -69,6 +69,10 @@ export default function Home() {
         if (!response.ok) {
           return;
         }
+        const ct = response.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) {
+          return;
+        }
         const payload = (await response.json()) as {
           events?: Array<Record<string, unknown>>;
         };
@@ -611,6 +615,11 @@ export default function Home() {
           skip_tests: skipTests
         })
       });
+      const ct = response.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        const text = await response.text();
+        throw new Error(`HTTP ${response.status} ${response.statusText}: ${text.slice(0, 180)}`);
+      }
       const payload = (await response.json()) as RunResponse;
       if (!response.ok || payload.success === false) {
         throw new Error(payload.error || "Request failed");

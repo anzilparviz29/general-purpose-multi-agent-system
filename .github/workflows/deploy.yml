@@ -22,7 +22,7 @@ jobs:
           # Start SSH aent and a
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil/.ssh/id_ed25519
-          pm2 delete general-multi-ai-system 2>/dev/null || true
+         
           echo "Checking processes on port 8008..."
           sudo lsof -i :8008 || true
 
@@ -43,5 +43,16 @@ jobs:
 
           # Restart PM2 in production (Next.js + Python API via start script)
         
-          pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
+         
+
+
+          if pm2 list | grep -q "general-multi-ai-system"; then
+            echo "App already exists in PM2, restarting..."
+            pm2 restart general-multi-ai-system
+          else
+            echo "App not found in PM2, starting..."
+            pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
+          fi
+
+          # Save PM2 process list to survive reboot
           pm2 save
