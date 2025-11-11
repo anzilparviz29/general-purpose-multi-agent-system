@@ -28,7 +28,7 @@ type ServiceNowEvent = {
 };
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "http://127.0.0.1:8008";
+  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "/api/orchestrator";
 
 export default function Home() {
   const [question, setQuestion] = useState("");
