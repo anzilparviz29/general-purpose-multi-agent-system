@@ -395,6 +395,54 @@ def register_servicenow(server: MCPServer) -> None:
         request_builder=build_query_request,
     )
 
+    def build_update_request(payload: Dict[str, Any]) -> Dict[str, Any]:
+        table = payload["table"]
+        sys_id = payload.get("sys_id")
+        number = payload.get("number")
+        fields = payload.get("fields")
+
+        if not isinstance(table, str) or not table:
+            raise ValueError("ServiceNow update tool requires non-empty string 'table'.")
+        if not isinstance(fields, dict) or not fields:
+            raise ValueError("ServiceNow update tool requires non-empty object 'fields'.")
+        if not (isinstance(sys_id, str) and sys_id) and not (isinstance(number, str) and number):
+            raise ValueError("Provide either 'sys_id' or 'number' to identify the record.")
+
+        # If sys_id provided, we can address the record directly. If only number is provided,
+        # target /api/now/table/{table}?number=... with PATCH (supported by SN) so we avoid a prior lookup.
+        if isinstance(sys_id, str) and sys_id:
+            url = f"{instance_url}/api/now/table/{table}/{sys_id}"
+            params = None
+        else:
+            url = f"{instance_url}/api/now/table/{table}"
+            params = {"sysparm_query": f"number={number}"}
+
+        return {
+            "method": "PATCH",
+            "url": url,
+            "headers": auth_headers(),
+            "params": params,
+            "json": fields,
+            "timeout": payload.get("timeout", 15),
+        }
+
+    server.add_http_tool(
+        name="servicenow.update_record",
+        description="Update a ServiceNow table record by sys_id or number.",
+        schema={
+            "type": "object",
+            "required": ["table", "fields"],
+            "properties": {
+                "table": {"type": "string", "description": "Table name, e.g., 'incident'."},
+                "sys_id": {"type": "string", "description": "Record sys_id (preferred)."},
+                "number": {"type": "string", "description": "Record number (e.g., 'INC0000123')."},
+                "fields": {"type": "object", "description": "Fields to update."},
+                "timeout": {"type": "number", "description": "Timeout in seconds (default 15)."},
+            },
+        },
+        request_builder=build_update_request,
+    )
+
 
 def bootstrap_default_tools(server: MCPServer | None = None) -> MCPServer:
     """Register all built-in tools and return the server singleton."""
