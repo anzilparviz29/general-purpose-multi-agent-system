@@ -19,7 +19,7 @@ jobs:
 
       - name: Deploy to VM and publish 
         run: |
-          # Start SSH agent and a
+          # Start SSH aent and a
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil/.ssh/id_ed25519
           pm2 delete general-multi-ai-system 2>/dev/null || true
