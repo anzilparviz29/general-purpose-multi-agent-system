@@ -22,7 +22,7 @@ jobs:
           # Start SSH agent and ad
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil/.ssh/id_ed25519
-          pm2 delete general-multi-ai-system || true
+          pm2 delete general-multi-ai-system 2>/dev/null || true
 
           cd $GITHUB_WORKSPACE/frontend
 
