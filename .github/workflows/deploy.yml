@@ -10,37 +10,27 @@ jobs:
     runs-on: self-hosted
 
     steps:
-      - name: Checkout code
+      - name: Checkout code (clean)
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          clean: true
 
-      - name: Deploy to VM and publish OTA
+      - name: Deploy to VM and publish 
         run: |
-          # Start SSH agent and add key
+          # Start SSH agent and ad
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil/.ssh/id_ed25519
+          pm2 delete general-multi-ai-system || true
 
-          cd $GITHUB_WORKSPACE
+          cd $GITHUB_WORKSPACE/frontend
 
-          # Pull only updated commits from main branch
-          git fetch origin main
-          git merge origin/main
+          # Fresh install and production build (served at domain root
+          npm ci || npm install
+          npm run build
 
-          rm -rf node_modules package-lock.json
-          rm -rf node_modules/drizzle-kit || true
-
-          
-          cd frontend
-          npm install
-
-         
-
-         
-          # Start or restart Expo tunnel via PM2 
-          if pm2 list | grep -q "general-multi-ai-system"; then 
-            pm2 restart general-multi-ai-system 
-          else 
-            pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run dev 
-          fi 
- 
-          pm2 save 
- 
+          # Restart PM2 in production (Next.js + Python API via start script)
+        
+          pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
+          pm2 save
