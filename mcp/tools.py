@@ -4,7 +4,7 @@ import os
 import base64
 from typing import Any, Dict
 
-from .server import MCPServer, default_server
+from .server import MCPServer, default_server, RegisteredTool
 
 
 def register_openweather(server: MCPServer) -> None:
@@ -395,11 +395,17 @@ def register_servicenow(server: MCPServer) -> None:
         request_builder=build_query_request,
     )
 
-    def build_update_request(payload: Dict[str, Any]) -> Dict[str, Any]:
-        table = payload["table"]
+    # Update record with optional number→sys_id lookup to avoid 405 on some instances
+    def update_record_handler(payload: Dict[str, Any], ctx) -> Dict[str, Any]:
+        import json as _json
+        import urllib.parse as _u
+        import urllib.request as _r
+
+        table = payload.get("table")
         sys_id = payload.get("sys_id")
         number = payload.get("number")
         fields = payload.get("fields")
+        timeout = int(payload.get("timeout", 15))
 
         if not isinstance(table, str) or not table:
             raise ValueError("ServiceNow update tool requires non-empty string 'table'.")
@@ -408,39 +414,64 @@ def register_servicenow(server: MCPServer) -> None:
         if not (isinstance(sys_id, str) and sys_id) and not (isinstance(number, str) and number):
             raise ValueError("Provide either 'sys_id' or 'number' to identify the record.")
 
-        # If sys_id provided, we can address the record directly. If only number is provided,
-        # target /api/now/table/{table}?number=... with PATCH (supported by SN) so we avoid a prior lookup.
-        if isinstance(sys_id, str) and sys_id:
-            url = f"{instance_url}/api/now/table/{table}/{sys_id}"
-            params = None
-        else:
-            url = f"{instance_url}/api/now/table/{table}"
-            params = {"sysparm_query": f"number={number}"}
+        def _http(method: str, url: str, *, params=None, json=None):
+            if params:
+                qs = _u.urlencode(params)
+                sep = '&' if _u.urlparse(url).query else '?'
+                url = f"{url}{sep}{qs}"
+            data = None
+            headers = auth_headers()
+            if json is not None:
+                data = _json.dumps(json).encode("utf-8")
+                headers["Content-Type"] = "application/json"
+            req = _r.Request(url=url, method=method, headers=headers, data=data)
+            with _r.urlopen(req, timeout=timeout) as resp:
+                ctype = resp.headers.get_content_type()
+                text = resp.read().decode("utf-8")
+            if ctype == "application/json":
+                return _json.loads(text)
+            return {"status": "ok", "content": text}
 
-        return {
-            "method": "PATCH",
-            "url": url,
-            "headers": auth_headers(),
-            "params": params,
-            "json": fields,
-            "timeout": payload.get("timeout", 15),
-        }
+        # Resolve sys_id if only number is provided
+        if not sys_id and number:
+            lookup = _http(
+                "GET",
+                f"{instance_url}/api/now/table/{table}",
+                params={"sysparm_query": f"number={number}", "sysparm_fields": "sys_id", "sysparm_limit": 1},
+            )
+            try:
+                items = lookup.get("result") or []
+                if isinstance(items, dict):
+                    items = [items]
+                sys_id = items[0]["sys_id"]
+            except Exception:
+                raise ValueError(f"Record with number={number} not found in {table}.")
 
-    server.add_http_tool(
-        name="servicenow.update_record",
-        description="Update a ServiceNow table record by sys_id or number.",
-        schema={
-            "type": "object",
-            "required": ["table", "fields"],
-            "properties": {
-                "table": {"type": "string", "description": "Table name, e.g., 'incident'."},
-                "sys_id": {"type": "string", "description": "Record sys_id (preferred)."},
-                "number": {"type": "string", "description": "Record number (e.g., 'INC0000123')."},
-                "fields": {"type": "object", "description": "Fields to update."},
-                "timeout": {"type": "number", "description": "Timeout in seconds (default 15)."},
+        # PATCH the record by sys_id
+        result = _http(
+            "PATCH",
+            f"{instance_url}/api/now/table/{table}/{sys_id}",
+            json=fields,
+        )
+        return {"request": {"table": table, "sys_id": sys_id, "fields": fields}, "response": result}
+
+    server.register_tool(
+        RegisteredTool(
+            name="servicenow.update_record",
+            description="Update a ServiceNow table record by sys_id or number (auto-resolves number).",
+            schema={
+                "type": "object",
+                "required": ["table", "fields"],
+                "properties": {
+                    "table": {"type": "string", "description": "Table name, e.g., 'incident'."},
+                    "sys_id": {"type": "string", "description": "Record sys_id (preferred)."},
+                    "number": {"type": "string", "description": "Record number (e.g., 'INC0000123')."},
+                    "fields": {"type": "object", "description": "Fields to update."},
+                    "timeout": {"type": "number", "description": "Timeout in seconds (default 15)."},
+                },
             },
-        },
-        request_builder=build_update_request,
+            handler=update_record_handler,
+        )
     )
 
 
