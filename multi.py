@@ -71,7 +71,12 @@ def load_env_file(path: Path) -> None:
 
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
-for candidate in (CURRENT_DIR / ".env", PARENT_DIR / "aero-monitor" / ".env"):
+# Load .env from repo root, multi/, and aero-monitor/ if present
+for candidate in (
+    CURRENT_DIR / ".env",
+    CURRENT_DIR / "multi" / ".env",
+    PARENT_DIR / "aero-monitor" / ".env",
+):
     load_env_file(candidate)
 
 # -----------------------------
@@ -653,6 +658,11 @@ class Agent:
         if default_server is None:
             raise RuntimeError("MCP server is not initialized; cannot satisfy tool request.")
         results: List[Dict[str, Any]] = []
+        # Snapshot the set of available tool names to filter unknown ones gracefully
+        try:
+            available_tools = {t.get("name") for t in (default_server.list_tools() or [])}
+        except Exception:
+            available_tools = set()
         for req in requests:
             if not isinstance(req, dict):
                 raise ValueError(f"{self.name} produced malformed tool request: {req!r}")
@@ -662,9 +672,17 @@ class Agent:
             tool_input = req.get("input") or {}
             if not isinstance(tool_input, dict):
                 raise ValueError(f"{self.name} tool request '{tool_name}' input must be object.")
+            if available_tools and tool_name not in available_tools:
+                print(f"[WARN] {self.name} requested unknown tool '{tool_name}' – skipping.")
+                results.append({"request": req, "error": f"unknown tool: {tool_name}"})
+                continue
             print(f"[TOOL] {self.name} → {tool_name} ({tool_input})")
-            response = default_server.call_tool(tool_name, tool_input)
-            results.append({"request": req, "result": response})
+            try:
+                response = default_server.call_tool(tool_name, tool_input)
+                results.append({"request": req, "result": response})
+            except Exception as exc:  # noqa: BLE001
+                print(f"[WARN] Tool '{tool_name}' failed: {exc}")
+                results.append({"request": req, "error": str(exc)})
         bucket = shared_state.setdefault("tool_results", {}).setdefault(self.name, [])
         bucket.extend(results)
         shared_state[f"{self.name}_tool_results"] = bucket
@@ -725,6 +743,35 @@ class Agent:
                             raise ValueError(f"{self.name} tool_requests must be a list.")
                         pending_tool_requests = tool_requests  # type: ignore[assignment]
                         break
+
+                    # Fallback: some models output actionable tool calls in `actions`
+                    # as objects like { tool: "name", input: { ... }, reason?: string }.
+                    # If present, treat them as tool requests.
+                    maybe_actions = parsed.get("actions")
+                    if (
+                        isinstance(maybe_actions, list)
+                        and any(isinstance(a, dict) and a.get("tool") for a in maybe_actions)
+                        and tool_cycles < max_tool_cycles
+                    ):
+                        converted: List[Dict[str, Any]] = []
+                        for a in maybe_actions:
+                            if not isinstance(a, dict):
+                                continue
+                            tool_name = a.get("tool")
+                            if not isinstance(tool_name, str) or not tool_name:
+                                continue
+                            tool_input = a.get("input")
+                            # Allow models that emit 'args' instead of 'input'
+                            if tool_input is None and isinstance(a.get("args"), dict):
+                                tool_input = a.get("args")
+                            if tool_input is None:
+                                tool_input = {}
+                            if not isinstance(tool_input, dict):
+                                continue
+                            converted.append({"tool": tool_name, "input": tool_input})
+                        if converted:
+                            pending_tool_requests = converted
+                            break
 
                     parsed.pop("tool_requests", None)
                     if self.name == "Planner":

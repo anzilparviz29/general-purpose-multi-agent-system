@@ -214,6 +214,52 @@ def register_elasticsearch(server: MCPServer) -> None:
         request_builder=build_index_request,
     )
 
+    def build_indices_create_request(payload: Dict[str, Any]) -> Dict[str, Any]:
+        index = payload["index"]
+        settings = payload.get("settings")
+        mappings = payload.get("mappings")
+        aliases = payload.get("aliases")
+
+        headers: Dict[str, str] = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"ApiKey {api_key}"
+        elif username and password:
+            token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("utf-8")
+            headers["Authorization"] = f"Basic {token}"
+
+        body: Dict[str, Any] = {}
+        if isinstance(settings, dict) and settings:
+            body["settings"] = settings
+        if isinstance(mappings, dict) and mappings:
+            body["mappings"] = mappings
+        if isinstance(aliases, dict) and aliases:
+            body["aliases"] = aliases
+
+        return {
+            "method": "PUT",
+            "url": f"{base_url}/{index}",
+            "headers": headers,
+            "json": body or {},
+            "timeout": payload.get("timeout", 12),
+        }
+
+    server.add_http_tool(
+        name="elasticsearch.indices_create",
+        description="Create an index (optionally with settings/mappings/aliases).",
+        schema={
+            "type": "object",
+            "required": ["index"],
+            "properties": {
+                "index": {"type": "string", "description": "Index name to create."},
+                "settings": {"type": "object", "description": "Index settings."},
+                "mappings": {"type": "object", "description": "Field mappings."},
+                "aliases": {"type": "object", "description": "Index aliases."},
+                "timeout": {"type": "number", "description": "Timeout in seconds."},
+            },
+        },
+        request_builder=build_indices_create_request,
+    )
+
 
 def register_servicenow(server: MCPServer) -> None:
     """Register ServiceNow table tools if instance credentials are available."""
