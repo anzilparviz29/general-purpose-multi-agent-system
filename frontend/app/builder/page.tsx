@@ -5,7 +5,7 @@ import { AgentStatusPanel } from "../components/agent-status-panel";
 import type { AgentEvent, RunResponse } from "../lib/agent-types";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "http://127.0.0.1:8000";
+  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "/api/orchestrator";
 
 const TOOLBOX = [
   { id: "file", label: "Project File", description: "Add a CSV/JSON/Excel file" },
