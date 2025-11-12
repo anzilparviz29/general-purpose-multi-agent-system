@@ -316,7 +316,7 @@ def register_servicenow(server: MCPServer) -> None:
             "url": url,
             "headers": auth_headers(),
             "json": fields,
-            "timeout": payload.get("timeout", 15),
+            "timeout": payload.get("timeout", 50),
         }
 
     server.add_http_tool(
@@ -336,7 +336,7 @@ def register_servicenow(server: MCPServer) -> None:
                 },
                 "timeout": {
                     "type": "number",
-                    "description": "Request timeout in seconds (default 15).",
+                    "description": "Request timeout in seconds (default 50).",
                 },
             },
         },
@@ -364,7 +364,7 @@ def register_servicenow(server: MCPServer) -> None:
             "url": url,
             "headers": auth_headers(),
             "params": params or None,
-            "timeout": payload.get("timeout", 15),
+            "timeout": payload.get("timeout", 50),
         }
 
     server.add_http_tool(
@@ -388,7 +388,7 @@ def register_servicenow(server: MCPServer) -> None:
                 },
                 "timeout": {
                     "type": "number",
-                    "description": "Request timeout in seconds (default 15).",
+                    "description": "Request timeout in seconds (default 50).",
                 },
             },
         },
@@ -455,7 +455,7 @@ def register_servicenow(server: MCPServer) -> None:
         sys_id = payload.get("sys_id")
         number = payload.get("number")
         fields = payload.get("fields")
-        timeout = int(payload.get("timeout", 15))
+        timeout = int(payload.get("timeout", 30))
 
         if not isinstance(table, str) or not table:
             raise ValueError("ServiceNow update tool requires non-empty string 'table'.")
@@ -718,7 +718,7 @@ def register_servicenow(server: MCPServer) -> None:
                     "sys_id": {"type": "string", "description": "Record sys_id (preferred)."},
                     "number": {"type": "string", "description": "Record number (e.g., 'INC0000123')."},
                     "fields": {"type": "object", "description": "Fields to update."},
-                    "timeout": {"type": "number", "description": "Timeout in seconds (default 15)."},
+                    "timeout": {"type": "number", "description": "Timeout in seconds (default 50)."},
                 },
             },
             handler=update_record_handler,

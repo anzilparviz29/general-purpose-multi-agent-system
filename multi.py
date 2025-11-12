@@ -37,6 +37,7 @@ Config via env:
 from __future__ import annotations
 
 import argparse
+import base64
 import re
 import json
 import os
@@ -1256,6 +1257,103 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     webhook_events: List[Dict[str, Any]] = []
+    servicenow_instance = (os.getenv("SERVICENOW_INSTANCE_URL") or "").strip().rstrip("/")
+    servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
+    servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
+    servicenow_password = (os.getenv("SERVICENOW_PASSWORD") or "").strip()
+
+    def sn_headers() -> Optional[Dict[str, str]]:
+        if not servicenow_instance:
+            return None
+        headers: Dict[str, str] = {"Accept": "application/json"}
+        if servicenow_oauth:
+            headers["Authorization"] = f"Bearer {servicenow_oauth}"
+            return headers
+        if servicenow_username and servicenow_password:
+            token = base64.b64encode(f"{servicenow_username}:{servicenow_password}".encode("utf-8")).decode(
+                "utf-8"
+            )
+            headers["Authorization"] = f"Basic {token}"
+            return headers
+        return None
+
+    def extract_record(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        record = entry.get("record")
+        if isinstance(record, dict):
+            return record
+        payload = entry.get("payload")
+        if isinstance(payload, dict):
+            result = payload.get("result")
+            if isinstance(result, dict):
+                return result
+            return payload
+        return None
+
+    def refresh_servicenow_records(event_slice: List[Dict[str, Any]]) -> None:
+        if not event_slice or not servicenow_instance:
+            return
+        headers = sn_headers()
+        if not headers:
+            return
+        numbers: List[str] = []
+        seen = set()
+        for entry in event_slice:
+            record = extract_record(entry)
+            if not record:
+                continue
+            number = record.get("number")
+            if isinstance(number, str) and number not in seen:
+                seen.add(number)
+                numbers.append(number)
+        if not numbers:
+            return
+
+        import urllib.parse
+        import urllib.request
+
+        latest: Dict[str, Dict[str, Any]] = {}
+        chunk_size = 25
+        for start in range(0, len(numbers), chunk_size):
+            chunk = numbers[start : start + chunk_size]
+            params = urllib.parse.urlencode(
+                {
+                    "sysparm_query": f"numberIN{','.join(chunk)}",
+                    "sysparm_fields": "sys_id,number,short_description,description,state,priority",
+                    "sysparm_limit": str(len(chunk)),
+                }
+            )
+            url = f"{servicenow_instance}/api/now/table/incident?{params}"
+            req = urllib.request.Request(url=url, headers=headers, method="GET")
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    payload = json.loads(resp.read().decode("utf-8") or "{}")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[SERVER] Failed to refresh ServiceNow records: {exc}")
+                return
+            for row in payload.get("result") or []:
+                if isinstance(row, dict) and isinstance(row.get("number"), str):
+                    latest[row["number"]] = row
+
+        if not latest:
+            return
+
+        for entry in event_slice:
+            record = extract_record(entry) or {}
+            number = record.get("number")
+            if not isinstance(number, str):
+                continue
+            updated = latest.get(number)
+            if not updated:
+                continue
+            merged = {**record, **updated}
+            entry["record"] = merged
+
+    def prepare_webhook_view(limit: int) -> List[Dict[str, Any]]:
+        if not webhook_events:
+            return []
+        slice_view = webhook_events[-limit:]
+        refresh_servicenow_records(slice_view)
+        return slice_view
 
     class AgentAPI(BaseHTTPRequestHandler):
         def _send(self, status: int, body: Dict[str, Any]) -> None:
@@ -1319,7 +1417,7 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 task = build_task_from_inputs(question, None, project_config)
                 shared_state = orch.run(task)
                 if webhook_events:
-                    shared_state["_webhook_events"] = webhook_events[-50:]
+                    shared_state["_webhook_events"] = prepare_webhook_view(50)
                 self._send(
                     200,
                     {
@@ -1333,7 +1431,7 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path == "/hooks/servicenow":
-                self._send(200, {"success": True, "events": webhook_events[-200:]})
+                self._send(200, {"success": True, "events": prepare_webhook_view(200)})
                 return
             self.send_error(404, "Not Found")
 
