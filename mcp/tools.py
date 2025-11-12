@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import base64
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from .server import MCPServer, default_server, RegisteredTool
 
@@ -395,6 +395,56 @@ def register_servicenow(server: MCPServer) -> None:
         request_builder=build_query_request,
     )
 
+    # Allowed value helpers derived from the instance configuration
+    STATE_LABELS = {
+        "1": 1,
+        "new": 1,
+        "2": 2,
+        "in progress": 2,
+        "3": 3,
+        "on hold": 3,
+        "4": 4,
+        "resolved": 4,
+        "5": 5,
+        "closed": 5,
+        "6": 6,
+        "canceled": 6,
+    }
+    RESOLUTION_CODES = {
+        "duplicate",
+        "known error",
+        "no resolution provided",
+        "resolved by caller",
+        "resolved by change",
+        "resolved by problem",
+        "resolved by request",
+        "solution provided",
+        "workaround provided",
+        "user error",
+    }
+    CALLER_OPTIONS = {
+        "abel tuter",
+        "abraham lincoln",
+        "adela cervantsz",
+        "aileen mottern",
+        "alejandra prenatt",
+        "alejandro mascall",
+        "alene rabeck",
+        "alfonso griglen",
+        "alissa mountjoy",
+        "allan schwandt",
+        "allie pumphrey",
+        "allyson gillispie",
+        "alva pennigton",
+        "alyssa biasotti",
+        "amelia caputo",
+        "amos linnan",
+        "andrew jackson",
+        "andrew och",
+        "angelique schermerhorn",
+        "angelo ferentz",
+    }
+
     # Update record with optional number→sys_id lookup to avoid 405 on some instances
     def update_record_handler(payload: Dict[str, Any], ctx) -> Dict[str, Any]:
         import json as _json
@@ -414,6 +464,74 @@ def register_servicenow(server: MCPServer) -> None:
         if not (isinstance(sys_id, str) and sys_id) and not (isinstance(number, str) and number):
             raise ValueError("Provide either 'sys_id' or 'number' to identify the record.")
 
+        # Normalize state label → integer code
+        def _normalize_state(value: Any) -> Optional[int]:
+            if value is None:
+                return None
+            if isinstance(value, str):
+                key = value.strip().lower()
+                if key in STATE_LABELS:
+                    return STATE_LABELS[key]
+                if key.isdigit():
+                    return int(key)
+                raise ValueError(
+                    "State must be one of New, In Progress, On Hold, Resolved, Closed, "
+                    "Canceled or their numeric equivalents (1-6)."
+                )
+            if isinstance(value, (int, float)):
+                return int(value)
+            return None
+
+        if "state" in fields:
+            fields["state"] = _normalize_state(fields["state"])
+        if "incident_state" in fields:
+            fields["incident_state"] = _normalize_state(fields["incident_state"])
+        if (
+            isinstance(fields.get("state"), int)
+            and isinstance(fields.get("incident_state"), int)
+            and fields["state"] != fields["incident_state"]
+        ):
+            raise ValueError("state and incident_state must match when both are provided.")
+
+        # Validate resolution_code choices
+        if "resolution_code" in fields:
+            rc = fields["resolution_code"]
+            if isinstance(rc, str):
+                label = rc.strip().lower()
+                if label not in RESOLUTION_CODES:
+                    raise ValueError(
+                        "resolution_code must be one of: "
+                        + ", ".join(sorted(code.title() for code in RESOLUTION_CODES))
+                    )
+                fields["resolution_code"] = label.title()
+            else:
+                raise ValueError("resolution_code must be a string.")
+
+        # Validate caller options if supplied
+        if "caller_id" in fields and isinstance(fields["caller_id"], str):
+            caller_label = fields["caller_id"].strip().lower()
+            if caller_label not in CALLER_OPTIONS:
+                raise ValueError(
+                    "caller_id must be one of the allowed caller names (e.g., 'Abel Tuter')."
+                )
+            fields["caller_id"] = caller_label.title()
+
+        state_code = fields.get("state")
+        if state_code is None and isinstance(fields.get("incident_state"), int):
+            state_code = fields["incident_state"]
+
+        # Enforce mandatory fields for resolved/closed transitions
+        if state_code in (4, 5):
+            if "resolution_code" not in fields:
+                raise ValueError("resolution_code is mandatory when moving incidents to Resolved/Closed.")
+            if "resolution_notes" not in fields:
+                raise ValueError("resolution_notes is mandatory when moving incidents to Resolved/Closed.")
+        if state_code == 5:
+            if "close_notes" not in fields:
+                raise ValueError("close_notes is mandatory when moving incidents to Closed.")
+            if "short_description" not in fields:
+                raise ValueError("short_description must be provided when closing an incident.")
+
         def _http(method: str, url: str, *, params=None, json=None):
             if params:
                 qs = _u.urlencode(params)
@@ -425,9 +543,19 @@ def register_servicenow(server: MCPServer) -> None:
                 data = _json.dumps(json).encode("utf-8")
                 headers["Content-Type"] = "application/json"
             req = _r.Request(url=url, method=method, headers=headers, data=data)
-            with _r.urlopen(req, timeout=timeout) as resp:
-                ctype = resp.headers.get_content_type()
-                text = resp.read().decode("utf-8")
+            try:
+                with _r.urlopen(req, timeout=timeout) as resp:
+                    ctype = resp.headers.get_content_type()
+                    text = resp.read().decode("utf-8")
+            except Exception as e:  # Include response body for HTTP errors
+                try:
+                    import urllib.error as _e
+                    if isinstance(e, _e.HTTPError):
+                        err_body = e.read().decode("utf-8", errors="replace")
+                        raise RuntimeError(f"HTTP {e.code} {e.reason}: {err_body}")
+                except Exception:
+                    pass
+                raise
             if ctype == "application/json":
                 return _json.loads(text)
             return {"status": "ok", "content": text}
@@ -447,13 +575,136 @@ def register_servicenow(server: MCPServer) -> None:
             except Exception:
                 raise ValueError(f"Record with number={number} not found in {table}.")
 
-        # PATCH the record by sys_id
-        result = _http(
-            "PATCH",
-            f"{instance_url}/api/now/table/{table}/{sys_id}",
-            json=fields,
-        )
-        return {"request": {"table": table, "sys_id": sys_id, "fields": fields}, "response": result}
+        # Fetch current state (best-effort)
+        current_state = None
+        record_data: Dict[str, Any] = {}
+        try:
+            state_resp = _http(
+                "GET",
+                f"{instance_url}/api/now/table/{table}/{sys_id}",
+                params={
+                    "sysparm_fields": "state,incident_state,assignment_group,assigned_to,short_description"
+                },
+            )
+            record = state_resp.get("result") or {}
+            record_data = record if isinstance(record, dict) else {}
+            existing_state = record_data.get("state") or record_data.get("incident_state")
+            if isinstance(existing_state, str) and existing_state.isdigit():
+                current_state = int(existing_state)
+            elif isinstance(existing_state, int):
+                current_state = existing_state
+        except Exception:
+            current_state = None
+
+        desired_state = state_code
+        patches: List[Dict[str, Any]]
+
+        def _clean(data: Dict[str, Any]) -> Dict[str, Any]:
+            return {k: v for k, v in data.items() if v is not None}
+
+        # Populate required assignment defaults when moving out of New
+        def derive_from_description(kind: str) -> Optional[str]:
+            basis = (
+                fields.get("short_description")
+                or fields.get("description")
+                or (
+                    record_data.get("short_description")
+                    if isinstance(record_data.get("short_description"), str)
+                    else None
+                )
+                or (
+                    record_data.get("description")
+                    if isinstance(record_data.get("description"), str)
+                    else None
+                )
+            )
+            if not basis:
+                return None
+            basis = basis.strip()
+            if not basis:
+                return None
+            if kind == "hold_reason":
+                return basis[:180]
+            if kind == "work_notes":
+                return f"Auto note: {basis[:400]}"
+            return None
+
+        def ensure_field(field_name: str, friendly: str, default_value: Optional[str] = None) -> None:
+            if field_name in fields and fields[field_name]:
+                return
+            existing = record_data.get(field_name)
+            if isinstance(existing, dict):
+                existing = existing.get("value")
+            if existing:
+                fields[field_name] = existing
+            elif default_value is not None:
+                fields[field_name] = default_value
+            else:
+                derived = derive_from_description(field_name)
+                if derived:
+                    fields[field_name] = derived
+                else:
+                    raise ValueError(
+                        f"{friendly} is required when moving incident state; supply '{field_name}'."
+                    )
+
+        if desired_state is not None and desired_state >= 2:
+            ensure_field("assignment_group", "Assignment group")
+            ensure_field("assigned_to", "Assignee")
+
+        if desired_state == 3:
+            ensure_field("hold_reason", "Hold reason", default_value="Awaiting update from requester")
+            ensure_field(
+                "work_notes",
+                "Work notes",
+                default_value="Automatically placed on hold by orchestrator.",
+            )
+
+        if desired_state is None:
+            patches = [_clean(fields)]
+        else:
+            final_fields = fields.copy()
+            final_fields["state"] = desired_state
+            final_fields["incident_state"] = desired_state
+
+            patches = []
+            cursor_state = current_state if isinstance(current_state, int) else desired_state
+
+            def add_stage(state_value: int, extra: Dict[str, Any]) -> None:
+                payload = {"state": state_value, "incident_state": state_value}
+                payload.update(extra)
+                patches.append(_clean(payload))
+
+            if cursor_state < 2 and desired_state >= 2:
+                add_stage(2, {})
+                cursor_state = 2
+
+            if cursor_state < 4 and desired_state >= 4:
+                add_stage(
+                    4,
+                    {
+                        "resolution_code": final_fields.get("resolution_code"),
+                        "resolution_notes": final_fields.get("resolution_notes"),
+                        "close_notes": final_fields.get("close_notes"),
+                    },
+                )
+                cursor_state = 4
+
+            patches.append(_clean(final_fields))
+
+        responses: List[Dict[str, Any]] = []
+        for patch in patches:
+            result = _http(
+                "PATCH",
+                f"{instance_url}/api/now/table/{table}/{sys_id}",
+                json=patch,
+            )
+            responses.append(result)
+
+        return {
+            "request": {"table": table, "sys_id": sys_id, "fields": fields, "patches": patches},
+            "responses": responses,
+        }
 
     server.register_tool(
         RegisteredTool(
