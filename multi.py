@@ -83,6 +83,70 @@ for candidate in (
 ):
     load_env_file(candidate)
 
+GUARDRAILS_PATH = CURRENT_DIR / "guardrails.json"
+DEFAULT_GUARDRAILS: Dict[str, Any] = {
+    "dataAccessPolicies": [],
+    "agentPolicies": [],
+    "bannedContent": [],
+}
+
+
+def load_guardrails() -> Dict[str, Any]:
+    if not GUARDRAILS_PATH.exists():
+        return deepcopy(DEFAULT_GUARDRAILS)
+    try:
+        raw = json.loads(GUARDRAILS_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return raw
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] Could not parse guardrails: {exc}")
+    return deepcopy(DEFAULT_GUARDRAILS)
+
+
+def summarize_guardrails(guardrails: Dict[str, Any]) -> str:
+    sections: List[str] = []
+    data_policies = guardrails.get("dataAccessPolicies") or []
+    if data_policies:
+        lines = ["Data access policies:"]
+        for policy in data_policies:
+            if not isinstance(policy, dict):
+                continue
+            name = policy.get("name") or "Unnamed dataset"
+            read_access = "allow" if policy.get("readAccess") or policy.get("read_access") else "deny"
+            write_access = "allow" if policy.get("writeAccess") or policy.get("write_access") else "deny"
+            qps = policy.get("qpsLimit") or policy.get("readOperationLimit")
+            contains_ppi = bool(policy.get("containsPpi") or policy.get("contains_PPI"))
+            sensitivity = policy.get("sensitivity") or str(policy.get("databaseSensitivity") or "Unspecified")
+            lines.append(
+                f"- {name}: read={read_access}, write={write_access}, qps<= {qps or 'N/A'}, "
+                f"PPI={'yes' if contains_ppi else 'no'}, sensitivity={sensitivity}"
+            )
+        sections.append("\n".join(lines))
+    agent_policies = guardrails.get("agentPolicies") or []
+    if agent_policies:
+        lines = ["Agent guardrails:"]
+        for policy in agent_policies:
+            if not isinstance(policy, dict):
+                continue
+            role = policy.get("role") or policy.get("type") or "Agent"
+            tone = policy.get("tone") or "Neutral"
+            creativity = policy.get("creativity") or {}
+            range_str = ""
+            if isinstance(creativity, dict):
+                range_str = f"{creativity.get('min', 1)}-{creativity.get('max', 5)}"
+            sensitivity = policy.get("dataSensitivityLevel") or 1
+            must_avoid = policy.get("mustAvoid") or []
+            avoid_str = "; ".join(str(item) for item in must_avoid if item)
+            lines.append(
+                f"- {role}: tone={tone}, creativity={range_str}, sensitivity={sensitivity}"
+                + (f", avoid: {avoid_str}" if avoid_str else "")
+            )
+        sections.append("\n".join(lines))
+    banned = guardrails.get("bannedContent") or []
+    if banned:
+        sections.append("Banned content: " + "; ".join(str(item) for item in banned if item))
+    return "\n".join(sections).strip()
+
 # -----------------------------
 # MCP setup
 # -----------------------------
@@ -971,15 +1035,19 @@ class Orchestrator:
         start: str,
         max_steps: int = 200,
         event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+        guardrails: Optional[Dict[str, Any]] = None,
     ):
         self.nodes = nodes
         self.start = start
         self.max_steps = max_steps
         self.event_callback = event_callback
+        self.guardrails = guardrails or {}
 
     def run(self, task: Dict[str, Any]) -> Dict[str, Any]:
         shared_state: Dict[str, Any] = {"trace_id": uuid.uuid4().hex}
         events: List[Dict[str, Any]] = shared_state.setdefault("_events", [])
+        if self.guardrails:
+            shared_state["guardrails"] = self.guardrails
         if default_server:
             shared_state["available_tools"] = default_server.list_tools()
         else:
@@ -1276,6 +1344,8 @@ def build_system(
     event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Orchestrator:
     project_config = project_config or ProjectConfig()
+    guardrails = load_guardrails()
+    guardrail_summary = summarize_guardrails(guardrails)
     # Per-role temperatures (you can wire these into Qwen params)
     temps = {
         "Planner": 0.2,
@@ -1300,6 +1370,8 @@ def build_system(
         if override and override.prompt:
             prompt_parts.append(override.prompt)
         prompt = "\n\n".join(part.strip() for part in prompt_parts if part)
+        if guardrail_summary:
+            prompt = f"{prompt}\n\nGuardrails (strictly follow):\n{guardrail_summary}"
 
         schema = deepcopy(base_schema)
         if override and override.schema:
@@ -1445,7 +1517,13 @@ def build_system(
                 elif isinstance(target, str):
                     nodes[node_name].transitions[outcome] = Transition(target)
 
-    orch = Orchestrator(nodes=nodes, start="Planner", max_steps=12, event_callback=event_callback)
+    orch = Orchestrator(
+        nodes=nodes,
+        start="Planner",
+        max_steps=12,
+        event_callback=event_callback,
+        guardrails=guardrails,
+    )
     return orch
 
 

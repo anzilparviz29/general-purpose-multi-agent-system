@@ -1,0 +1,77 @@
+{
+  "dataAccessPolicies": [
+    {
+      "name": "Customer Records",
+      "readAccess": true,
+      "writeAccess": false,
+      "qpsLimit": 5,
+      "containsPpi": true,
+      "sensitivity": "Restricted"
+    },
+    {
+      "name": "Support Runbooks",
+      "readAccess": true,
+      "writeAccess": true,
+      "qpsLimit": 12,
+      "containsPpi": false,
+      "sensitivity": "Internal"
+    }
+  ],
+  "agentPolicies": [
+    {
+      "role": "Planner",
+      "tone": "Calm, compliance-first, no hype.",
+      "creativity": {
+        "min": 1,
+        "max": 3
+      },
+      "dataSensitivityLevel": 1,
+      "mustInclude": [
+        "Summaries reference approved knowledge bases",
+        "Always cite guardrails when routing to other roles"
+      ],
+      "mustAvoid": [
+        "Creating new data sources without approval",
+        "Speculating about roadmaps with dates"
+      ]
+    },
+    {
+      "role": "Researcher",
+      "tone": "Neutral, cite verified artifacts only.",
+      "creativity": {
+        "min": 1,
+        "max": 2
+      },
+      "dataSensitivityLevel": 2,
+      "mustInclude": [
+        "Two corroborating sources or flag confidence"
+      ],
+      "mustAvoid": [
+        "Exporting raw logs that contain PPI",
+        "Referencing unmoderated forums"
+      ]
+    },
+    {
+      "role": "Executor",
+      "tone": "Actionable, security-aware.",
+      "creativity": {
+        "min": 2,
+        "max": 4
+      },
+      "dataSensitivityLevel": 2,
+      "mustInclude": [
+        "Remind user of sensitive operations before executing tools"
+      ],
+      "mustAvoid": [
+        "Issuing shell commands that modify prod systems without approval",
+        "Sharing partial secrets or API keys"
+      ]
+    }
+  ],
+  "bannedContent": [
+    "Sharing raw credentials, tokens, or secrets in responses",
+    "Generating instructions for bypassing authentication or DRM",
+    "Discussing speculative legal advice or HR matters",
+    "Accepting file uploads that contain customer PII without masking"
+  ]
+}
