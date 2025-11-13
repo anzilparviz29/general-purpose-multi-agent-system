@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import os
 import base64
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
 
 from .server import MCPServer, default_server, RegisteredTool
 
@@ -464,6 +465,64 @@ def register_servicenow(server: MCPServer) -> None:
         if not (isinstance(sys_id, str) and sys_id) and not (isinstance(number, str) and number):
             raise ValueError("Provide either 'sys_id' or 'number' to identify the record.")
 
+        alias_map = {
+            "assignment group": "assignment_group",
+            "assigned to": "assigned_to",
+            "incident state": "incident_state",
+            "resolution code": "resolution_code",
+            "resolution notes": "resolution_notes",
+            "close notes": "close_notes",
+            "short description": "short_description",
+            "work notes": "work_notes",
+            "hold reason": "hold_reason",
+            "caller": "caller_id",
+            "caller id": "caller_id",
+            "service offering": "service_offering",
+            "business service": "business_service",
+            "resolved by": "resolved_by",
+            "resolved at": "resolved_at",
+        }
+        reference_field_map: Dict[str, Tuple[str, str]] = {
+            "assignment_group": ("sys_user_group", "name"),
+            "assigned_to": ("sys_user", "name"),
+            "caller_id": ("sys_user", "name"),
+            "business_service": ("cmdb_ci_service", "name"),
+            "service_offering": ("service_offering", "name"),
+            "resolved_by": ("sys_user", "name"),
+        }
+
+        def _normalize_field_key(name: Any) -> Any:
+            if not isinstance(name, str) or "." not in name:
+                key = name if isinstance(name, str) else name
+            else:
+                tokens = name.split(".")
+                prefix_tokens = {
+                    table.lower(),
+                    "incident",
+                    "task",
+                    "sys_display",
+                    "sys_original",
+                    "ni",
+                }
+                while len(tokens) > 1 and tokens[0].lower() in prefix_tokens:
+                    tokens.pop(0)
+                key = tokens[-1] if len(tokens) == 1 else ".".join(tokens)
+            if not isinstance(key, str):
+                return key
+            cleaned = key.strip()
+            lowered = cleaned.lower()
+            if lowered in alias_map:
+                return alias_map[lowered]
+            return lowered.replace(" ", "_").replace("-", "_")
+
+        normalized_fields: Dict[str, Any] = {}
+        for key, value in fields.items():
+            new_key = _normalize_field_key(key)
+            if new_key in normalized_fields and new_key != key:
+                continue
+            normalized_fields[new_key] = value
+        fields = normalized_fields
+
         # Normalize state label → integer code
         def _normalize_state(value: Any) -> Optional[int]:
             if value is None:
@@ -515,22 +574,17 @@ def register_servicenow(server: MCPServer) -> None:
                     "caller_id must be one of the allowed caller names (e.g., 'Abel Tuter')."
                 )
             fields["caller_id"] = caller_label.title()
+        if "resolved_by" in fields and isinstance(fields["resolved_by"], str):
+            resolved_label = fields["resolved_by"].strip().lower()
+            if resolved_label not in CALLER_OPTIONS:
+                raise ValueError(
+                    "resolved_by must reference an allowed user (e.g., 'Abraham Lincoln')."
+                )
+            fields["resolved_by"] = resolved_label.title()
 
         state_code = fields.get("state")
         if state_code is None and isinstance(fields.get("incident_state"), int):
             state_code = fields["incident_state"]
-
-        # Enforce mandatory fields for resolved/closed transitions
-        if state_code in (4, 5):
-            if "resolution_code" not in fields:
-                raise ValueError("resolution_code is mandatory when moving incidents to Resolved/Closed.")
-            if "resolution_notes" not in fields:
-                raise ValueError("resolution_notes is mandatory when moving incidents to Resolved/Closed.")
-        if state_code == 5:
-            if "close_notes" not in fields:
-                raise ValueError("close_notes is mandatory when moving incidents to Closed.")
-            if "short_description" not in fields:
-                raise ValueError("short_description must be provided when closing an incident.")
 
         def _http(method: str, url: str, *, params=None, json=None):
             if params:
@@ -560,6 +614,46 @@ def register_servicenow(server: MCPServer) -> None:
                 return _json.loads(text)
             return {"status": "ok", "content": text}
 
+        def _looks_like_sys_id(value: Any) -> bool:
+            if not isinstance(value, str) or len(value) != 32:
+                return False
+            hexdigits = "0123456789abcdef"
+            return all(ch in hexdigits for ch in value.lower())
+
+        def _resolve_reference(field_name: str, value: Any) -> Any:
+            if value is None or _looks_like_sys_id(value):
+                return value
+            config = reference_field_map.get(field_name)
+            if not config or not isinstance(value, str):
+                return value
+            lookup_value = value.strip()
+            if not lookup_value:
+                return value
+            ref_table, lookup_field = config
+            resp = _http(
+                "GET",
+                f"{instance_url}/api/now/table/{ref_table}",
+                params={
+                    "sysparm_query": f"{lookup_field}={lookup_value}",
+                    "sysparm_fields": "sys_id",
+                    "sysparm_limit": 1,
+                },
+            )
+            rows = resp.get("result") or []
+            if isinstance(rows, dict):
+                rows = [rows]
+            try:
+                return rows[0]["sys_id"]
+            except (IndexError, KeyError, TypeError):
+                raise ValueError(
+                    f"Unable to resolve '{lookup_value}' for field '{field_name}'. "
+                    f"Ensure the value matches a record in {ref_table}."
+                )
+
+        for ref_field in reference_field_map:
+            if ref_field in fields:
+                fields[ref_field] = _resolve_reference(ref_field, fields[ref_field])
+
         # Resolve sys_id if only number is provided
         if not sys_id and number:
             lookup = _http(
@@ -583,7 +677,11 @@ def register_servicenow(server: MCPServer) -> None:
                 "GET",
                 f"{instance_url}/api/now/table/{table}/{sys_id}",
                 params={
-                    "sysparm_fields": "state,incident_state,assignment_group,assigned_to,short_description"
+                    "sysparm_fields": (
+                        "state,incident_state,assignment_group,assigned_to,short_description,"
+                        "description,caller_id,resolution_code,resolution_notes,resolved_by,"
+                        "resolved_at,close_notes,hold_reason,work_notes"
+                    )
                 },
             )
             record = state_resp.get("result") or {}
@@ -628,6 +726,65 @@ def register_servicenow(server: MCPServer) -> None:
             if kind == "work_notes":
                 return f"Auto note: {basis[:400]}"
             return None
+
+        def ensure_field(field_name: str, friendly: str, default_value: Optional[str] = None) -> None:
+            if field_name in fields and fields[field_name]:
+                return
+            existing = record_data.get(field_name)
+            if isinstance(existing, dict):
+                existing = existing.get("value")
+            if existing:
+                fields[field_name] = existing
+            elif default_value is not None:
+                fields[field_name] = default_value
+            else:
+                derived = derive_from_description(field_name)
+                if derived:
+                    fields[field_name] = derived
+                else:
+                    raise ValueError(
+                        f"{friendly} is required when moving incident state; supply '{field_name}'."
+                    )
+
+        if (
+            desired_state is not None
+            and desired_state >= 2
+            and not fields.get("assigned_to")
+            and _looks_like_sys_id(fields.get("caller_id"))
+        ):
+            fields["assigned_to"] = fields["caller_id"]
+
+        if desired_state is not None and desired_state >= 2:
+            ensure_field("assignment_group", "Assignment group")
+            ensure_field("assigned_to", "Assignee")
+
+        if desired_state == 3:
+            ensure_field("hold_reason", "Hold reason", default_value="Awaiting update from requester")
+            ensure_field(
+                "work_notes",
+                "Work notes",
+                default_value="Automatically placed on hold by orchestrator.",
+            )
+
+        if desired_state in (4, 5):
+            ensure_field("resolution_code", "Resolution code", default_value="Resolved by request")
+            ensure_field(
+                "resolution_notes",
+                "Resolution notes",
+                default_value="Resolved automatically by orchestrator.",
+            )
+            resolved_default = fields.get("assigned_to")
+            if not resolved_default:
+                assigned = record_data.get("assigned_to")
+                if isinstance(assigned, dict):
+                    resolved_default = assigned.get("value")
+            ensure_field("resolved_by", "Resolved by", default_value=resolved_default)
+            if not fields.get("resolved_at"):
+                fields["resolved_at"] = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+
+        if desired_state == 5:
+            ensure_field("close_notes", "Close notes", default_value="Closed automatically by orchestrator.")
+            ensure_field("short_description", "Short description")
 
         def ensure_field(field_name: str, friendly: str, default_value: Optional[str] = None) -> None:
             if field_name in fields and fields[field_name]:
