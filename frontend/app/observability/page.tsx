@@ -18,6 +18,11 @@ const tabs: { id: TabId; label: string }[] = [
 ];
 
 type EnvMap = Record<string, string>;
+type LiveMetrics = {
+  speedMs: number;
+  successRate: number; // 0..1
+  userSentiment: { thumbsUp: number; thumbsDown: number };
+};
 
 export default function ObservabilityPage() {
   const [activeTab, setActiveTab] = useState<TabId>("credentials");
@@ -25,6 +30,14 @@ export default function ObservabilityPage() {
   const [envDirty, setEnvDirty] = useState<EnvMap>({});
   const [envLoading, setEnvLoading] = useState(true);
   const [envStatus, setEnvStatus] = useState<"idle" | "saving" | "success" | "error">("idle");
+  const [liveMetrics, setLiveMetrics] = useState<LiveMetrics>(() => ({
+    speedMs: PERFORMANCE_METRICS.speedMs,
+    successRate: PERFORMANCE_METRICS.successRate,
+    userSentiment: {
+      thumbsUp: PERFORMANCE_METRICS.userSentiment.thumbsUp,
+      thumbsDown: PERFORMANCE_METRICS.userSentiment.thumbsDown
+    }
+  }));
 
   useEffect(() => {
     let mounted = true;
@@ -47,6 +60,38 @@ export default function ObservabilityPage() {
     fetchEnv();
     return () => {
       mounted = false;
+    };
+  }, []);
+
+  // Poll backend metrics for real-time observability
+  useEffect(() => {
+    let mounted = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    async function fetchMetrics() {
+      try {
+        const res = await fetch("/api/orchestrator/metrics", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!mounted || !data) return;
+        const next = {
+          speedMs: typeof data.speed_ms_avg === "number" ? Math.max(0, Math.round(data.speed_ms_avg)) : liveMetrics.speedMs,
+          successRate: typeof data.success_rate === "number" ? Math.max(0, Math.min(1, data.success_rate)) : liveMetrics.successRate,
+          userSentiment: {
+            thumbsUp: data.user_sentiment?.thumbs_up ?? liveMetrics.userSentiment.thumbsUp,
+            thumbsDown: data.user_sentiment?.thumbs_down ?? liveMetrics.userSentiment.thumbsDown
+          }
+        };
+        setLiveMetrics(next);
+      } catch {
+        // ignore transient errors
+      }
+    }
+    // initial + interval
+    fetchMetrics();
+    timer = setInterval(fetchMetrics, 2000);
+    return () => {
+      mounted = false;
+      if (timer) clearInterval(timer);
     };
   }, []);
 
@@ -87,17 +132,17 @@ export default function ObservabilityPage() {
         </div>
         <div className="obs-metrics">
           <div>
-            <span className="obs-metric-value">{PERFORMANCE_METRICS.speedMs} ms</span>
+            <span className="obs-metric-value">{liveMetrics.speedMs} ms</span>
             <span className="obs-metric-label">Avg. execution speed</span>
           </div>
           <div>
-            <span className="obs-metric-value">{(PERFORMANCE_METRICS.successRate * 100).toFixed(0)}%</span>
+            <span className="obs-metric-value">{(liveMetrics.successRate * 100).toFixed(0)}%</span>
             <span className="obs-metric-label">Task success rate</span>
           </div>
           <div>
             <span className="obs-metric-value">
-              {PERFORMANCE_METRICS.userSentiment.thumbsUp} ↑ ·{" "}
-              {PERFORMANCE_METRICS.userSentiment.thumbsDown} ↓
+              {liveMetrics.userSentiment.thumbsUp} ↑ ·{" "}
+              {liveMetrics.userSentiment.thumbsDown} ↓
             </span>
             <span className="obs-metric-label">User sentiment</span>
           </div>
@@ -133,7 +178,7 @@ export default function ObservabilityPage() {
 
         {activeTab === "agents" && <AgentsPanel />}
 
-        {activeTab === "evaluations" && <EvaluationsPanel />}
+        {activeTab === "evaluations" && <EvaluationsPanel liveMetrics={liveMetrics} />}
       </section>
     </main>
   );
@@ -264,7 +309,7 @@ function AgentsPanel() {
   );
 }
 
-function EvaluationsPanel() {
+function EvaluationsPanel({ liveMetrics }: { liveMetrics: LiveMetrics }) {
   return (
     <div className="obs-card">
       <div className="obs-card__header">
@@ -278,13 +323,13 @@ function EvaluationsPanel() {
           <h3>Performance observability</h3>
           <ul>
             <li>
-              Speed: <strong>{PERFORMANCE_METRICS.speedMs} ms</strong>
+              Speed: <strong>{liveMetrics.speedMs} ms</strong>
             </li>
             <li>
               User experience:{" "}
               <strong>
-                {PERFORMANCE_METRICS.userSentiment.thumbsUp} thumbs up ·{" "}
-                {PERFORMANCE_METRICS.userSentiment.thumbsDown} thumbs down
+                {liveMetrics.userSentiment.thumbsUp} thumbs up ·{" "}
+                {liveMetrics.userSentiment.thumbsDown} thumbs down
               </strong>
             </li>
           </ul>

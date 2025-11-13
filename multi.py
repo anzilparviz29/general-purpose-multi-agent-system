@@ -1257,6 +1257,11 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     webhook_events: List[Dict[str, Any]] = []
+    # Lightweight, in-memory performance telemetry for observability
+    perf_history: List[Dict[str, Any]] = []  # entries: {ts, duration_ms, success}
+    thumbs_up = 0
+    thumbs_down = 0
+    PERF_HISTORY_MAX = 200
     servicenow_instance = (os.getenv("SERVICENOW_INSTANCE_URL") or "").strip().rstrip("/")
     servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
     servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
@@ -1394,14 +1399,42 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                     self._send(202, {"success": True})
                     return
 
+                # Optional: simple endpoint to capture user sentiment
+                if self.path == "/feedback":
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    nonlocal thumbs_up, thumbs_down
+                    vote = str(payload.get("vote", "")).lower()
+                    if vote == "up":
+                        thumbs_up += 1
+                    elif vote == "down":
+                        thumbs_down += 1
+                    else:
+                        self._send(400, {"success": False, "error": "vote must be 'up' or 'down'"})
+                        return
+                    self._send(202, {"success": True, "thumbs_up": thumbs_up, "thumbs_down": thumbs_down})
+                    return
+
                 self.send_error(404, "Not Found")
                 return
 
+            # Run orchestrator and capture timing for observability
+            start_ts = time.time()
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length else b"{}"
             try:
                 payload = json.loads(raw.decode("utf-8") or "{}")
             except json.JSONDecodeError:
+                # Record failed attempt in telemetry
+                duration_ms = int((time.time() - start_ts) * 1000)
+                perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": False})
+                if len(perf_history) > PERF_HISTORY_MAX:
+                    del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
                 self._send(400, {"success": False, "error": "Invalid JSON payload"})
                 return
 
@@ -1418,20 +1451,49 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 shared_state = orch.run(task)
                 if webhook_events:
                     shared_state["_webhook_events"] = prepare_webhook_view(50)
+                # Success response
+                duration_ms = int((time.time() - start_ts) * 1000)
+                perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": True})
+                if len(perf_history) > PERF_HISTORY_MAX:
+                    del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
                 self._send(
                     200,
                     {
                         "success": True,
                         "events": shared_state.get("_events", []),
                         "shared_state": shared_state,
+                        "metrics": {"duration_ms": duration_ms},
                     },
                 )
             except Exception as exc:  # noqa: BLE001
+                duration_ms = int((time.time() - start_ts) * 1000)
+                perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": False})
+                if len(perf_history) > PERF_HISTORY_MAX:
+                    del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
                 self._send(500, {"success": False, "error": str(exc)})
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path == "/hooks/servicenow":
                 self._send(200, {"success": True, "events": prepare_webhook_view(200)})
+                return
+            if self.path == "/metrics":
+                # Aggregate recent performance data
+                total = len(perf_history)
+                if total:
+                    avg_ms = sum(entry["duration_ms"] for entry in perf_history) / total
+                    success = sum(1 for entry in perf_history if entry.get("success"))
+                    success_rate = success / total
+                else:
+                    avg_ms = 0.0
+                    success_rate = 0.0
+                payload = {
+                    "success": True,
+                    "requests": total,
+                    "speed_ms_avg": int(avg_ms),
+                    "success_rate": success_rate,
+                    "user_sentiment": {"thumbs_up": thumbs_up, "thumbs_down": thumbs_down},
+                }
+                self._send(200, payload)
                 return
             self.send_error(404, "Not Found")
 
