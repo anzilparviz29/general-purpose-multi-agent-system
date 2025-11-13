@@ -38,10 +38,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import re
 import json
 import os
 import time
+import uuid
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -665,7 +667,8 @@ class Agent:
             available_tools = {t.get("name") for t in (default_server.list_tools() or [])}
         except Exception:
             available_tools = set()
-        for req in requests:
+        event_cb = shared_state.get("_event_cb")
+        for idx, req in enumerate(requests):
             if not isinstance(req, dict):
                 raise ValueError(f"{self.name} produced malformed tool request: {req!r}")
             tool_name = req.get("tool")
@@ -679,12 +682,61 @@ class Agent:
                 results.append({"request": req, "error": f"unknown tool: {tool_name}"})
                 continue
             print(f"[TOOL] {self.name} → {tool_name} ({tool_input})")
+            tool_call_id = f"{self.name}:{tool_name}:{idx}:{int(time.time()*1000)}"
+            start_ts = time.time()
+            if callable(event_cb):
+                try:
+                    event_cb(
+                        {
+                            "type": "tool_started",
+                            "timestamp": start_ts,
+                            "node": self.name,
+                            "tool": tool_name,
+                            "tool_call_id": tool_call_id,
+                            "request": {"input": tool_input},
+                        }
+                    )
+                except Exception:
+                    pass
             try:
                 response = default_server.call_tool(tool_name, tool_input)
                 results.append({"request": req, "result": response})
+                end_ts = time.time()
+                if callable(event_cb):
+                    try:
+                        event_cb(
+                            {
+                                "type": "tool_completed",
+                                "timestamp": end_ts,
+                                "node": self.name,
+                                "tool": tool_name,
+                                "tool_call_id": tool_call_id,
+                                "duration_ms": int((end_ts - start_ts) * 1000),
+                                "success": True,
+                            }
+                        )
+                    except Exception:
+                        pass
             except Exception as exc:  # noqa: BLE001
                 print(f"[WARN] Tool '{tool_name}' failed: {exc}")
                 results.append({"request": req, "error": str(exc)})
+                end_ts = time.time()
+                if callable(event_cb):
+                    try:
+                        event_cb(
+                            {
+                                "type": "tool_completed",
+                                "timestamp": end_ts,
+                                "node": self.name,
+                                "tool": tool_name,
+                                "tool_call_id": tool_call_id,
+                                "duration_ms": int((end_ts - start_ts) * 1000),
+                                "success": False,
+                                "error": str(exc),
+                            }
+                        )
+                    except Exception:
+                        pass
         bucket = shared_state.setdefault("tool_results", {}).setdefault(self.name, [])
         bucket.extend(results)
         shared_state[f"{self.name}_tool_results"] = bucket
@@ -926,7 +978,7 @@ class Orchestrator:
         self.event_callback = event_callback
 
     def run(self, task: Dict[str, Any]) -> Dict[str, Any]:
-        shared_state: Dict[str, Any] = {"trace_id": f"tr_{int(time.time())}"}
+        shared_state: Dict[str, Any] = {"trace_id": uuid.uuid4().hex}
         events: List[Dict[str, Any]] = shared_state.setdefault("_events", [])
         if default_server:
             shared_state["available_tools"] = default_server.list_tools()
@@ -938,6 +990,9 @@ class Orchestrator:
             events.append(event)
             if self.event_callback:
                 self.event_callback(event)
+
+        # Allow lower layers to emit events (tools) via callback
+        shared_state["_event_cb"] = emit
 
         steps = 0
         node_name = self.start
@@ -994,16 +1049,24 @@ class LangfuseSink:
     Maps orchestrator events to a Trace + Spans per agent node.
     """
 
+    _TRACE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+
     def __init__(self) -> None:
         self.enabled = False
         self._client = None
         self.trace_id: Optional[str] = None
-        self._node_starts: Dict[str, float] = {}
+        self._trace_span = None
+        self._node_spans: Dict[str, Any] = {}
+        self._tool_spans: Dict[str, Any] = {}
+        self._active_node_key: Optional[str] = None
+        self._debug = os.getenv("LANGFUSE_DEBUG", "0") == "1"
         try:
             pk = os.getenv("LANGFUSE_PUBLIC_KEY")
             sk = os.getenv("LANGFUSE_SECRET_KEY")
             host = os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST")
             if not (pk and sk):
+                if self._debug:
+                    print("[OBS] Langfuse disabled: missing LANGFUSE_PUBLIC_KEY/SECRET_KEY.")
                 return
             try:
                 from langfuse import Langfuse  # type: ignore
@@ -1035,65 +1098,174 @@ class LangfuseSink:
     def _ts(self, t: float) -> str:
         return datetime.fromtimestamp(t, tz=timezone.utc).isoformat()
 
+    def _log(self, message: str) -> None:
+        if self._debug:
+            print(f"[OBS] {message}")
+
+    def _trace_context(self) -> Optional[Dict[str, str]]:
+        if not self.trace_id:
+            return None
+        return {"trace_id": self.trace_id}
+
+    def _ensure_trace_id(self, raw: Optional[str]) -> Optional[str]:
+        if not self._client:
+            return None
+        candidate = (raw or "").strip().lower()
+        if candidate and self._TRACE_ID_PATTERN.fullmatch(candidate):
+            return candidate
+        seed = candidate or f"orchestrator-{int(time.time() * 1000)}"
+        try:
+            return self._client.create_trace_id(seed=seed)
+        except Exception:
+            # Deterministic fallback
+            return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:32]
+
+    def _ts_ns(self, ts: Any) -> Optional[int]:
+        try:
+            return int(float(ts) * 1_000_000_000)
+        except Exception:
+            return None
+
+    def _end_span(self, span: Any, timestamp: Optional[float]) -> None:
+        if not span:
+            return
+        end_ns = self._ts_ns(timestamp)
+        try:
+            if end_ns is not None:
+                span.end(end_time=end_ns)
+            else:
+                span.end()
+        except Exception as exc:  # noqa: BLE001
+            self._log(f"Failed to end span: {exc}")
+
+    def _cleanup_trace(self, *, force_end: bool = False) -> None:
+        if force_end:
+            for span in list(self._tool_spans.values()):
+                self._end_span(span, None)
+            for span in list(self._node_spans.values()):
+                self._end_span(span, None)
+            if self._trace_span:
+                self._end_span(self._trace_span, None)
+        self._node_spans.clear()
+        self._tool_spans.clear()
+        self._active_node_key = None
+        self._trace_span = None
+        self.trace_id = None
+
     def on_event(self, event: Dict[str, Any]) -> None:
         if not self.enabled or not self._client:
             return
         et = event.get("type")
         try:
             if et == "trace_started":
-                self.trace_id = str(event.get("trace_id"))
-                # Create trace with input
+                # reset any previous trace bookkeeping
+                self._cleanup_trace(force_end=True)
+                raw_trace_id = event.get("trace_id")
+                trace_id = self._ensure_trace_id(str(raw_trace_id) if raw_trace_id else None)
+                if not trace_id:
+                    return
+                self.trace_id = trace_id
                 task = event.get("task")
                 try:
-                    self._client.trace(id=self.trace_id, name="orchestrator.run", input=task)
-                except Exception:
-                    try:
-                        self._client.create_trace(id=self.trace_id, name="orchestrator.run", input=task)
-                    except Exception:
-                        pass
+                    self._trace_span = self._client.start_span(
+                        trace_context={"trace_id": trace_id},
+                        name="orchestrator.run",
+                        input=task,
+                        metadata={"trace_id": trace_id},
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"Failed to start Langfuse trace span: {exc}")
+                    self._cleanup_trace()
                 return
 
             if et == "node_started":
                 node = str(event.get("node"))
-                self._node_starts[node] = float(event.get("timestamp", time.time()))
+                step = int(event.get("step", 0))
+                key = f"{node}:{step}"
+                parent = self._trace_span
+                metadata = {"agent": node, "step": step}
+                try:
+                    if parent is not None:
+                        span = parent.start_span(name=f"agent.{node}", metadata=metadata)
+                    else:
+                        span = self._client.start_span(
+                            trace_context=self._trace_context(),
+                            name=f"agent.{node}",
+                            metadata=metadata,
+                        )
+                    self._node_spans[key] = span
+                    self._active_node_key = key
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"Failed to start span for node {node}: {exc}")
                 return
 
             if et == "node_completed":
                 node = str(event.get("node"))
-                start = self._node_starts.pop(node, event.get("timestamp", time.time()))
-                end = float(event.get("timestamp", time.time()))
-                duration_ms = int((end - float(start)) * 1000)
-                # Emit a span with start/end and output
-                data = {
-                    "trace_id": self.trace_id,
-                    "name": f"agent.{node}",
-                    "start_time": self._ts(float(start)),
-                    "end_time": self._ts(end),
-                    "duration_ms": duration_ms,
-                    "output": event.get("output"),
-                    "metadata": {"outcome": event.get("outcome"), "step": event.get("step")},
-                }
-                try:
-                    self._client.span(**data)
-                except Exception:
+                step = int(event.get("step", 0))
+                key = f"{node}:{step}"
+                span = self._node_spans.pop(key, None)
+                if span:
+                    metadata = {"agent": node, "step": step, "outcome": event.get("outcome")}
                     try:
-                        # Some SDKs expect create_span
-                        self._client.create_span(**data)
-                    except Exception:
-                        pass
+                        span.update(output=event.get("output"), metadata=metadata)
+                    except Exception as exc:  # noqa: BLE001
+                        self._log(f"Failed to update node span {node}: {exc}")
+                    self._end_span(span, event.get("timestamp"))
+                self._active_node_key = None
+                return
+
+            if et == "tool_started":
+                tool_id = str(event.get("tool_call_id"))
+                node = str(event.get("node"))
+                tool = str(event.get("tool"))
+                request = event.get("request")
+                metadata = {"agent": node, "tool": tool}
+                parent = self._node_spans.get(self._active_node_key or "") or self._trace_span
+                try:
+                    if parent is not None:
+                        span = parent.start_span(name=f"tool.{tool}", input=request, metadata=metadata)
+                    else:
+                        span = self._client.start_span(
+                            trace_context=self._trace_context(),
+                            name=f"tool.{tool}",
+                            input=request,
+                            metadata=metadata,
+                        )
+                    self._tool_spans[tool_id] = span
+                except Exception as exc:  # noqa: BLE001
+                    self._log(f"Failed to start tool span {tool_id}: {exc}")
+                return
+
+            if et == "tool_completed":
+                tool_id = str(event.get("tool_call_id"))
+                node = str(event.get("node"))
+                tool = str(event.get("tool"))
+                span = self._tool_spans.pop(tool_id, None)
+                if span:
+                    metadata = {
+                        "agent": node,
+                        "tool": tool,
+                        "success": bool(event.get("success", False)),
+                    }
+                    if event.get("error"):
+                        metadata["error"] = event.get("error")
+                    try:
+                        span.update(metadata=metadata)
+                    except Exception as exc:  # noqa: BLE001
+                        self._log(f"Failed to update tool span {tool_id}: {exc}")
+                    self._end_span(span, event.get("timestamp"))
                 return
 
             if et == "trace_completed":
-                # Optionally mark trace end via an event/log
-                try:
-                    self._client.event(
-                        trace_id=self.trace_id,
-                        name="trace_completed",
-                        input={"status": event.get("status"), "steps": event.get("steps")},
-                        timestamp=self._ts(float(event.get("timestamp", time.time()))),
-                    )
-                except Exception:
-                    pass
+                if self._trace_span:
+                    summary = {"status": event.get("status"), "steps": event.get("steps")}
+                    try:
+                        self._trace_span.update(output=summary, metadata=summary)
+                    except Exception as exc:  # noqa: BLE001
+                        self._log(f"Failed to update trace span: {exc}")
+                    self._end_span(self._trace_span, event.get("timestamp"))
+                    self._trace_span = None
+                self._cleanup_trace(force_end=True)
         except Exception as exc:  # noqa: BLE001
             print(f"[OBS] Langfuse dispatch error: {exc}")
 
@@ -1377,6 +1549,10 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
     thumbs_up = 0
     thumbs_down = 0
     PERF_HISTORY_MAX = 200
+    recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id}
+    # Long-lived Langfuse sink to keep its worker alive between requests
+    lf_sink = LangfuseSink()
+    recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id}
     servicenow_instance = (os.getenv("SERVICENOW_INSTANCE_URL") or "").strip().rstrip("/")
     servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
     servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
@@ -1525,6 +1701,10 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                         return
                     nonlocal thumbs_up, thumbs_down
                     vote = str(payload.get("vote", "")).lower()
+                    # Optional trace id to attach a score in Langfuse; fall back to most recent
+                    trace_id = payload.get("trace_id")
+                    if not trace_id and recent_runs:
+                        trace_id = recent_runs[-1].get("trace_id")
                     if vote == "up":
                         thumbs_up += 1
                     elif vote == "down":
@@ -1532,6 +1712,17 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                     else:
                         self._send(400, {"success": False, "error": "vote must be 'up' or 'down'"})
                         return
+                    # Best-effort Langfuse score on the associated trace using long-lived sink
+                    if trace_id and lf_sink.enabled and getattr(lf_sink, "_client", None):
+                        try:
+                            lf_sink._client.create_score(
+                                trace_id=trace_id,
+                                name="user_thumbs",
+                                value=1 if vote == "up" else 0,
+                                data_type="BOOLEAN",
+                            )
+                        except Exception as exc:
+                            lf_sink._log(f"Failed to send Langfuse score: {exc}")
                     self._send(202, {"success": True, "thumbs_up": thumbs_up, "thumbs_down": thumbs_down})
                     return
 
@@ -1561,14 +1752,13 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 if not skip_tests:
                     run_self_tests(project_config)
 
-                # Build orchestrator with Langfuse sink if available
-                sink = LangfuseSink()
+                # Build orchestrator with the long-lived Langfuse sink
                 last_trace: Dict[str, Optional[str]] = {"id": None}
 
                 def cb(ev: Dict[str, Any]) -> None:
                     if ev.get("type") == "trace_started" and isinstance(ev.get("trace_id"), str):
                         last_trace["id"] = ev["trace_id"]
-                    sink.on_event(ev)
+                    lf_sink.on_event(ev)
 
                 orch = build_system(force_mock=dry_run, project_config=project_config, event_callback=cb)
                 task = build_task_from_inputs(question, None, project_config)
@@ -1580,21 +1770,50 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": True})
                 if len(perf_history) > PERF_HISTORY_MAX:
                     del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
+                # Expose a sanitized shared_state without private/internal keys (e.g. functions)
+                export_state = {k: v for k, v in shared_state.items() if not str(k).startswith("_")}
                 self._send(
                     200,
                     {
                         "success": True,
                         "events": shared_state.get("_events", []),
-                        "shared_state": shared_state,
+                        "shared_state": export_state,
                         "metrics": {"duration_ms": duration_ms},
                         "trace_id": last_trace.get("id"),
                     },
                 )
+                # Best-effort flush of Langfuse client
+                try:
+                    client = getattr(lf_sink, "_client", None)
+                    if client is not None:
+                        flush = getattr(client, "flush", None)
+                        if callable(flush):
+                            flush()
+                except Exception:
+                    pass
+                # Track recent runs (success)
+                recent_runs.append({
+                    "ts": start_ts,
+                    "duration_ms": duration_ms,
+                    "success": True,
+                    "trace_id": last_trace.get("id"),
+                })
+                if len(recent_runs) > 25:
+                    del recent_runs[: len(recent_runs) - 25]
             except Exception as exc:  # noqa: BLE001
                 duration_ms = int((time.time() - start_ts) * 1000)
                 perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": False})
                 if len(perf_history) > PERF_HISTORY_MAX:
                     del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
+                # Track recent runs (failure)
+                recent_runs.append({
+                    "ts": start_ts,
+                    "duration_ms": duration_ms,
+                    "success": False,
+                    "trace_id": None,
+                })
+                if len(recent_runs) > 25:
+                    del recent_runs[: len(recent_runs) - 25]
                 self._send(500, {"success": False, "error": str(exc)})
 
         def do_GET(self) -> None:  # noqa: N802
@@ -1619,6 +1838,48 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                     "user_sentiment": {"thumbs_up": thumbs_up, "thumbs_down": thumbs_down},
                 }
                 self._send(200, payload)
+                return
+            if self.path == "/recent":
+                base = (os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST") or "").rstrip("/")
+                # Only use explicit project ID for project-scoped links.
+                # Do NOT fall back to keys to avoid leaking credentials in URLs.
+                project_id = os.getenv("LANGFUSE_PROJECT_ID") or ""
+                url_tmpl = os.getenv("LANGFUSE_TRACE_URL_TEMPLATE") or ""
+                last = recent_runs[-10:]
+                for_view: List[Dict[str, Any]] = []
+                for entry in last:
+                    link = None
+                    if base and entry.get("trace_id"):
+                        # Build link with optional template; fall back to common routes
+                        tr_id = entry["trace_id"]
+                        if url_tmpl:
+                            try:
+                                link = url_tmpl.format(trace_id=tr_id, project_id=project_id, base=base)
+                            except Exception:
+                                link = None
+                        if not link:
+                            # Use project-scoped route if project id is known
+                            if project_id:
+                                link = f"{base}/project/{project_id}/traces/{tr_id}"
+                            else:
+                                # Try plural route first (common), then singular as alternates
+                                link = f"{base}/traces/{tr_id}"
+                        # Provide alternates to help in case deployment paths vary
+                        alt_links = []
+                        if project_id:
+                            alt_links.append(f"{base}/project/{project_id}/traces/{tr_id}")
+                        alt_links.extend([f"{base}/traces/{tr_id}", f"{base}/trace/{tr_id}"])
+                    for_view.append(
+                        {
+                            "ts": entry.get("ts"),
+                            "duration_ms": entry.get("duration_ms"),
+                            "success": entry.get("success"),
+                            "trace_id": entry.get("trace_id"),
+                            "link": link,
+                            "alt_links": alt_links if base and entry.get("trace_id") else [],
+                        }
+                    )
+                self._send(200, {"success": True, "runs": for_view})
                 return
             self.send_error(404, "Not Found")
 

@@ -38,6 +38,7 @@ export default function ObservabilityPage() {
       thumbsDown: PERFORMANCE_METRICS.userSentiment.thumbsDown
     }
   }));
+  const [recentRuns, setRecentRuns] = useState<any[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -67,6 +68,7 @@ export default function ObservabilityPage() {
   useEffect(() => {
     let mounted = true;
     let timer: ReturnType<typeof setInterval> | undefined;
+    let timer2: ReturnType<typeof setInterval> | undefined;
     async function fetchMetrics() {
       try {
         const res = await fetch("/api/orchestrator/metrics", { cache: "no-store" });
@@ -86,12 +88,24 @@ export default function ObservabilityPage() {
         // ignore transient errors
       }
     }
+    async function fetchRecent() {
+      try {
+        const res = await fetch("/api/orchestrator/recent", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!mounted || !data?.runs) return;
+        setRecentRuns(Array.isArray(data.runs) ? data.runs : []);
+      } catch {}
+    }
     // initial + interval
     fetchMetrics();
+    fetchRecent();
     timer = setInterval(fetchMetrics, 2000);
+    timer2 = setInterval(fetchRecent, 3000);
     return () => {
       mounted = false;
       if (timer) clearInterval(timer);
+      if (timer2) clearInterval(timer2);
     };
   }, []);
 
@@ -178,7 +192,9 @@ export default function ObservabilityPage() {
 
         {activeTab === "agents" && <AgentsPanel />}
 
-        {activeTab === "evaluations" && <EvaluationsPanel liveMetrics={liveMetrics} />}
+        {activeTab === "evaluations" && (
+          <EvaluationsPanel liveMetrics={liveMetrics} recentRuns={recentRuns} />
+        )}
       </section>
     </main>
   );
@@ -309,7 +325,7 @@ function AgentsPanel() {
   );
 }
 
-function EvaluationsPanel({ liveMetrics }: { liveMetrics: LiveMetrics }) {
+function EvaluationsPanel({ liveMetrics, recentRuns }: { liveMetrics: LiveMetrics; recentRuns: Array<any> }) {
   return (
     <div className="obs-card">
       <div className="obs-card__header">
@@ -333,6 +349,29 @@ function EvaluationsPanel({ liveMetrics }: { liveMetrics: LiveMetrics }) {
               </strong>
             </li>
           </ul>
+        </article>
+        <article>
+          <h3>Recent runs</h3>
+          {recentRuns && recentRuns.length > 0 ? (
+            <ul>
+              {recentRuns.map((run, i) => (
+                <li key={i}>
+                  <span>{new Date((run.ts ?? Date.now()) * 1000).toLocaleTimeString()} · {run.duration_ms} ms · {run.success ? "ok" : "error"}</span>
+                  {run.link ? (
+                    <>
+                      {" "}- <a href={run.link} target="_blank" rel="noreferrer">View trace</a>
+                    </>
+                  ) : run.trace_id ? (
+                    <>
+                      {" "}- <code>{run.trace_id}</code>
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No recent runs.</p>
+          )}
         </article>
         {EVALUATION_SUMMARY.map((section) => (
           <article key={section.title}>

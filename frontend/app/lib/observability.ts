@@ -18,7 +18,11 @@ export const OBSERVABILITY_ENV_KEYS = [
   // Langfuse telemetry (optional)
   "LANGFUSE_PUBLIC_KEY",
   "LANGFUSE_SECRET_KEY",
-  "LANGFUSE_BASE_URL"
+  "LANGFUSE_BASE_URL",
+  // Some Langfuse deployments require the explicit project ID for deep links
+  "LANGFUSE_PROJECT_ID",
+  // Optional custom console link template
+  "LANGFUSE_TRACE_URL_TEMPLATE"
 ] as const;
 
 export type ObservabilityEnvKey = (typeof OBSERVABILITY_ENV_KEYS)[number];
