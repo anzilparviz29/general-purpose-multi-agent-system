@@ -1051,15 +1051,24 @@ img, video { max-width: 100%; height: auto; display: block; }
 }
 .obs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 22px 28px;
 }
 .obs-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.95rem;
   color: #334155;
+}
+.obs-field span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475467;
+  line-height: 1.2;
+  word-break: break-word;
 }
 .obs-field input {
   border-radius: 16px;
