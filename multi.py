@@ -46,6 +46,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from datetime import datetime, timezone
 
 # -----------------------------
 # Lightweight .env loader (so we can share Azure keys)
@@ -987,7 +988,121 @@ class Orchestrator:
 # Build the system
 # -----------------------------
 
-def build_system(force_mock: bool = False, project_config: Optional[ProjectConfig] = None) -> Orchestrator:
+class LangfuseSink:
+    """Best-effort Langfuse integration. No-ops if SDK/keys are missing.
+
+    Maps orchestrator events to a Trace + Spans per agent node.
+    """
+
+    def __init__(self) -> None:
+        self.enabled = False
+        self._client = None
+        self.trace_id: Optional[str] = None
+        self._node_starts: Dict[str, float] = {}
+        try:
+            pk = os.getenv("LANGFUSE_PUBLIC_KEY")
+            sk = os.getenv("LANGFUSE_SECRET_KEY")
+            host = os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST")
+            if not (pk and sk):
+                return
+            try:
+                from langfuse import Langfuse  # type: ignore
+            except Exception as exc:  # noqa: BLE001
+                print(f"[OBS] Langfuse SDK not available: {exc}")
+                return
+            kwargs: Dict[str, Any] = {"public_key": pk, "secret_key": sk}
+            # Langfuse SDK may use host/base_url; try both
+            if host:
+                kwargs["host"] = host
+            try:
+                self._client = Langfuse(**kwargs)
+                self.enabled = True
+                print("[OBS] Langfuse telemetry enabled.")
+            except TypeError:
+                # Fallback param name
+                if host:
+                    kwargs.pop("host", None)
+                    kwargs["base_url"] = host
+                try:
+                    self._client = Langfuse(**kwargs)
+                    self.enabled = True
+                    print("[OBS] Langfuse telemetry enabled.")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[OBS] Failed to initialize Langfuse: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[OBS] Langfuse init error: {exc}")
+
+    def _ts(self, t: float) -> str:
+        return datetime.fromtimestamp(t, tz=timezone.utc).isoformat()
+
+    def on_event(self, event: Dict[str, Any]) -> None:
+        if not self.enabled or not self._client:
+            return
+        et = event.get("type")
+        try:
+            if et == "trace_started":
+                self.trace_id = str(event.get("trace_id"))
+                # Create trace with input
+                task = event.get("task")
+                try:
+                    self._client.trace(id=self.trace_id, name="orchestrator.run", input=task)
+                except Exception:
+                    try:
+                        self._client.create_trace(id=self.trace_id, name="orchestrator.run", input=task)
+                    except Exception:
+                        pass
+                return
+
+            if et == "node_started":
+                node = str(event.get("node"))
+                self._node_starts[node] = float(event.get("timestamp", time.time()))
+                return
+
+            if et == "node_completed":
+                node = str(event.get("node"))
+                start = self._node_starts.pop(node, event.get("timestamp", time.time()))
+                end = float(event.get("timestamp", time.time()))
+                duration_ms = int((end - float(start)) * 1000)
+                # Emit a span with start/end and output
+                data = {
+                    "trace_id": self.trace_id,
+                    "name": f"agent.{node}",
+                    "start_time": self._ts(float(start)),
+                    "end_time": self._ts(end),
+                    "duration_ms": duration_ms,
+                    "output": event.get("output"),
+                    "metadata": {"outcome": event.get("outcome"), "step": event.get("step")},
+                }
+                try:
+                    self._client.span(**data)
+                except Exception:
+                    try:
+                        # Some SDKs expect create_span
+                        self._client.create_span(**data)
+                    except Exception:
+                        pass
+                return
+
+            if et == "trace_completed":
+                # Optionally mark trace end via an event/log
+                try:
+                    self._client.event(
+                        trace_id=self.trace_id,
+                        name="trace_completed",
+                        input={"status": event.get("status"), "steps": event.get("steps")},
+                        timestamp=self._ts(float(event.get("timestamp", time.time()))),
+                    )
+                except Exception:
+                    pass
+        except Exception as exc:  # noqa: BLE001
+            print(f"[OBS] Langfuse dispatch error: {exc}")
+
+
+def build_system(
+    force_mock: bool = False,
+    project_config: Optional[ProjectConfig] = None,
+    event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+) -> Orchestrator:
     project_config = project_config or ProjectConfig()
     # Per-role temperatures (you can wire these into Qwen params)
     temps = {
@@ -1158,7 +1273,7 @@ def build_system(force_mock: bool = False, project_config: Optional[ProjectConfi
                 elif isinstance(target, str):
                     nodes[node_name].transitions[outcome] = Transition(target)
 
-    orch = Orchestrator(nodes=nodes, start="Planner", max_steps=12)
+    orch = Orchestrator(nodes=nodes, start="Planner", max_steps=12, event_callback=event_callback)
     return orch
 
 
@@ -1446,7 +1561,16 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                 if not skip_tests:
                     run_self_tests(project_config)
 
-                orch = build_system(force_mock=dry_run, project_config=project_config)
+                # Build orchestrator with Langfuse sink if available
+                sink = LangfuseSink()
+                last_trace: Dict[str, Optional[str]] = {"id": None}
+
+                def cb(ev: Dict[str, Any]) -> None:
+                    if ev.get("type") == "trace_started" and isinstance(ev.get("trace_id"), str):
+                        last_trace["id"] = ev["trace_id"]
+                    sink.on_event(ev)
+
+                orch = build_system(force_mock=dry_run, project_config=project_config, event_callback=cb)
                 task = build_task_from_inputs(question, None, project_config)
                 shared_state = orch.run(task)
                 if webhook_events:
@@ -1463,6 +1587,7 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                         "events": shared_state.get("_events", []),
                         "shared_state": shared_state,
                         "metrics": {"duration_ms": duration_ms},
+                        "trace_id": last_trace.get("id"),
                     },
                 )
             except Exception as exc:  # noqa: BLE001

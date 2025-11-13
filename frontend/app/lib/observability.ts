@@ -14,7 +14,11 @@ export const OBSERVABILITY_ENV_KEYS = [
   "AZURE_OPENAI_API_VERSION",
   "OLLAMA_HOST",
   "QWEN_MODEL",
-  "DRY_RUN"
+  "DRY_RUN",
+  // Langfuse telemetry (optional)
+  "LANGFUSE_PUBLIC_KEY",
+  "LANGFUSE_SECRET_KEY",
+  "LANGFUSE_BASE_URL"
 ] as const;
 
 export type ObservabilityEnvKey = (typeof OBSERVABILITY_ENV_KEYS)[number];
