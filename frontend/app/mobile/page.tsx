@@ -30,38 +30,45 @@ export default function MobileLanding() {
         </div>
       </div>
       <div className="mobile-frame" role="region" aria-label="Mobile preview frame">
-        <div className="mobile-frame__bezel" />
-        <div className="mobile-frame__screen">
-          <header className="mobile-frame__status-bar" aria-label="Status bar">
-            <span>{STATUS_TIME}</span>
-            <div className="mobile-frame__status-icons" aria-hidden="true">
-              <span className="signal" />
-              <span className="wifi" />
-              <span className="battery" />
-            </div>
-          </header>
-          <section className="mobile-frame__hero">
-            <p className="mobile-frame__eyebrow">Mission control</p>
-            <h2>Hey, this is the app.</h2>
-            <p>Mobile agents will live here. The copy stays intentionally simple for the first iteration.</p>
-          </section>
-          <section className="mobile-frame__cards" aria-label="Quick actions">
-            <article>
-              <h3>Timeline</h3>
-              <p>Planner → Researcher → Synthesizer updates in a compact feed.</p>
-            </article>
-            <article>
-              <h3>Inbox</h3>
-              <p>Notifications and nudges surface once the workflow runs.</p>
-            </article>
-          </section>
-          <footer className="mobile-frame__tabs" aria-label="Navigation">
-            <button type="button" className="active">
-              Home
-            </button>
-            <button type="button">Agents</button>
-            <button type="button">Alerts</button>
-          </footer>
+        <div className="mobile-frame__glow" aria-hidden="true" />
+        <div className="mobile-frame__device">
+          <div className="mobile-frame__button mobile-frame__button--top" aria-hidden="true" />
+          <div className="mobile-frame__button mobile-frame__button--side" aria-hidden="true" />
+          <div className="mobile-frame__notch" aria-hidden="true">
+            <span className="camera" />
+          </div>
+          <div className="mobile-frame__screen">
+            <header className="mobile-frame__status-bar" aria-label="Status bar">
+              <span>{STATUS_TIME}</span>
+              <div className="mobile-frame__status-icons" aria-hidden="true">
+                <span className="signal" />
+                <span className="wifi" />
+                <span className="battery" />
+              </div>
+            </header>
+            <section className="mobile-frame__hero">
+              <p className="mobile-frame__eyebrow">Mission control</p>
+              <h2>Hey, this is the app.</h2>
+              <p>Mobile agents will live here. The copy stays intentionally simple for the first iteration.</p>
+            </section>
+            <section className="mobile-frame__cards" aria-label="Quick actions">
+              <article>
+                <h3>Timeline</h3>
+                <p>Planner → Researcher → Synthesizer updates in a compact feed.</p>
+              </article>
+              <article>
+                <h3>Inbox</h3>
+                <p>Notifications and nudges surface once the workflow runs.</p>
+              </article>
+            </section>
+            <footer className="mobile-frame__tabs" aria-label="Navigation">
+              <button type="button" className="active">
+                Home
+              </button>
+              <button type="button">Agents</button>
+              <button type="button">Alerts</button>
+            </footer>
+          </div>
         </div>
       </div>
     </div>
