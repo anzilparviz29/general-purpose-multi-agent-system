@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1650" height="900" viewBox="0 0 1650 900">
+  <defs>
+    <style>
+      * { font-family: 'Inter', 'Segoe UI', sans-serif; }
+      .title { font-size: 34px; font-weight: 600; fill: #0b1f44; }
+      .subtitle { font-size: 18px; fill: #1a3460; }
+      .stage { fill: #f1f5ff; stroke: #2f56d9; stroke-width: 2.2; rx: 22; ry: 22; }
+      .info { fill: #fff6ec; stroke: #ff8c3f; stroke-width: 2; rx: 22; ry: 22; }
+      .label { font-size: 22px; font-weight: 600; fill: #0e2970; }
+      .body { font-size: 16px; fill: #173259; }
+      .arrow { stroke: #3f4653; stroke-width: 3; fill: none; marker-end: url(#arrowhead); }
+      .arrow-dashed { stroke: #3f4653; stroke-dasharray: 10 7; }
+    </style>
+    <marker id="arrowhead" markerWidth="14" markerHeight="10" refX="12" refY="5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 14 5, 0 10" fill="#3f4653" />
+    </marker>
+  </defs>
+
+  <text class="title" x="80" y="70">Multi-Agent Orchestrator Flow</text>
+  <text class="subtitle" x="80" y="105">Planner → Researcher → Synthesizer → Executor → Reviewer with shared state, MCP tools, and policy guardrails.</text>
+
+  <!-- Task Intake -->
+  <rect class="info" x="70" y="150" width="250" height="160" />
+  <text class="label" x="95" y="190">Task Intake</text>
+  <text class="body" x="95" y="220">• User question / CLI task JSON</text>
+  <text class="body" x="95" y="245">• Project config &amp; guardrails</text>
+  <text class="body" x="95" y="270">• Budgets &amp; acceptance criteria</text>
+
+  <!-- Agent row -->
+  <rect class="stage" x="360" y="140" width="220" height="170" />
+  <text class="label" x="385" y="180">Planner</text>
+  <text class="body" x="385" y="210">• Breaks request into ordered steps</text>
+  <text class="body" x="385" y="235">• Flags missing info / risks</text>
+  <text class="body" x="385" y="260">Outcome: needs_research | no_research</text>
+
+  <rect class="stage" x="620" y="140" width="220" height="170" />
+  <text class="label" x="645" y="180">Researcher</text>
+  <text class="body" x="645" y="210">• Queries knowledge bases &amp; MCP tools</text>
+  <text class="body" x="645" y="235">• Produces findings + citations</text>
+  <text class="body" x="645" y="260">Outcome: done</text>
+
+  <rect class="stage" x="880" y="140" width="220" height="170" />
+  <text class="label" x="905" y="180">Synthesizer</text>
+  <text class="body" x="905" y="210">• Drafts narrative + sections</text>
+  <text class="body" x="905" y="235">• Aligns requirements &amp; plan</text>
+  <text class="body" x="905" y="260">Outcome: done</text>
+
+  <rect class="stage" x="1140" y="140" width="220" height="170" />
+  <text class="label" x="1165" y="180">Executor</text>
+  <text class="body" x="1165" y="210">• Calls MCP tools / ServiceNow</text>
+  <text class="body" x="1165" y="235">• Emits response + action list</text>
+  <text class="body" x="1165" y="260">Outcome: done</text>
+
+  <rect class="stage" x="1400" y="140" width="220" height="170" />
+  <text class="label" x="1425" y="180">Reviewer</text>
+  <text class="body" x="1425" y="210">• QA + guardrail enforcement</text>
+  <text class="body" x="1425" y="235">• Approves or requests rework</text>
+  <text class="body" x="1425" y="260">Outcome: approved | rework</text>
+
+  <!-- Final delivery -->
+  <rect class="info" x="1400" y="380" width="220" height="150" />
+  <text class="label" x="1425" y="420">Final Delivery</text>
+  <text class="body" x="1425" y="450">• Final answer / artifact</text>
+  <text class="body" x="1425" y="475">• Reviewer summary + metrics</text>
+
+  <!-- Shared state band -->
+  <rect class="info" x="320" y="360" width="1000" height="190" />
+  <text class="label" x="350" y="400">Shared State &amp; Event Log</text>
+  <text class="body" x="350" y="430">• Agent outputs, tool traces, Langfuse trace_id</text>
+  <text class="body" x="350" y="455">• Webhook snapshots (ServiceNow) + user feedback</text>
+  <text class="body" x="350" y="480">• Circuit breaker + guardrail status consumed by next agent</text>
+
+  <!-- MCP tools block -->
+  <rect class="info" x="1020" y="600" width="300" height="170" />
+  <text class="label" x="1045" y="640">MCP Tools</text>
+  <text class="body" x="1045" y="670">• ServiceNow create/query/update</text>
+  <text class="body" x="1045" y="695">• Elasticsearch search/index</text>
+  <text class="body" x="1045" y="720">• OpenWeather / extensible registry</text>
+
+  <!-- Flow arrows -->
+  <line class="arrow" x1="320" y1="230" x2="360" y2="230" />
+  <line class="arrow" x1="580" y1="230" x2="620" y2="230" />
+  <line class="arrow" x1="840" y1="230" x2="880" y2="230" />
+  <line class="arrow" x1="1100" y1="230" x2="1140" y2="230" />
+  <line class="arrow" x1="1360" y1="230" x2="1400" y2="230" />
+  <line class="arrow" x1="1540" y1="310" x2="1490" y2="380" />
+
+
+  <!-- Shared state connectors (bidirectional) -->
+  <line class="arrow" x1="470" y1="310" x2="470" y2="550" marker-start="url(#arrowhead)" />
+  <line class="arrow" x1="730" y1="310" x2="730" y2="550" marker-start="url(#arrowhead)" />
+  <line class="arrow" x1="990" y1="310" x2="990" y2="550" marker-start="url(#arrowhead)" />
+  <line class="arrow" x1="1250" y1="310" x2="1250" y2="550" marker-start="url(#arrowhead)" />
+  <line class="arrow" x1="1510" y1="310" x2="1510" y2="530" marker-start="url(#arrowhead)" />
+
+  <!-- Rework loop -->
+  <path class="arrow arrow-dashed" d="M 1510 200 C 1380 90, 1100 90, 990 200" marker-end="url(#arrowhead)" />
+  <text class="body" x="1190" y="115">rework (Reviewer → Synthesizer)</text>
+
+  <!-- Executor to MCP tools -->
+  <line class="arrow" x1="1250" y1="310" x2="1180" y2="600" />
+  <text class="body" x="1220" y="470">tool calls</text>
+
+  <!-- Notes -->
+  <text class="body" x="80" y="620">Events at node/tool transitions feed the UI timeline and Langfuse telemetry.</text>
+  <text class="body" x="80" y="645">Guardrails + budgets gate each stage; circuit breaker halts after max steps.</text>
+</svg>

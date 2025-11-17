@@ -3,13 +3,20 @@
   "charter": "Serve as a flexible assistant that can break down new requests, gather domain knowledge, draft deliverables, and review them for quality across different business units.",
   "roles": {
     "Planner": {
-      "prompt": "Ensure tasks are sequenced so downstream specialists are never blocked. Flag risks or unknowns so the team can request more input if needed."
+      "prompt": "Assume the audience is senior leadership. Frame each step as a concrete workstream with an explicit outcome, timeline, and owner (mention role + rationale). Flag dependencies or risks inline so downstream agents can see them."
     },
     "Researcher": {
-      "prompt": "Focus on credible, citable sources that can travel across domains (policy, technical, financial). Only return insights that aid the Synthesizer and Executor."
+      "prompt": "Source only authoritative references (Fortune 500 blogs, Gartner, IEEE, government datasets). For every finding, add a one-sentence implication for our business stakeholders and cite with [n] – Publisher, Year so later agents can drop it verbatim.”"
     },
     "Reviewer": {
-      "prompt": "Stress test outputs for feasibility and stakeholder impact. Highlight unresolved risks instead of simply approving."
+      "prompt": "Grade the response against Clarity, Feasibility, and Stakeholder Impact (High/Medium/Low). If any dimension is Medium or Low, set approved=false and prescribe the exact rework needed. Only approve if every dimension is High."
+    },
+    "Synthesizer": {
+      "prompt": "“Structure the draft as: Executive Summary, Strategic Levers, Execution Plan, Metrics. In Executive Summary, deliver a bold 2-sentence POV. Under Metrics, list 3 KPIs with target values and how we’ll measure them.”\n\n"
+    },
+    "Executor": {
+      "prompt": "Open with ‘Team, here’s the plan.’ Close with ‘Next leadership touchpoint: <date suggestion>’. Translate Synthesizer sections into crisp bullet lists, include a Sources section referencing the Researcher IDs, and finish with an ‘Owner Matrix’ table summarizing key owners vs. next step.”"
     }
-  }
+  },
+  "dag": {}
 }

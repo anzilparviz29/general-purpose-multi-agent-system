@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 type AgentEvent = {
@@ -646,7 +647,15 @@ export default function Home() {
           </div>
         </div>
         <nav className="nav-links">
-          <button type="button" className="nav-link active">Multi-Agent</button>
+          <Link href="/" className="nav-link active">
+            Multi-Agent
+          </Link>
+          <Link href="/prompts" className="nav-link">
+            Agent Prompts
+          </Link>
+          <Link href="/mobile" className="nav-link">
+            Mobile View
+          </Link>
         </nav>
         <div className="nav-status">
           <span className="status-pill ok">All Systems Operational</span>

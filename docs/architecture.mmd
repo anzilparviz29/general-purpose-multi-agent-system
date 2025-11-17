@@ -1,0 +1,69 @@
+```mermaid
+flowchart LR
+    subgraph Frontend["Next.js app (multi/frontend)"]
+        Workspace["Workspace UI\n(app/workspace,page.tsx)"]
+        Observability["Observability console\n(app/observability/page.tsx)"]
+    end
+
+    subgraph NextAPIs["Next.js API routes"]
+        Proxy["/api/orchestrator/[...slug]\n(reverse proxy)"]
+        EnvAPI["/api/settings/env\ncredential writer"]
+    end
+
+    subgraph PythonAPI["Python orchestrator server\nmulti/multi.py --server"]
+        TaskBuilder["build_task_from_inputs\nnormalize request into task JSON"]
+        OrchestratorNode["Orchestrator DAG\nPlanner → Researcher → Synthesizer → Executor → Reviewer"]
+        SharedState["Shared state + event log"]
+    end
+
+    subgraph Agents["Agent runtime (Agent.act)"]
+        Planner["Planner"]
+        Researcher["Researcher"]
+        Synthesizer["Synthesizer"]
+        Executor["Executor"]
+        Reviewer["Reviewer"]
+    end
+
+    subgraph LLM["QwenClient backends"]
+        Azure["Azure OpenAI\n(chat completions)"]
+        Ollama["Ollama qwen2.5:7b"]
+        Mock["Deterministic mock\n(--dry-run)"]
+    end
+
+    subgraph MCP["Embedded MCP server (multi/mcp)"]
+        Tools["Registered tools:\nServiceNow, Elasticsearch,\nOpenWeather"]
+    end
+
+    subgraph Observability["Telemetry sinks"]
+        Langfuse["Langfuse traces/spans"]
+        Metrics["/metrics & /recent endpoints"]
+        Feedback["/feedback + webhook viewer"]
+    end
+
+    Workspace --> Proxy
+    Observability --> Proxy
+    Observability --> EnvAPI
+    EnvAPI -->|"writes"| EnvFiles[".env / .env.local"]
+
+    Proxy -->|"HTTP POST /run"| TaskBuilder
+    TaskBuilder --> OrchestratorNode
+    OrchestratorNode --> Agents
+    Planner --> LLM
+    Researcher --> LLM
+    Synthesizer --> LLM
+    Executor --> LLM
+    Reviewer --> LLM
+
+    Executor -->|"tool_requests"| MCP
+    MCP --> Tools -->|"REST calls"| External["ServiceNow / Elasticsearch / OpenWeather"]
+
+    Agents -->|JSON outputs| SharedState
+    SharedState --> Langfuse
+    SharedState --> Metrics
+    SharedState -->|"response body"| Proxy
+    Proxy --> Workspace
+    Proxy --> Observability
+
+    Observability -->|"poll metrics/recent"| Metrics
+    Observability -->|"render recent trace links"| Langfuse
+```

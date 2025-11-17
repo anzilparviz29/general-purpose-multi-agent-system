@@ -1501,7 +1501,7 @@ def build_system(
             agent=reviewer,
             transitions={
                 "approved": Transition("DONE"),
-                "rework": Transition(lambda task, state: "Synthesizer"),
+                "rework": Transition(lambda task, state: "Researcher"),
                 "*": Transition("DONE"),
             },
         ),
@@ -1617,9 +1617,12 @@ def build_task_from_inputs(
     return base_task
 
 
-def run_server(host: str, port: int, default_mock: bool, project_config: ProjectConfig) -> None:
+def run_server(host: str, port: int, default_mock: bool, config_path: Optional[str]) -> None:
     """Expose a simple JSON API that the Next.js frontend can consume."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    config_path_str = str(Path(config_path).expanduser()) if config_path else str(DEFAULT_CONFIG_PATH)
+    project_config = load_project_config(config_path_str)
 
     webhook_events: List[Dict[str, Any]] = []
     # Lightweight, in-memory performance telemetry for observability
@@ -1825,10 +1828,11 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
             question = payload.get("question") or None
             dry_run = bool(payload.get("dry_run", default_mock))
             skip_tests = bool(payload.get("skip_tests", True))
+            current_config = load_project_config(config_path_str)
 
             try:
                 if not skip_tests:
-                    run_self_tests(project_config)
+                    run_self_tests(current_config)
 
                 # Build orchestrator with the long-lived Langfuse sink
                 last_trace: Dict[str, Optional[str]] = {"id": None}
@@ -1838,8 +1842,8 @@ def run_server(host: str, port: int, default_mock: bool, project_config: Project
                         last_trace["id"] = ev["trace_id"]
                     lf_sink.on_event(ev)
 
-                orch = build_system(force_mock=dry_run, project_config=project_config, event_callback=cb)
-                task = build_task_from_inputs(question, None, project_config)
+                orch = build_system(force_mock=dry_run, project_config=current_config, event_callback=cb)
+                task = build_task_from_inputs(question, None, current_config)
                 shared_state = orch.run(task)
                 if webhook_events:
                     shared_state["_webhook_events"] = prepare_webhook_view(50)
@@ -2022,7 +2026,7 @@ def main():
         raise SystemExit(0 if ok else 1)
 
     if args.server:
-        run_server(host=args.host, port=args.port, default_mock=args.dry_run, project_config=project_config)
+        run_server(host=args.host, port=args.port, default_mock=args.dry_run, config_path=args.config)
         return
 
     if not args.skip_tests:
