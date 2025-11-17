@@ -11,24 +11,6 @@ const STATUS_TIME = "09:41";
 export default function MobileLanding() {
   return (
     <div className="mobile-page">
-      <div className="mobile-page__info">
-        <p className="mobile-page__eyebrow">Mobile preview</p>
-        <h1>Multi mobile frame</h1>
-        <p>
-          A lightweight mobile shell inspired by the Aero Monitor passenger view. Use this space to preview the
-          dedicated experience we will extend later. For now the landing copy simply reads:
-          <strong> “Hey, this is the app.”</strong>
-        </p>
-        <p className="mobile-page__hint">
-          The layout renders inside a simulated device bezel with a faux status bar, hero area, and sticky actions so it
-          can be shared during reviews.
-        </p>
-        <div className="mobile-page__cta">
-          <Link href="/" className="mobile-page__link">
-            ← Back to Orchestrator
-          </Link>
-        </div>
-      </div>
       <div className="mobile-frame" role="region" aria-label="Mobile preview frame">
         <div className="mobile-frame__glow" aria-hidden="true" />
         <div className="mobile-frame__device">
@@ -46,28 +28,62 @@ export default function MobileLanding() {
                 <span className="battery" />
               </div>
             </header>
-            <section className="mobile-frame__hero">
-              <p className="mobile-frame__eyebrow">Mission control</p>
-              <h2>Hey, this is the app.</h2>
-              <p>Mobile agents will live here. The copy stays intentionally simple for the first iteration.</p>
-            </section>
-            <section className="mobile-frame__cards" aria-label="Quick actions">
-              <article>
-                <h3>Timeline</h3>
-                <p>Planner → Researcher → Synthesizer updates in a compact feed.</p>
-              </article>
-              <article>
-                <h3>Inbox</h3>
-                <p>Notifications and nudges surface once the workflow runs.</p>
-              </article>
-            </section>
-            <footer className="mobile-frame__tabs" aria-label="Navigation">
-              <button type="button" className="active">
-                Home
-              </button>
-              <button type="button">Agents</button>
-              <button type="button">Alerts</button>
-            </footer>
+            <div className="mobile-field">
+              <header className="mobile-field__appbar" role="banner">
+                <button type="button" aria-label="Go back">
+                  ←
+                </button>
+                <div>
+                  <span>Field Kit</span>
+                  <small>Capture update</small>
+                </div>
+                <button type="button" aria-label="More options">
+                  ···
+                </button>
+              </header>
+
+              <section className="mobile-field__card mobile-field__upload" aria-label="Upload image">
+                <div className="mobile-field__pill">Image</div>
+                <h2>Visual reference</h2>
+                <p>Add a quick photo or screenshot from your phone.</p>
+                <label className="mobile-field__dropzone">
+                  <input type="file" accept="image/*" />
+                  <span>Tap to upload</span>
+                </label>
+              </section>
+
+              <section className="mobile-field__card mobile-field__note" aria-label="Add note">
+                <div className="mobile-field__pill">Note</div>
+                <textarea placeholder="Add a short note about the scene…" maxLength={280} />
+                <small>Max 280 characters</small>
+              </section>
+
+              <section className="mobile-field__card mobile-field__gps" aria-label="GPS coordinates">
+                <div className="mobile-field__pill">Location</div>
+                <p>Attach GPS coordinates for context.</p>
+                <div className="mobile-field__coords">
+                  <div>
+                    <label>Latitude</label>
+                    <strong>38.7223° N</strong>
+                  </div>
+                  <div>
+                    <label>Longitude</label>
+                    <strong>9.1393° W</strong>
+                  </div>
+                </div>
+                <button type="button" className="mobile-field__ghost">
+                  Copy coordinates
+                </button>
+              </section>
+
+              <footer className="mobile-field__tabs" aria-label="Navigation">
+                <button type="button" className="active">
+                  Capture
+                </button>
+                <button type="button">Library</button>
+                <button type="button">Settings</button>
+              </footer>
+            </div>
           </div>
         </div>
       </div>
