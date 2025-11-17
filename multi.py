@@ -9,7 +9,7 @@ What you get:
 - **Azure OpenAI client** driven by deployment/env configuration
 - **Ollama client** for qwen2.5:7b with health-check and retries
 - **Automatic fallback** to mock outputs when Ollama is down (or use --dry-run)
-- Five agents: Planner, Researcher, Synthesizer, Executor, Reviewer
+- Five agents: supervisor, Researcher, Synthesizer, Executor, Reviewer
 - Orchestrator running a small **DAG** with branching & halting
 - Strict **JSON I/O contracts** per agent + validation
 - Shared state + per-agent scratch memory
@@ -304,7 +304,7 @@ def validate_json_schema(obj: Dict[str, Any], schema: Dict[str, Any], path: str 
 # -----------------------------
 
 DEFAULT_CONFIG_PATH = CURRENT_DIR / "config" / "project_default.json"
-ROLE_NAMES = ("Planner", "Researcher", "Synthesizer", "Executor", "Reviewer")
+ROLE_NAMES = ("Supervisor", "Researcher", "Synthesizer", "Executor", "Reviewer")
 
 TOOL_USAGE_GUIDANCE = (
     "\nTool usage:\n"
@@ -584,16 +584,17 @@ class QwenClient:
         raise RuntimeError(f"Failed to call Azure OpenAI deployment '{self.azure_deployment}': {last_err}")
 
     def _mock_json(self, system_prompt: str, schema_hint: Optional[Dict[str, Any]], role: Optional[str]) -> str:
-        match_role = (role or "").lower()
+        match_role = (role or "").strip()
+        match_role_lower = match_role.lower()
         if not match_role and system_prompt:
             # Fallback to basic heuristics for legacy callers
             lowered = system_prompt.lower()
-            for candidate in ("planner", "researcher", "synthesizer", "executor", "reviewer"):
+            for candidate in ("supervisor", "researcher", "synthesizer", "executor", "reviewer"):
                 if candidate in lowered:
-                    match_role = candidate
+                    match_role_lower = candidate
                     break
         if schema_hint:
-            if match_role == "planner":
+            if match_role_lower == "supervisor":
                 out = {
                     "steps": [
                         {"id": "S1", "owner": "Researcher", "goal": "Gather facts and sources"},
@@ -605,7 +606,7 @@ class QwenClient:
                     "notes": "Focus on citations and acceptance criteria."
                 }
                 return json.dumps(out)
-            if match_role == "researcher":
+            if match_role_lower == "researcher":
                 out = {
                     "findings": [
                         {"claim": "Use orchestrator + DAG for reliability.", "source": "design-notes"},
@@ -617,16 +618,16 @@ class QwenClient:
                     ]
                 }
                 return json.dumps(out)
-            if match_role == "synthesizer":
+            if match_role_lower == "synthesizer":
                 out = {
-                    "draft": "Solution: Orchestrator drives a DAG (Planner→Researcher→Synthesizer→Executor→Reviewer).",
+                    "draft": "Solution: Orchestrator drives a DAG (supervisor→Researcher→Synthesizer→Executor→Reviewer).",
                     "sections": [
                         {"title": "Architecture", "content": "Agents, DAG engine, shared state, budgets."},
                         {"title": "Schemas", "content": "Strict JSON contracts; validation."},
                     ]
                 }
                 return json.dumps(out)
-            if match_role == "executor":
+            if match_role_lower == "executor":
                 out = {
                     "response": "Provide final answer summary with actionable steps and cite sources as needed. (mock)",
                     "actions": [
@@ -635,7 +636,7 @@ class QwenClient:
                     "artifacts": []
                 }
                 return json.dumps(out)
-            if match_role == "reviewer":
+            if match_role_lower == "reviewer":
                 out = {
                     "approved": True,
                     "issues": [],
@@ -892,7 +893,7 @@ class Agent:
                             break
 
                     parsed.pop("tool_requests", None)
-                    if self.name == "Planner":
+                    if self.name == "Supervisor":
                         if "needs_research" not in parsed:
                             steps = parsed.get("steps")
                             default_research = False
@@ -950,7 +951,7 @@ class Agent:
 # Agent Schemas
 # -----------------------------
 
-PLANNER_SCHEMA = {
+SUPERVISOR_SCHEMA = {
     "type": "object",
     "properties": {
         "steps": {"type": "array"},
@@ -1018,7 +1019,7 @@ class DAGNode:
         output = self.agent.act(task, shared_state)
         shared_state[f"{self.name}_output"] = output
         # Determine logical outcome label to choose transition
-        if self.name == "Planner":
+        if self.name == "Supervisor":
             outcome = "needs_research" if output.get("needs_research") else "no_research"
         elif self.name == "Reviewer":
             outcome = "approved" if output.get("approved") else "rework"
@@ -1348,14 +1349,14 @@ def build_system(
     guardrail_summary = summarize_guardrails(guardrails)
     # Per-role temperatures (you can wire these into Qwen params)
     temps = {
-        "Planner": 0.2,
+        "Supervisor": 0.2,
         "Researcher": 0.7,
         "Synthesizer": 0.6,
         "Executor": 0.3,
         "Reviewer": 0.2,
     }
     token_limits = {
-        "Planner": 256,
+        "Supervisor": 256,
         "Researcher": 320,
         "Synthesizer": 640,
         "Executor": 640,
@@ -1365,7 +1366,7 @@ def build_system(
     def configure_role(role: str, base_prompt: str, base_schema: Dict[str, Any]) -> Tuple[str, Dict[str, Any], float, int]:
         override = project_config.roles.get(role)
         prompt_parts = [base_prompt]
-        if role == "Planner" and project_config.charter:
+        if role == "Supervisor" and project_config.charter:
             prompt_parts.append(f"Project charter:\n{project_config.charter}")
         if override and override.prompt:
             prompt_parts.append(override.prompt)
@@ -1386,20 +1387,20 @@ def build_system(
     def client_for(role: str) -> QwenClient:
         return QwenClient(temperature=temps[role], force_mock=force_mock)
 
-    planner_prompt, planner_schema, planner_temp, planner_tokens = configure_role(
-        "Planner",
-        "You are the Planner. Break the problem into steps, assign owners (Researcher/Synthesizer/Executor/Reviewer). Decide if research is needed.",
-        PLANNER_SCHEMA,
+    supervisor_prompt, supervisor_schema, supervisor_temp, supervisor_tokens = configure_role(
+        "Supervisor",
+        "You are the Supervisor. Break the problem into steps, assign owners (Researcher/Synthesizer/Executor/Reviewer). Decide if research is needed.",
+        SUPERVISOR_SCHEMA,
     )
-    planner = Agent(
-        name="Planner",
-        system_prompt=planner_prompt,
+    supervisor = Agent(
+        name="Supervisor",
+        system_prompt=supervisor_prompt,
         io=AgentIO(
-            schema=planner_schema,
-            temperature=planner_temp,
-            max_output_tokens=planner_tokens,
+            schema=supervisor_schema,
+            temperature=supervisor_temp,
+            max_output_tokens=supervisor_tokens,
         ),
-        client=client_for("Planner"),
+        client=client_for("Supervisor"),
     )
 
     researcher_prompt, researcher_schema, researcher_temp, researcher_tokens = configure_role(
@@ -1467,9 +1468,9 @@ def build_system(
     )
 
     nodes = {
-        "Planner": DAGNode(
-            name="Planner",
-            agent=planner,
+        "Supervisor": DAGNode(
+            name="Supervisor",
+            agent=supervisor,
             transitions={
                 "needs_research": Transition("Researcher"),
                 "no_research": Transition("Synthesizer"),
@@ -1519,7 +1520,7 @@ def build_system(
 
     orch = Orchestrator(
         nodes=nodes,
-        start="Planner",
+        start="Supervisor",
         max_steps=12,
         event_callback=event_callback,
         guardrails=guardrails,
@@ -1541,7 +1542,7 @@ def run_self_tests(project_config: Optional[ProjectConfig] = None) -> None:
     demo_task = {
         "title": "Self-test: orchestrator flow",
         "requirements": [
-            "Five roles: Planner, Researcher, Synthesizer, Executor, Reviewer",
+            "Five roles: Supervisor, Researcher, Synthesizer, Executor, Reviewer",
             "Strict JSON contracts",
             "Works without real API calls",
         ],
@@ -1555,7 +1556,7 @@ def run_self_tests(project_config: Optional[ProjectConfig] = None) -> None:
     state = orch.run(demo_task)
 
     # --- assertions ---
-    assert "Planner_output" in state, "Planner output missing"
+    assert "Supervisor_output" in state, "Supervisor output missing"
     assert "Researcher_output" in state, "Researcher output missing"
     assert "Synthesizer_output" in state, "Synthesizer output missing"
     assert "Executor_output" in state, "Executor output missing"
@@ -1587,7 +1588,7 @@ def build_task_from_inputs(
     base_task = {
         "title": "Build a general-purpose multi-agent starter (orchestrator + DAG)",
         "requirements": [
-            "Five roles: Planner, Researcher, Synthesizer, Executor, Reviewer",
+            "Five roles: Supervisor, Researcher, Synthesizer, Executor, Reviewer",
             "Strict JSON contracts",
             "Runs with Ollama or falls back to mock",
         ],
@@ -1603,7 +1604,7 @@ def build_task_from_inputs(
         base_task["question"] = question
         base_task["requirements"] = [
             "Address the user's question directly and clearly.",
-            "Use Planner/Researcher/Synthesizer/Executor/Reviewer roles.",
+            "Use Supervisor/Researcher/Synthesizer/Executor/Reviewer roles.",
             "Cite sources when research is required.",
         ]
         base_task["acceptance"] = [

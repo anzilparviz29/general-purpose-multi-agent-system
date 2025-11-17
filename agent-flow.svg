@@ -17,7 +17,7 @@
   </defs>
 
   <text class="title" x="80" y="70">Multi-Agent Orchestrator Flow</text>
-  <text class="subtitle" x="80" y="105">Planner → Researcher → Synthesizer → Executor → Reviewer with shared state, MCP tools, and policy guardrails.</text>
+  <text class="subtitle" x="80" y="105">Supervisor → Researcher → Synthesizer → Executor → Reviewer with shared state, MCP tools, and policy guardrails.</text>
 
   <!-- Task Intake -->
   <rect class="info" x="70" y="150" width="250" height="160" />
@@ -28,7 +28,7 @@
 
   <!-- Agent row -->
   <rect class="stage" x="360" y="140" width="220" height="170" />
-  <text class="label" x="385" y="180">Planner</text>
+  <text class="label" x="385" y="180">Supervisor</text>
   <text class="body" x="385" y="210">• Breaks request into ordered steps</text>
   <text class="body" x="385" y="235">• Flags missing info / risks</text>
   <text class="body" x="385" y="260">Outcome: needs_research | no_research</text>

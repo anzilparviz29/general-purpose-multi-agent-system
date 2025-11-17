@@ -425,7 +425,7 @@ export default function BuilderPage() {
           events={events}
           sharedState={sharedState}
           title="Builder Multi-Agent Execution"
-          subtitle="Track Planner ➜ Reviewer interactions for the current project run."
+          subtitle="Track Supervisor ➜ Reviewer interactions for the current project run."
           statusLabel={statusLabel}
         />
       </div>

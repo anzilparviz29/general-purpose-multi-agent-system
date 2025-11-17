@@ -229,7 +229,7 @@ export default function Home() {
   };
 
   const agentCards: AgentCard[] = useMemo(() => {
-    const plannerOutput = sharedState?.Planner_output as
+    const supervisorOutput = sharedState?.Supervisor_output as
       | { steps?: Array<Record<string, unknown>>; needs_research?: boolean; notes?: string }
       | undefined;
     const researcherOutput = sharedState?.Researcher_output as
@@ -245,7 +245,7 @@ export default function Home() {
       | { approved?: boolean; issues?: Array<Record<string, unknown>>; final?: string }
       | undefined;
 
-    const plannerSteps = Array.isArray(plannerOutput?.steps) ? plannerOutput.steps.length : 0;
+    const supervisorSteps = Array.isArray(supervisorOutput?.steps) ? supervisorOutput.steps.length : 0;
     const researcherFindings = Array.isArray(researcherOutput?.findings) ? researcherOutput.findings.length : 0;
     const researcherCitations = Array.isArray(researcherOutput?.citations) ? researcherOutput.citations.length : 0;
     const synthesizerSections = Array.isArray(synthesizerOutput?.sections) ? synthesizerOutput.sections.length : 0;
@@ -269,13 +269,13 @@ export default function Home() {
       return compact.length > max ? `${compact.slice(0, max)}…` : compact;
     };
 
-    const plannerDetails = (() => {
+    const supervisorDetails = (() => {
       const details: string[] = [];
-      if (plannerOutput?.notes) {
-        details.push(snippet(plannerOutput.notes, 240));
+      if (supervisorOutput?.notes) {
+        details.push(snippet(supervisorOutput.notes, 240));
       }
-      if (Array.isArray(plannerOutput?.steps)) {
-        plannerOutput.steps.forEach((step, index) => {
+      if (Array.isArray(supervisorOutput?.steps)) {
+        supervisorOutput.steps.forEach((step, index) => {
           if (step && typeof step === "object") {
             const owner =
               (step as { owner?: string }).owner ||
@@ -294,7 +294,7 @@ export default function Home() {
         });
       }
       if (!details.length) {
-        details.push("Planner workflow steps not captured yet.");
+        details.push("Supervisor workflow steps not captured yet.");
       }
       return details;
     })();
@@ -419,9 +419,9 @@ export default function Home() {
       return details;
     })();
 
-    const plannerSummary = plannerSteps > 0
+    const supervisorSummary = supervisorSteps > 0
       ? "Plan ready — open output to review steps."
-      : "Awaiting plan from Planner.";
+      : "Awaiting guidance from Supervisor.";
 
     const researcherSummary = researcherFindings > 0
       ? "Research findings available — view output for details."
@@ -443,34 +443,36 @@ export default function Home() {
 
     return [
       {
-        id: "Planner",
+        id: "Supervisor",
         name: "Supervisor Agent",
-        role: "Planner",
+        role: "Supervisor",
         icon: "🗺️",
-        status: plannerSteps > 0 || plannerOutput?.notes ? "active" : "idle",
+        status: supervisorSteps > 0 || supervisorOutput?.notes ? "active" : "idle",
         currentTask:
-          plannerSteps > 0
-            ? `Structured ${plannerSteps} orchestration ${plannerSteps === 1 ? "step" : "steps"}`
+          supervisorSteps > 0
+            ? `Structured ${supervisorSteps} orchestration ${
+                supervisorSteps === 1 ? "step" : "steps"
+              }`
             : "Awaiting mission briefing",
         primaryMetric: {
           label: "Plan Coverage",
-          value: plannerSteps > 0 ? "100%" : "0%",
-          percent: plannerSteps > 0 ? 100 : 0
+          value: supervisorSteps > 0 ? "100%" : "0%",
+          percent: supervisorSteps > 0 ? 100 : 0
         },
         stats: [
-          { label: "Steps", value: plannerSteps },
-          { label: "Needs Research", value: plannerOutput?.needs_research ? "Yes" : "No" }
+          { label: "Steps", value: supervisorSteps },
+          { label: "Needs Research", value: supervisorOutput?.needs_research ? "Yes" : "No" }
         ],
-        lastActivity: formatActivityTime("Planner"),
-        footer: plannerOutput?.notes
-          ? "Planner notes captured — open output to read details."
-          : "No planner notes captured yet.",
-        details: plannerDetails,
+        lastActivity: formatActivityTime("Supervisor"),
+        footer: supervisorOutput?.notes
+          ? "Supervisor notes captured — open output to read details."
+          : "No supervisor notes captured yet.",
+        details: supervisorDetails,
         links: [
-          plannerOutput?.needs_research ? "Planner ➜ Researcher" : "Planner ➜ Synthesizer"
+          supervisorOutput?.needs_research ? "Supervisor ➜ Researcher" : "Supervisor ➜ Synthesizer"
         ],
-        summary: plannerSummary,
-        output: plannerOutput ? (plannerOutput as Record<string, unknown>) : null
+        summary: supervisorSummary,
+        output: supervisorOutput ? (supervisorOutput as Record<string, unknown>) : null
       },
       {
         id: "Researcher",
@@ -507,7 +509,7 @@ export default function Home() {
         currentTask:
           synthesizerSections > 0
             ? `Assembled ${synthesizerSections} narrative ${synthesizerSections === 1 ? "section" : "sections"}`
-            : "Awaiting planner & researcher output",
+            : "Awaiting supervisor & researcher output",
         primaryMetric: {
           label: "Draft Quality",
           value: synthesizerSections > 0 ? "100%" : "0%",
@@ -671,7 +673,7 @@ export default function Home() {
             <div>
               <h1>Multi-Agent System Console</h1>
               <p>
-                Coordinate Planner, Researcher, Synthesizer, Executor, and Reviewer agents with a clear mission summary,
+                Coordinate Supervisor, Researcher, Synthesizer, Executor, and Reviewer agents with a clear mission summary,
                 real-time timeline, and full shared state visibility.
               </p>
             </div>

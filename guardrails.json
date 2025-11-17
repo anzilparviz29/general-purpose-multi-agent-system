@@ -19,7 +19,7 @@
   ],
   "agentPolicies": [
     {
-      "role": "Planner",
+      "role": "Supervisor",
       "tone": "Calm, compliance-first, no hype.",
       "creativity": {
         "min": 1,

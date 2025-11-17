@@ -44,7 +44,7 @@
   <text class="label" x="230" y="380">Python Control Plane (multi/multi.py)</text>
   <text class="body" x="230" y="415">• HTTP server (/run,/metrics,/recent,/feedback,/hooks/servicenow)</text>
   <text class="body" x="230" y="445">• Task builder + shared_state cache with telemetry + webhook events</text>
-  <text class="body" x="230" y="475">• Orchestrator DAG: Planner → Researcher → Synthesizer → Executor → Reviewer</text>
+  <text class="body" x="230" y="475">• Orchestrator DAG: Supervisor → Researcher → Synthesizer → Executor → Reviewer</text>
   <text class="body" x="230" y="505">• QwenClient (Azure OpenAI ⇄ Ollama ⇄ mock fallback)</text>
   <text class="body" x="230" y="535">• LangfuseSink traces, tool_started/tool_completed events</text>
   <text class="body" x="230" y="565">• Circuit breaker, strict JSON schemas, guardrail awareness</text>

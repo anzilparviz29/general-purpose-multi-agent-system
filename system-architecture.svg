@@ -42,7 +42,7 @@
 
   <rect class="box store" x="420" y="420" width="360" height="240" />
   <text class="subtitle" x="450" y="465" style="font-weight:600;">Shared State Bus</text>
-  <text x="450" y="500" class="subtitle" style="font-size:16px;">Planner_steps, findings, drafts, actions</text>
+  <text x="450" y="500" class="subtitle" style="font-size:16px;">Supervisor_steps, findings, drafts, actions</text>
   <text x="450" y="525" class="subtitle" style="font-size:16px;">_events timeline, tool traces, trace_id</text>
   <text x="450" y="550" class="subtitle" style="font-size:16px;">Webhook snapshots + sentiment</text>
 
@@ -56,7 +56,7 @@
 
   <!-- Agents grid -->
   <rect class="box agent" x="830" y="430" width="190" height="140" />
-  <text class="subtitle" x="860" y="470" style="font-weight:600;">Planner</text>
+  <text class="subtitle" x="860" y="470" style="font-weight:600;">Supervisor</text>
   <text x="860" y="500" class="subtitle" style="font-size:15px;">Sequence tasks, flag research</text>
 
   <rect class="box agent" x="1040" y="430" width="190" height="140" />

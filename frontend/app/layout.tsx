@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Multi-Agent Orchestrator",
-  description: "Visualize the Planner → Researcher → Synthesizer → Executor → Reviewer flow."
+  description: "Visualize the Supervisor → Researcher → Synthesizer → Executor → Reviewer flow."
 };
 
 export default function RootLayout({

@@ -36,7 +36,7 @@ export type AgentSummary = {
 
 export const REGISTERED_AGENTS: AgentSummary[] = [
   {
-    name: "Planner",
+    name: "Supervisor",
     role: "Defines tasks",
     focus: "Breaks the user request into actionable steps",
     status: "healthy"

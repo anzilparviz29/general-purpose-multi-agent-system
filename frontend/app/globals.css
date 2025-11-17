@@ -469,6 +469,20 @@ button { font-family: inherit; }
   cursor: pointer;
   position: relative;
 }
+.mobile-field__dropzone.light {
+  background: rgba(241, 245, 249, 0.8);
+}
+.mobile-field__dropzone.has-file {
+  border-style: solid;
+  border-color: rgba(59, 130, 246, 0.4);
+}
+.mobile-field__dropzone img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 18px;
+  filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.2));
+}
 .mobile-field__dropzone input {
   position: absolute;
   inset: 0;
@@ -499,6 +513,26 @@ button { font-family: inherit; }
   font-size: 12px;
   color: var(--text-soft);
 }
+.mobile-field__mode-toggle {
+  display: inline-flex;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+  margin: 12px 0;
+  overflow: hidden;
+}
+.mobile-field__mode-toggle button {
+  border: none;
+  background: transparent;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.mobile-field__mode-toggle button.active {
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--accent);
+}
 .mobile-field__gps p {
   margin-top: 10px;
 }
@@ -519,6 +553,20 @@ button { font-family: inherit; }
   display: block;
   margin-top: 4px;
   font-size: 18px;
+}
+.mobile-field__coords input {
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 15px;
+  font-family: inherit;
+}
+.mobile-field__coords input:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.28);
+  outline-offset: 2px;
 }
 .mobile-field__ghost {
   border: none;
@@ -554,6 +602,52 @@ button { font-family: inherit; }
 .mobile-field__tabs button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+.mobile-field__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 10px;
+  color: var(--text-muted);
+}
+.mobile-field__status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.8);
+}
+.mobile-field__status.loading .dot {
+  background: #fbbf24;
+}
+.mobile-field__status.success .dot {
+  background: #22c55e;
+}
+.mobile-field__status.error .dot {
+  background: #ef4444;
+}
+.mobile-field__insights ul {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.mobile-field__insights li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.mobile-field__insights strong {
+  color: var(--text-primary);
+}
+.mobile-field__appbar button.ghost {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
 }
 .mobile-frame__hero {
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(14, 165, 233, 0.08));
@@ -1909,6 +2003,47 @@ img, video { max-width: 100%; height: auto; display: block; }
   margin: 0;
   font-size: 13px;
   color: var(--text-soft);
+}
+.prompt-base {
+  border: 1px dashed rgba(148, 163, 184, 0.5);
+  border-radius: 16px;
+  padding: 12px 16px;
+  background: rgba(15, 23, 42, 0.02);
+  width: 100%;
+}
+.prompt-base summary {
+  list-style: none;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 12px;
+  color: var(--text-soft);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prompt-base summary::after {
+  content: "▾";
+  font-size: 12px;
+  color: var(--text-soft);
+  transition: transform 0.2s ease;
+}
+.prompt-base[open] summary::after {
+  transform: rotate(180deg);
+}
+.prompt-base pre {
+  margin: 10px 0 0;
+  font-family: "SFMono-Regular", "Roboto Mono", monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  color: var(--text-muted);
+  max-height: 160px;
+  overflow: auto;
+  word-break: break-word;
+  padding-right: 4px;
+}
+.prompt-base summary::-webkit-details-marker {
+  display: none;
 }
 .prompt-card textarea {
   width: 100%;

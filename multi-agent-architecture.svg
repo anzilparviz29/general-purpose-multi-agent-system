@@ -81,7 +81,7 @@
 
   <!-- Agents row -->
   <rect class="agent" x="120" y="720" width="200" height="140"></rect>
-  <text class="label" x="140" y="755">Planner</text>
+  <text class="label" x="140" y="755">Supervisor</text>
   <text class="body" x="140" y="785">Steps + needs_research</text>
   <text class="body" x="140" y="805">notes, owner tags.</text>
 

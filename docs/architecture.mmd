@@ -12,12 +12,12 @@ flowchart LR
 
     subgraph PythonAPI["Python orchestrator server\nmulti/multi.py --server"]
         TaskBuilder["build_task_from_inputs\nnormalize request into task JSON"]
-        OrchestratorNode["Orchestrator DAG\nPlanner → Researcher → Synthesizer → Executor → Reviewer"]
+        OrchestratorNode["Orchestrator DAG\nSupervisor → Researcher → Synthesizer → Executor → Reviewer"]
         SharedState["Shared state + event log"]
     end
 
     subgraph Agents["Agent runtime (Agent.act)"]
-        Planner["Planner"]
+        Supervisor["Supervisor"]
         Researcher["Researcher"]
         Synthesizer["Synthesizer"]
         Executor["Executor"]
@@ -48,7 +48,7 @@ flowchart LR
     Proxy -->|"HTTP POST /run"| TaskBuilder
     TaskBuilder --> OrchestratorNode
     OrchestratorNode --> Agents
-    Planner --> LLM
+    Supervisor --> LLM
     Researcher --> LLM
     Synthesizer --> LLM
     Executor --> LLM

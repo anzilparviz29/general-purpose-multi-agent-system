@@ -18,14 +18,26 @@ type ProjectConfigDoc = {
   [key: string]: unknown;
 };
 
-const ROLE_ORDER = ["Planner", "Researcher", "Synthesizer", "Executor", "Reviewer"] as const;
+const ROLE_ORDER = ["Supervisor", "Researcher", "Synthesizer", "Executor", "Reviewer"] as const;
 
 const ROLE_SUMMARY: Record<(typeof ROLE_ORDER)[number], string> = {
-  Planner: "Break the objective into sequenced steps and decide whether research is required.",
+  Supervisor: "Break the objective into sequenced steps and decide whether research is required.",
   Researcher: "Collect concise, citable insights that unblock downstream agents.",
   Synthesizer: "Blend the plan and research into a cohesive draft with structure.",
   Executor: "Ship the final response, cite sources, and enumerate follow-up actions.",
-  Reviewer: "Audit for policy, correctness, and stakeholder impact before approval.",
+  Reviewer: "Audit for policy, correctness, and stakeholder impact before approval."
+};
+
+const BASE_PROMPTS: Record<(typeof ROLE_ORDER)[number], string> = {
+  Supervisor:
+    "You are the Supervisor. Break the problem into steps, assign owners (Researcher/Synthesizer/Executor/Reviewer). Decide if research is needed.",
+  Researcher:
+    "You are the Researcher. Gather concise facts with citations. Output JSON with findings[] and citations[].",
+  Synthesizer: "You are the Synthesizer. Merge plan & findings into a coherent draft with sections.",
+  Executor:
+    "You are the Executor. Produce the final answer for the user.\n- Summarize the solution clearly with actionable steps in the `response` string.\n- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n- Include a concise Sources section referencing the provided citations.\n- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n- Finish your response; do NOT stop mid-sentence.",
+  Reviewer:
+    "You are the Reviewer. Check correctness, policy, and quality. If acceptable, set approved=true and include final. Else, approved=false and list issues."
 };
 
 const helperText =
@@ -179,6 +191,10 @@ export default function AgentPromptsPage() {
                 <p className="prompt-summary">{ROLE_SUMMARY[role]}</p>
               </header>
               <p className="prompt-helper">{helperText}</p>
+              <details className="prompt-base">
+                <summary>Base prompt</summary>
+                <pre>{BASE_PROMPTS[role]}</pre>
+              </details>
               <textarea
                 rows={6}
                 value={current}

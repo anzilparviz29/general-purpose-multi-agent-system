@@ -70,7 +70,7 @@ export function AgentStatusPanel({
   );
 
   const agentCards: AgentCard[] = useMemo(() => {
-    const plannerOutput = sharedState?.Planner_output as
+    const supervisorOutput = sharedState?.Supervisor_output as
       | {
           steps?: Array<Record<string, unknown>>;
           needs_research?: boolean;
@@ -102,8 +102,8 @@ export function AgentStatusPanel({
         }
       | undefined;
 
-    const plannerSteps = Array.isArray(plannerOutput?.steps)
-      ? plannerOutput.steps.length
+    const supervisorSteps = Array.isArray(supervisorOutput?.steps)
+      ? supervisorOutput.steps.length
       : 0;
     const researcherFindings = Array.isArray(researcherOutput?.findings)
       ? researcherOutput.findings.length
@@ -130,13 +130,13 @@ export function AgentStatusPanel({
       return compact.length > max ? `${compact.slice(0, max)}…` : compact;
     };
 
-    const plannerDetails = (() => {
+    const supervisorDetails = (() => {
       const details: string[] = [];
-      if (plannerOutput?.notes) {
-        details.push(snippet(plannerOutput.notes, 240));
+      if (supervisorOutput?.notes) {
+        details.push(snippet(supervisorOutput.notes, 240));
       }
-      if (Array.isArray(plannerOutput?.steps)) {
-        plannerOutput.steps.forEach((step, index) => {
+      if (Array.isArray(supervisorOutput?.steps)) {
+        supervisorOutput.steps.forEach((step, index) => {
           if (step && typeof step === "object") {
             const owner =
               (step as { owner?: string }).owner ||
@@ -155,7 +155,7 @@ export function AgentStatusPanel({
         });
       }
       if (!details.length) {
-        details.push("Planner workflow steps not captured yet.");
+        details.push("Supervisor workflow steps not captured yet.");
       }
       return details;
     })();
@@ -289,10 +289,10 @@ export function AgentStatusPanel({
       return details;
     })();
 
-    const plannerSummary =
-      plannerSteps > 0
+    const supervisorSummary =
+      supervisorSteps > 0
         ? "Plan ready — open output to review steps."
-        : "Awaiting plan from Planner.";
+        : "Awaiting guidance from Supervisor.";
 
     const researcherSummary =
       researcherFindings > 0
@@ -316,40 +316,42 @@ export function AgentStatusPanel({
 
     return [
       {
-        id: "Planner",
+        id: "Supervisor",
         name: "Supervisor Agent",
-        role: "Planner",
+        role: "Supervisor",
         icon: "🗺️",
         status:
-          plannerSteps > 0 || plannerOutput?.notes ? "active" : "idle",
+          supervisorSteps > 0 || supervisorOutput?.notes ? "active" : "idle",
         currentTask:
-          plannerSteps > 0
-            ? `Structured ${plannerSteps} orchestration ${
-                plannerSteps === 1 ? "step" : "steps"
+          supervisorSteps > 0
+            ? `Structured ${supervisorSteps} orchestration ${
+                supervisorSteps === 1 ? "step" : "steps"
               }`
             : "Awaiting mission briefing",
         primaryMetric: {
           label: "Plan Coverage",
-          value: plannerSteps > 0 ? "100%" : "0%",
-          percent: plannerSteps > 0 ? 100 : 0,
+          value: supervisorSteps > 0 ? "100%" : "0%",
+          percent: supervisorSteps > 0 ? 100 : 0,
         },
         stats: [
-          { label: "Steps", value: plannerSteps },
+          { label: "Steps", value: supervisorSteps },
           {
             label: "Needs Research",
-            value: plannerOutput?.needs_research ? "Yes" : "No",
+            value: supervisorOutput?.needs_research ? "Yes" : "No",
           },
         ],
-        lastActivity: formatActivityTime("Planner"),
-        footer: plannerOutput?.notes || "No planner notes captured yet.",
-        details: plannerDetails,
+        lastActivity: formatActivityTime("Supervisor"),
+        footer: supervisorOutput?.notes || "No supervisor notes captured yet.",
+        details: supervisorDetails,
         links: [
-          plannerOutput?.needs_research
-            ? "Planner ➜ Researcher"
-            : "Planner ➜ Synthesizer",
+          supervisorOutput?.needs_research
+            ? "Supervisor ➜ Researcher"
+            : "Supervisor ➜ Synthesizer",
         ],
-        summary: plannerSummary,
-        output: plannerOutput ? (plannerOutput as Record<string, unknown>) : null,
+        summary: supervisorSummary,
+        output: supervisorOutput
+          ? (supervisorOutput as Record<string, unknown>)
+          : null,
       },
       {
         id: "Researcher",
