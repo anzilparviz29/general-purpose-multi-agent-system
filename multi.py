@@ -1799,20 +1799,51 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             return None
         if "fpl" not in blob and "florida power" not in blob:
             return None
-        serial = pick_value(record, "u_transformer_serial", "serial_number", "cmdb_ci", "u_asset_serial")
+        serial = pick_value(
+            record,
+            "u_transformer_serial",
+            "serial_number",
+            "cmdb_ci",
+            "u_asset_serial",
+            "x_1862535_s_trasnformer_serial",
+            "x_1862535_s_u_transformer_serial",
+        )
         if not serial:
             match = re.search(r"(?:serial(?: number)?|sn)\s*[:#]?\s*([A-Za-z0-9\\-]+)", f"{short} {desc}", re.IGNORECASE)
             if match:
                 serial = match.group(1)
-        listed_addr = pick_value(record, "u_listed_address", "u_expected_address", "u_recorded_address", "location")
-        actual_addr = pick_value(record, "u_actual_address", "u_found_address", "u_corrected_address")
+        listed_addr = pick_value(
+            record,
+            "u_listed_address",
+            "u_expected_address",
+            "u_recorded_address",
+            "location",
+            "x_1862535_s_listed_address",
+        )
+        actual_addr = pick_value(
+            record,
+            "u_actual_address",
+            "u_found_address",
+            "u_corrected_address",
+            "x_1862535_s_actual_address",
+        )
         listed_coords = format_coordinates(
-            record.get("u_listed_latitude") or record.get("u_expected_latitude") or record.get("latitude"),
-            record.get("u_listed_longitude") or record.get("u_expected_longitude") or record.get("longitude"),
+            record.get("u_listed_latitude")
+            or record.get("u_expected_latitude")
+            or record.get("latitude")
+            or record.get("x_1862535_s_listed_latitude"),
+            record.get("u_listed_longitude")
+            or record.get("u_expected_longitude")
+            or record.get("longitude")
+            or record.get("x_1862535_s_listed_longitude"),
         )
         actual_coords = format_coordinates(
-            record.get("u_actual_latitude") or record.get("u_found_latitude"),
-            record.get("u_actual_longitude") or record.get("u_found_longitude"),
+            record.get("u_actual_latitude")
+            or record.get("u_found_latitude")
+            or record.get("x_1862535_s_actual_latitude"),
+            record.get("u_actual_longitude")
+            or record.get("u_found_longitude")
+            or record.get("x_1862535_s_actual_longitude"),
         )
         incident_number = pick_value(record, "number", "sys_id") or "untracked"
         snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
