@@ -44,6 +44,7 @@ import json
 import os
 import time
 import uuid
+import threading
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1639,6 +1640,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
     servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
     servicenow_password = (os.getenv("SERVICENOW_PASSWORD") or "").strip()
+    auto_run_enabled = False
+    AUTO_RUN_HISTORY_MAX = 200
+    auto_run_incidents: Dict[str, float] = {}
+    loopback_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host or "127.0.0.1"
 
     def sn_headers() -> Optional[Dict[str, str]]:
         if not servicenow_instance:
@@ -1733,6 +1738,136 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         refresh_servicenow_records(slice_view)
         return slice_view
 
+    def pick_value(record: Dict[str, Any], *keys: str) -> Optional[str]:
+        for key in keys:
+            value = record.get(key)
+            if isinstance(value, dict):
+                display = value.get("display_value") or value.get("value") or value.get("name")
+                if isinstance(display, str):
+                    value = display
+            if isinstance(value, (int, float)):
+                value = f"{value}"
+            if isinstance(value, str):
+                trimmed = value.strip()
+                if trimmed:
+                    return trimmed
+        return None
+
+    def format_coordinates(lat: Any, lon: Any) -> Optional[str]:
+        def normalize(v: Any) -> Optional[str]:
+            if isinstance(v, (int, float)):
+                return f"{v}"
+            if isinstance(v, str):
+                stripped = v.strip()
+                if stripped:
+                    return stripped
+            return None
+
+        lat_val = normalize(lat)
+        lon_val = normalize(lon)
+        if lat_val or lon_val:
+            if lat_val and lon_val:
+                return f"{lat_val}, {lon_val}"
+            return lat_val or lon_val
+        return None
+
+    def mark_auto_trigger(key: str) -> bool:
+        if not key:
+            return True
+        if key in auto_run_incidents:
+            return False
+        auto_run_incidents[key] = time.time()
+        if len(auto_run_incidents) > AUTO_RUN_HISTORY_MAX:
+            overflow = len(auto_run_incidents) - AUTO_RUN_HISTORY_MAX
+            for old_key in sorted(auto_run_incidents, key=lambda k: auto_run_incidents[k])[:overflow]:
+                auto_run_incidents.pop(old_key, None)
+        return True
+
+    def build_transformer_prompt(record: Dict[str, Any]) -> Optional[str]:
+        if not isinstance(record, dict):
+            return None
+        short = pick_value(record, "short_description") or ""
+        desc = pick_value(record, "description") or ""
+        blob_sources = [
+            short.lower(),
+            desc.lower(),
+            (pick_value(record, "company") or "").lower(),
+            (pick_value(record, "assignment_group") or "").lower(),
+        ]
+        blob = " ".join(part for part in blob_sources if part)
+        if "transformer" not in blob:
+            return None
+        if "fpl" not in blob and "florida power" not in blob:
+            return None
+        serial = pick_value(record, "u_transformer_serial", "serial_number", "cmdb_ci", "u_asset_serial")
+        if not serial:
+            match = re.search(r"(?:serial(?: number)?|sn)\s*[:#]?\s*([A-Za-z0-9\\-]+)", f"{short} {desc}", re.IGNORECASE)
+            if match:
+                serial = match.group(1)
+        listed_addr = pick_value(record, "u_listed_address", "u_expected_address", "u_recorded_address", "location")
+        actual_addr = pick_value(record, "u_actual_address", "u_found_address", "u_corrected_address")
+        listed_coords = format_coordinates(
+            record.get("u_listed_latitude") or record.get("u_expected_latitude") or record.get("latitude"),
+            record.get("u_listed_longitude") or record.get("u_expected_longitude") or record.get("longitude"),
+        )
+        actual_coords = format_coordinates(
+            record.get("u_actual_latitude") or record.get("u_found_latitude"),
+            record.get("u_actual_longitude") or record.get("u_found_longitude"),
+        )
+        incident_number = pick_value(record, "number", "sys_id") or "untracked"
+        snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
+        summary_lines = [
+            "A ServiceNow incident for Florida Power & Light (FPL) reports a transformer location discrepancy.",
+            f"Incident number: {incident_number}",
+            f"Short description: {short or '—'}",
+            f"Description: {desc or '—'}",
+            f"Transformer serial: {serial or 'unknown'}",
+            f"Listed location: {listed_addr or 'unknown'}{f' ({listed_coords})' if listed_coords else ''}",
+            f"Observed location: {actual_addr or 'unknown'}{f' ({actual_coords})' if actual_coords else ''}",
+        ]
+        instructions = (
+            "Use the Supervisor→Researcher→Synthesizer→Executor→Reviewer workflow to extract the structured facts "
+            "above and verify they are FPL-specific. Then call the ServiceNow create_record tool to open a new incident "
+            "assigned to the GSI assignment group with the following defaults:\n"
+            "- caller: Abraham Lincoln\n"
+            "- assigned_to: Beth Anglin\n"
+            "- assignment_group: GSI\n"
+            "- short_description: 'Transformer location update required' (append the serial number when known)\n"
+            "- description: Summarize the discrepancy, include both address/GPS pairs, and reference the original incident number.\n"
+            "After creating the record, confirm the ticket number and captured fields in the final response."
+        )
+        prompt = "\\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
+        return prompt
+
+    def trigger_auto_run(question: str) -> None:
+        import urllib.request
+
+        url = f"http://{loopback_host}:{port}/run"
+
+        def worker() -> None:
+            payload = json.dumps(
+                {
+                    "question": question,
+                    "dry_run": default_mock,
+                    "skip_tests": True,
+                    "auto_trigger": "servicenow_transformer",
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                url=url,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    resp.read()
+                print("[SERVER] Auto-triggered orchestrator run for FPL transformer incident.")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[SERVER] Auto-run orchestrator failed: {exc}")
+
+        threading.Thread(target=worker, daemon=True).start()
+
     class AgentAPI(BaseHTTPRequestHandler):
         def _send(self, status: int, body: Dict[str, Any]) -> None:
             payload = json.dumps(body).encode("utf-8")
@@ -1753,6 +1888,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             self.end_headers()
 
         def do_POST(self) -> None:  # noqa: N802
+            nonlocal auto_run_enabled
             if self.path != "/run":
                 if self.path == "/hooks/servicenow":
                     length = int(self.headers.get("Content-Length", "0"))
@@ -1769,7 +1905,35 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         "record": payload.get("result") if isinstance(payload, dict) else None,
                     }
                     webhook_events.append(entry)
+                    if auto_run_enabled:
+                        record = extract_record(entry) or {}
+                        question = build_transformer_prompt(record)
+                        if question:
+                            incident_key = ""
+                            number = record.get("number")
+                            if isinstance(number, str) and number.strip():
+                                incident_key = number.strip()
+                            else:
+                                sys_id = record.get("sys_id")
+                                if isinstance(sys_id, str) and sys_id.strip():
+                                    incident_key = sys_id.strip()
+                            if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
+                                trigger_auto_run(question)
                     self._send(202, {"success": True})
+                    return
+                if self.path == "/auto-run":
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    if "enabled" not in payload:
+                        self._send(400, {"success": False, "error": "Missing 'enabled' boolean"})
+                        return
+                    auto_run_enabled = bool(payload.get("enabled"))
+                    self._send(200, {"success": True, "enabled": auto_run_enabled})
                     return
 
                 # Optional: simple endpoint to capture user sentiment
@@ -1900,6 +2064,9 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 self._send(500, {"success": False, "error": str(exc)})
 
         def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/auto-run":
+                self._send(200, {"success": True, "enabled": auto_run_enabled})
+                return
             if self.path == "/hooks/servicenow":
                 self._send(200, {"success": True, "events": prepare_webhook_view(200)})
                 return

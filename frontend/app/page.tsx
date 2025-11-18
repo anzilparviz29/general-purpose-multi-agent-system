@@ -37,6 +37,9 @@ export default function Home() {
   const [skipTests, setSkipTests] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [autoRunEnabled, setAutoRunEnabled] = useState(false);
+  const [autoRunLoading, setAutoRunLoading] = useState(true);
+  const [autoRunError, setAutoRunError] = useState<string | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [sharedState, setSharedState] = useState<Record<string, unknown> | null>(
     null
@@ -136,6 +139,36 @@ export default function Home() {
         controller.abort();
       }
       window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAutoRun() {
+      try {
+        setAutoRunLoading(true);
+        setAutoRunError(null);
+        const response = await fetch("/api/orchestrator/auto-run", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error("Request failed");
+        }
+        const payload = await response.json();
+        if (!cancelled) {
+          setAutoRunEnabled(Boolean(payload.enabled));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setAutoRunError("Unable to load auto-run preference");
+        }
+      } finally {
+        if (!cancelled) {
+          setAutoRunLoading(false);
+        }
+      }
+    }
+    loadAutoRun();
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -638,6 +671,27 @@ export default function Home() {
     }
   }
 
+  async function toggleAutoRun(next: boolean) {
+    setAutoRunLoading(true);
+    setAutoRunError(null);
+    try {
+      const response = await fetch("/api/orchestrator/auto-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next })
+      });
+      if (!response.ok) {
+        throw new Error("Request failed");
+      }
+      const payload = await response.json();
+      setAutoRunEnabled(Boolean(payload.enabled));
+    } catch (err) {
+      setAutoRunError("Failed to update auto-run setting");
+    } finally {
+      setAutoRunLoading(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="top-nav">
@@ -830,6 +884,15 @@ export default function Home() {
               />
               <span>Skip self-tests</span>
             </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={autoRunEnabled}
+                onChange={(event) => toggleAutoRun(event.target.checked)}
+                disabled={autoRunLoading}
+              />
+              <span>Auto-run on FPL ServiceNow incidents</span>
+            </label>
             <button type="button" onClick={runOrchestrator} disabled={loading}>
               {loading ? "Running…" : "Run orchestrator"}
             </button>
@@ -837,6 +900,7 @@ export default function Home() {
           <div className="status">
             {loading && <span>Working…</span>}
             {error && <span className="error">Error: {error}</span>}
+            {autoRunError && <span className="error">{autoRunError}</span>}
             {!loading && !error && sharedState && (
               <span>Completed in {nodeEvents.length} stages</span>
             )}
