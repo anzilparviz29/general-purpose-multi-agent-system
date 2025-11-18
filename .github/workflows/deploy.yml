@@ -23,7 +23,7 @@ jobs:
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil/.ssh/id_ed25519
          
-          echo "Checking processes on port 8008..."
+          echo "Checking processes on port 8008."
           sudo lsof -i :8008 || true
 
           echo "Killing any process on port 8008.."
