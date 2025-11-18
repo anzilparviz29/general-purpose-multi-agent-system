@@ -2083,10 +2083,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "- x_1862535_s_listed_latitude / x_1862535_s_listed_longitude\n"
             "- x_1862535_s_trasnformer_serial\n"
             "Use the derived hints above, but re-derive values from the raw text when necessary. Then open a new incident "
-            "assigned to the GSI assignment group with the following defaults:\n"
+            "assigned to the GIS assignment group with the following defaults:\n"
             "- caller: Abraham Lincoln\n"
             "- assigned_to: Beth Anglin\n"
-            "- assignment_group: GSI\n"
+            "- assignment_group: GIS\n"
             "- short_description: 'Transformer location update required' (append the serial number when known)\n"
             "- description: Summarize the discrepancy, include both address/GPS pairs, and reference the original incident number.\n"
             "After creating the record, confirm the ticket number and captured fields in the final response."
@@ -2096,7 +2096,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             '{\n'
             '  "table": "incident",\n'
             '  "fields": {\n'
-            '    "assignment_group": "GSI",\n'
+            '    "assignment_group": "GIS",\n'
             '    "assigned_to": "Beth Anglin",\n'
             '    "caller_id": "Abraham Lincoln",\n'
             '    "short_description": "Transformer location update required",\n'
