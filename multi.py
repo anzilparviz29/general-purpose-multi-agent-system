@@ -1071,6 +1071,12 @@ class Orchestrator:
     def run(self, task: Dict[str, Any]) -> Dict[str, Any]:
         shared_state: Dict[str, Any] = {"trace_id": uuid.uuid4().hex}
         events: List[Dict[str, Any]] = shared_state.setdefault("_events", [])
+        auto_context = task.get("auto_context")
+        auto_trigger = task.get("auto_trigger")
+        if isinstance(auto_context, dict):
+            shared_state["auto_context"] = deepcopy(auto_context)
+        if isinstance(auto_trigger, str):
+            shared_state["auto_trigger"] = auto_trigger
         if self.guardrails:
             shared_state["guardrails"] = self.guardrails
         if default_server:
