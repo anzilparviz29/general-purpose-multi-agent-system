@@ -47,7 +47,7 @@ jobs:
 
 
           if pm2 list | grep -q "general-multi-ai-system"; then
-            echo "App already exists in PM2, restarting..."
+            echo "App already exists in PM2, restarting.."
             pm2 restart general-multi-ai-system
           else
             echo "App not found in PM2, starting..."
