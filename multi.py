@@ -30,6 +30,7 @@ How to use:
 Config via env:
 - `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT_NAME`
 - `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`
+- `AZURE_OPENAI_ALLOW_MOCK_FALLBACK` (default `1`) to keep running in mock mode when Azure fails
 - `OLLAMA_HOST` (default `http://127.0.0.1:11434`)
 - `QWEN_MODEL`  (default `qwen2.5:7b`)
 - `DRY_RUN=1`   (force mock mode)
@@ -417,6 +418,12 @@ class QwenClient:
         self.azure_deployment = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME")
         self.azure_api_key = os.getenv("AZURE_OPENAI_API_KEY")
         self.azure_api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
+        allow_str = (
+            os.getenv("AZURE_OPENAI_ALLOW_MOCK_FALLBACK")
+            or os.getenv("AZURE_OPENAI_FAIL_OPEN")
+            or "1"
+        ).strip().lower()
+        self.azure_allow_mock_fallback = allow_str not in {"0", "false", "no"}
 
         timeout_override = os.getenv("OLLAMA_TIMEOUT") or os.getenv("OLLAMA_REQUEST_TIMEOUT")
         if timeout_override:
@@ -681,8 +688,24 @@ class QwenClient:
                 "nodename nor servname",
                 "name or service not known",
             )
-            if self.mode == "azure" and any(keyword in err_msg for keyword in transient_keywords):
-                print(f"[WARN] Azure OpenAI call failed permanently ({err}); switching to mock mode.")
+            azure_keywords = transient_keywords + (
+                "ssl",
+                "certificate verify failed",
+                "http",
+                "forbidden",
+                "unauthorized",
+                "too many requests",
+                "quota",
+                "rate limit",
+                "service unavailable",
+                "temporarily unavailable",
+                "bad gateway",
+                "gateway timeout",
+            )
+            azure_matches = any(keyword in err_msg for keyword in azure_keywords)
+            if self.mode == "azure" and (azure_matches or self.azure_allow_mock_fallback):
+                reason = "permanent" if azure_matches else "fail-open fallback"
+                print(f"[WARN] Azure OpenAI call failed ({reason}: {err}); switching to mock mode.")
                 self.mode = "mock"
                 return self._mock_json(system_prompt, schema_hint, role)
             if self.mode == "ollama" and any(keyword in err_msg for keyword in transient_keywords):
@@ -1783,7 +1806,211 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 auto_run_incidents.pop(old_key, None)
         return True
 
-    def build_transformer_prompt(record: Dict[str, Any]) -> Optional[str]:
+    LOCATION_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+    COORDINATE_RE = re.compile(r"(?P<lat>-?\d{1,3}\.\d+)\s*,\s*(?P<lon>-?\d{1,3}\.\d+)")
+    ACTUAL_LOCATION_KEYWORDS = (
+        "actual",
+        "found",
+        "observed",
+        "physically",
+        "field",
+        "installed",
+        "current location",
+        "present location",
+        "correct location",
+        "on site",
+    )
+    LISTED_LOCATION_KEYWORDS = (
+        "listed",
+        "expected",
+        "recorded",
+        "gis",
+        "database",
+        "inventory",
+        "previous",
+        "old location",
+        "mapped",
+    )
+    SERIAL_FIELDS = (
+        "u_transformer_serial",
+        "serial_number",
+        "cmdb_ci",
+        "u_asset_serial",
+        "x_1862535_s_trasnformer_serial",
+        "x_1862535_s_u_transformer_serial",
+    )
+
+    def _categorize_location_sentence(text: str) -> Optional[str]:
+        lowered = text.lower()
+        if any(keyword in lowered for keyword in ACTUAL_LOCATION_KEYWORDS):
+            return "actual"
+        if any(keyword in lowered for keyword in LISTED_LOCATION_KEYWORDS):
+            return "listed"
+        return None
+
+    def _clean_address_fragment(fragment: str) -> Optional[str]:
+        if not fragment:
+            return None
+        cleaned = fragment.strip()
+        cleaned = re.sub(
+            r"^(?:is|was|were|currently|presently|being|observed|found|listed|recorded|located|at|in|near)\b[:\-\s]*",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        cleaned = cleaned.strip(" ,.;:-")
+        return cleaned or None
+
+    def _extract_location_hints(short_desc: str, description: str) -> List[Dict[str, Any]]:
+        text_blob = " ".join(part for part in (short_desc, description) if part)
+        if not text_blob:
+            return []
+        sentences = [sentence.strip() for sentence in LOCATION_SENTENCE_SPLIT.split(text_blob) if sentence.strip()]
+        hints: List[Dict[str, Any]] = []
+        for sentence in sentences:
+            for match in COORDINATE_RE.finditer(sentence):
+                lat = match.group("lat")
+                lon = match.group("lon")
+                prefix = sentence[: match.start()]
+                address = prefix
+                for token in (" at ", " in ", " near ", " @ "):
+                    idx = prefix.lower().rfind(token)
+                    if idx != -1:
+                        address = prefix[idx + len(token) :]
+                        break
+                address = _clean_address_fragment(address)
+                label = _categorize_location_sentence(sentence)
+                hints.append(
+                    {
+                        "label": label or "unknown",
+                        "address": address,
+                        "latitude": lat,
+                        "longitude": lon,
+                        "sentence": sentence.strip(),
+                    }
+                )
+        return hints
+
+    def _resolve_transformer_serial(record: Dict[str, Any], short_desc: str, description: str) -> Optional[str]:
+        serial = pick_value(record, *SERIAL_FIELDS)
+        if serial:
+            return serial
+        blob = f"{short_desc} {description}".strip()
+        if not blob:
+            return None
+        match = re.search(r"(?:serial(?: number)?|sn)\s*[:#]?\s*([A-Za-z0-9\-]+)", blob, re.IGNORECASE)
+        if match:
+            return match.group(1)
+        return None
+
+    def _derive_transformer_fields(
+        record: Dict[str, Any],
+        short_desc: str,
+        description: str,
+        serial_hint: Optional[str],
+    ) -> Dict[str, Any]:
+        def pick_chain(*keys: str) -> Optional[str]:
+            return pick_value(record, *keys)
+
+        listed_address = pick_chain(
+            "x_1862535_s_listed_address",
+            "u_listed_address",
+            "u_expected_address",
+            "u_recorded_address",
+            "location",
+        )
+        actual_address = pick_chain(
+            "x_1862535_s_actual_address",
+            "u_actual_address",
+            "u_found_address",
+            "u_corrected_address",
+        )
+        listed_lat = pick_chain(
+            "x_1862535_s_listed_latitude",
+            "u_listed_latitude",
+            "u_expected_latitude",
+            "latitude",
+        )
+        listed_lon = pick_chain(
+            "x_1862535_s_listed_longitude",
+            "u_listed_longitude",
+            "u_expected_longitude",
+            "longitude",
+        )
+        actual_lat = pick_chain(
+            "x_1862535_s_actual_latitude",
+            "u_actual_latitude",
+            "u_found_latitude",
+        )
+        actual_lon = pick_chain(
+            "x_1862535_s_actual_longitude",
+            "u_actual_longitude",
+            "u_found_longitude",
+        )
+
+        extracted_locations = _extract_location_hints(short_desc, description)
+        for loc in extracted_locations:
+            label = loc.get("label")
+            if label == "listed":
+                if not listed_address and loc.get("address"):
+                    listed_address = loc["address"]
+                if not listed_lat and loc.get("latitude"):
+                    listed_lat = loc["latitude"]
+                if not listed_lon and loc.get("longitude"):
+                    listed_lon = loc["longitude"]
+            elif label == "actual":
+                if not actual_address and loc.get("address"):
+                    actual_address = loc["address"]
+                if not actual_lat and loc.get("latitude"):
+                    actual_lat = loc["latitude"]
+                if not actual_lon and loc.get("longitude"):
+                    actual_lon = loc["longitude"]
+        # If labels were unknown, assign remaining values based on gaps
+        if not actual_address or not listed_address:
+            for loc in extracted_locations:
+                label = loc.get("label")
+                if label != "unknown":
+                    continue
+                if not listed_address and loc.get("address"):
+                    listed_address = loc["address"]
+                elif not actual_address and loc.get("address"):
+                    actual_address = loc["address"]
+                if not listed_lat and loc.get("latitude"):
+                    listed_lat = loc["latitude"]
+                elif not actual_lat and loc.get("latitude"):
+                    actual_lat = loc["latitude"]
+                if not listed_lon and loc.get("longitude"):
+                    listed_lon = loc["longitude"]
+                elif not actual_lon and loc.get("longitude"):
+                    actual_lon = loc["longitude"]
+
+        incident_number = pick_value(record, "number", "sys_id")
+        serial_value = serial_hint or pick_chain(*SERIAL_FIELDS)
+        sn_fields = {
+            "x_1862535_s_actual_latitude": actual_lat,
+            "x_1862535_s_actual_longitude": actual_lon,
+            "x_1862535_s_actual_address": actual_address,
+            "x_1862535_s_listed_address": listed_address,
+            "x_1862535_s_listed_latitude": listed_lat,
+            "x_1862535_s_listed_longitude": listed_lon,
+            "x_1862535_s_trasnformer_serial": serial_value,
+        }
+        return {
+            "incident_number": incident_number,
+            "serial": serial_value,
+            "short_description": short_desc,
+            "description": description,
+            "listed_address": listed_address,
+            "listed_latitude": listed_lat,
+            "listed_longitude": listed_lon,
+            "actual_address": actual_address,
+            "actual_latitude": actual_lat,
+            "actual_longitude": actual_lon,
+            "servicenow_fields": sn_fields,
+            "extracted_locations": extracted_locations,
+        }
+
+    def build_transformer_prompt(record: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         if not isinstance(record, dict):
             return None
         short = pick_value(record, "short_description") or ""
@@ -1799,19 +2026,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             return None
         if "fpl" not in blob and "florida power" not in blob:
             return None
-        serial = pick_value(
-            record,
-            "u_transformer_serial",
-            "serial_number",
-            "cmdb_ci",
-            "u_asset_serial",
-            "x_1862535_s_trasnformer_serial",
-            "x_1862535_s_u_transformer_serial",
-        )
-        if not serial:
-            match = re.search(r"(?:serial(?: number)?|sn)\s*[:#]?\s*([A-Za-z0-9\\-]+)", f"{short} {desc}", re.IGNORECASE)
-            if match:
-                serial = match.group(1)
+        serial = _resolve_transformer_serial(record, short, desc)
         listed_addr = pick_value(
             record,
             "u_listed_address",
@@ -1846,6 +2061,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             or record.get("x_1862535_s_actual_longitude"),
         )
         incident_number = pick_value(record, "number", "sys_id") or "untracked"
+        structured = _derive_transformer_fields(record, short, desc, serial)
+        fields_hint = json.dumps(structured.get("servicenow_fields", {}), indent=2, ensure_ascii=False)
         snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
         summary_lines = [
             "A ServiceNow incident for Florida Power & Light (FPL) reports a transformer location discrepancy.",
@@ -1858,7 +2075,14 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         ]
         instructions = (
             "Use the Supervisor→Researcher→Synthesizer→Executor→Reviewer workflow to extract the structured facts "
-            "above and verify they are FPL-specific. Then call the ServiceNow create_record tool to open a new incident "
+            "above and verify they are FPL-specific. You must extract or infer the following GIS correction fields and "
+            "send them when calling the ServiceNow create_record tool:\n"
+            "- x_1862535_s_actual_latitude / x_1862535_s_actual_longitude\n"
+            "- x_1862535_s_actual_address\n"
+            "- x_1862535_s_listed_address\n"
+            "- x_1862535_s_listed_latitude / x_1862535_s_listed_longitude\n"
+            "- x_1862535_s_trasnformer_serial\n"
+            "Use the derived hints above, but re-derive values from the raw text when necessary. Then open a new incident "
             "assigned to the GSI assignment group with the following defaults:\n"
             "- caller: Abraham Lincoln\n"
             "- assigned_to: Beth Anglin\n"
@@ -1867,23 +2091,47 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "- description: Summarize the discrepancy, include both address/GPS pairs, and reference the original incident number.\n"
             "After creating the record, confirm the ticket number and captured fields in the final response."
         )
-        prompt = "\\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
-        return prompt
+        template_hint = (
+            "Example ServiceNow tool payload:\n"
+            '{\n'
+            '  "table": "incident",\n'
+            '  "fields": {\n'
+            '    "assignment_group": "GSI",\n'
+            '    "assigned_to": "Beth Anglin",\n'
+            '    "caller_id": "Abraham Lincoln",\n'
+            '    "short_description": "Transformer location update required",\n'
+            '    "description": "...",\n'
+            '    "x_1862535_s_actual_address": "<value>",\n'
+            '    "x_1862535_s_actual_latitude": "<value>",\n'
+            '    "x_1862535_s_actual_longitude": "<value>",\n'
+            '    "x_1862535_s_listed_address": "<value>",\n'
+            '    "x_1862535_s_listed_latitude": "<value>",\n'
+            '    "x_1862535_s_listed_longitude": "<value>",\n'
+            '    "x_1862535_s_trasnformer_serial": "<value>"\n'
+            '  }\n'
+            '}'
+        )
+        prompt = "\n".join(
+            summary_lines
+            + ["", "Derived GIS correction fields:", fields_hint, "", instructions, "", template_hint, "", "Raw incident payload:", snapshot]
+        )
+        return prompt, structured
 
-    def trigger_auto_run(question: str) -> None:
+    def trigger_auto_run(question: str, context: Optional[Dict[str, Any]]) -> None:
         import urllib.request
 
         url = f"http://{loopback_host}:{port}/run"
 
         def worker() -> None:
-            payload = json.dumps(
-                {
-                    "question": question,
-                    "dry_run": default_mock,
-                    "skip_tests": True,
-                    "auto_trigger": "servicenow_transformer",
-                }
-            ).encode("utf-8")
+            body = {
+                "question": question,
+                "dry_run": default_mock,
+                "skip_tests": True,
+                "auto_trigger": "servicenow_transformer",
+            }
+            if context:
+                body["auto_context"] = context
+            payload = json.dumps(body).encode("utf-8")
             req = urllib.request.Request(
                 url=url,
                 data=payload,
@@ -1938,8 +2186,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     webhook_events.append(entry)
                     if auto_run_enabled:
                         record = extract_record(entry) or {}
-                        question = build_transformer_prompt(record)
-                        if question:
+                        prompt_data = build_transformer_prompt(record)
+                        if prompt_data:
+                            question, derived_fields = prompt_data
+                            entry["transformer_details"] = derived_fields
                             incident_key = ""
                             number = record.get("number")
                             if isinstance(number, str) and number.strip():
@@ -1949,7 +2199,15 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                 if isinstance(sys_id, str) and sys_id.strip():
                                     incident_key = sys_id.strip()
                             if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
-                                trigger_auto_run(question)
+                                trigger_auto_run(
+                                    question,
+                                    {
+                                        "transformer": derived_fields,
+                                        "source_incident": incident_key
+                                        or derived_fields.get("incident_number")
+                                        or "untracked",
+                                    },
+                                )
                     self._send(202, {"success": True})
                     return
                 if self.path == "/auto-run":
@@ -2024,6 +2282,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             question = payload.get("question") or None
             dry_run = bool(payload.get("dry_run", default_mock))
             skip_tests = bool(payload.get("skip_tests", True))
+            auto_context = payload.get("auto_context")
+            auto_trigger_label = payload.get("auto_trigger")
             current_config = load_project_config(config_path_str)
 
             try:
@@ -2040,7 +2300,15 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
 
                 orch = build_system(force_mock=dry_run, project_config=current_config, event_callback=cb)
                 task = build_task_from_inputs(question, None, current_config)
+                if auto_trigger_label:
+                    task["auto_trigger"] = auto_trigger_label
+                if isinstance(auto_context, dict):
+                    task["auto_context"] = auto_context
                 shared_state = orch.run(task)
+                if auto_trigger_label:
+                    shared_state["auto_trigger"] = auto_trigger_label
+                if isinstance(auto_context, dict):
+                    shared_state["auto_context"] = auto_context
                 if webhook_events:
                     shared_state["_webhook_events"] = prepare_webhook_view(50)
                 # Success response
