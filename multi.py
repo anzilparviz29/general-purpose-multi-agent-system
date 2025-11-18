@@ -1545,7 +1545,7 @@ def build_system(
     orch = Orchestrator(
         nodes=nodes,
         start="Supervisor",
-        max_steps=12,
+        max_steps=200,
         event_callback=event_callback,
         guardrails=guardrails,
     )
@@ -1574,7 +1574,7 @@ def run_self_tests(project_config: Optional[ProjectConfig] = None) -> None:
             "Orchestrator reaches DONE",
             "Reviewer approves or requests rework",
         ],
-        "budgets": {"max_steps": 12, "token_limit": 16000},
+        "budgets": {"max_steps": 50, "token_limit": 16000},
     }
 
     state = orch.run(demo_task)
@@ -1620,7 +1620,7 @@ def build_task_from_inputs(
             "Orchestrator reaches DONE",
             "Reviewer approves or requests rework",
         ],
-        "budgets": {"max_steps": 12, "token_limit": 16000},
+        "budgets": {"max_steps": 50, "token_limit": 16000},
     }
 
     if question:
