@@ -428,6 +428,28 @@ export default function Home() {
     return map;
   }, [nodeEvents]);
 
+  const runningNodes = useMemo(() => {
+    const lastStart: Record<string, number> = {};
+    const lastComplete: Record<string, number> = {};
+    events.forEach((event) => {
+      if (!event?.node || typeof event.timestamp !== "number") return;
+      if (event.type === "node_started") {
+        lastStart[event.node] = event.timestamp;
+      } else if (event.type === "node_completed") {
+        lastComplete[event.node] = event.timestamp;
+      }
+    });
+    const running = new Set<string>();
+    Object.keys(lastStart).forEach((node) => {
+      const startTs = lastStart[node];
+      const endTs = lastComplete[node] ?? -Infinity;
+      if (startTs && startTs >= endTs) {
+        running.add(node);
+      }
+    });
+    return running;
+  }, [events]);
+
   const formatActivityTime = useCallback((node: string) => {
     const event = latestEvents[node];
     if (!event?.timestamp) return "—";
@@ -995,7 +1017,10 @@ export default function Home() {
           </div>
           <div className="agent-grid">
             {agentCards.map((card) => (
-              <article key={card.id} className={`agent-card ${card.status}`}>
+              <article
+                key={card.id}
+                className={`agent-card ${runningNodes.has(card.id) ? "active" : card.status}`}
+              >
                 <div className="agent-card-header">
                   <div className="agent-card-title">
                     <span className="agent-icon">{card.icon}</span>
@@ -1004,11 +1029,15 @@ export default function Home() {
                       <span>{card.role}</span>
                     </div>
                   </div>
-                  <span className={`agent-status-badge ${card.status}`}>
-                    {card.status === "active" && (
+                  <span
+                    className={`agent-status-badge ${
+                      runningNodes.has(card.id) ? "active" : card.status
+                    }`}
+                  >
+                    {runningNodes.has(card.id) && (
                       <span className="agent-status-spinner" aria-hidden="true" />
                     )}
-                    {card.status === "active" ? "active" : "idle"}
+                    {runningNodes.has(card.id) ? "RUNNING" : card.status.toUpperCase()}
                   </span>
                 </div>
                 <div className="agent-task">
