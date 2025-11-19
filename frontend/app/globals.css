@@ -1020,6 +1020,26 @@ textarea:focus {
   background: rgba(234, 179, 8, 0.16);
   color: #b45309;
 }
+.agent-status-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(22, 163, 74, 0.25);
+  border-top-color: rgba(22, 163, 74, 0.85);
+  display: inline-block;
+  margin-right: 6px;
+  animation: agent-spin 0.8s linear infinite;
+  vertical-align: middle;
+}
+
+@keyframes agent-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
 .agent-task .label {
   display: block;
   font-size: 12px;

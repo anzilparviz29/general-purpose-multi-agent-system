@@ -1005,6 +1005,9 @@ export default function Home() {
                     </div>
                   </div>
                   <span className={`agent-status-badge ${card.status}`}>
+                    {card.status === "active" && (
+                      <span className="agent-status-spinner" aria-hidden="true" />
+                    )}
                     {card.status === "active" ? "active" : "idle"}
                   </span>
                 </div>
