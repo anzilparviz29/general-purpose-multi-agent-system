@@ -1871,6 +1871,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         text_blob = " ".join(part for part in (short_desc, description) if part)
         if not text_blob:
             return []
+        # Normalize common Unicode dashes to ASCII hyphen so coordinate regex works on pasted text.
+        text_blob = text_blob.replace("−", "-").replace("–", "-").replace("—", "-")
         sentences = [sentence.strip() for sentence in LOCATION_SENTENCE_SPLIT.split(text_blob) if sentence.strip()]
         hints: List[Dict[str, Any]] = []
         for sentence in sentences:
@@ -2324,6 +2326,18 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
                 # Expose a sanitized shared_state without private/internal keys (e.g. functions)
                 export_state = {k: v for k, v in shared_state.items() if not str(k).startswith("_")}
+                try:
+                    view_state = json.loads(json.dumps(export_state, default=str))
+                except Exception:
+                    view_state = None
+                events_log = shared_state.get("_events", [])
+                if isinstance(events_log, list):
+                    try:
+                        events_view = json.loads(json.dumps(events_log, default=str))
+                    except Exception:
+                        events_view = []
+                else:
+                    events_view = []
                 self._send(
                     200,
                     {
@@ -2357,6 +2371,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     "trace_id": last_trace.get("id"),
                     "trigger": auto_trigger_label,
                     "auto_context": context_entry,
+                    "shared_state": view_state,
+                    "events": events_view,
                 })
                 if len(recent_runs) > 25:
                     del recent_runs[: len(recent_runs) - 25]
@@ -2441,18 +2457,21 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                             alt_links.append(f"{base}/project/{project_id}/traces/{tr_id}")
                         alt_links.extend([f"{base}/traces/{tr_id}", f"{base}/trace/{tr_id}"])
                     context_entry = entry.get("auto_context") or entry.get("context")
-                    for_view.append(
-                        {
-                            "ts": entry.get("ts"),
-                            "duration_ms": entry.get("duration_ms"),
-                            "success": entry.get("success"),
-                            "trace_id": entry.get("trace_id"),
-                            "link": link,
-                            "alt_links": alt_links if base and entry.get("trace_id") else [],
-                            "trigger": entry.get("trigger"),
-                            "context": context_entry,
-                        }
-                    )
+                    payload_entry: Dict[str, Any] = {
+                        "ts": entry.get("ts"),
+                        "duration_ms": entry.get("duration_ms"),
+                        "success": entry.get("success"),
+                        "trace_id": entry.get("trace_id"),
+                        "link": link,
+                        "alt_links": alt_links if base and entry.get("trace_id") else [],
+                        "trigger": entry.get("trigger"),
+                        "context": context_entry,
+                    }
+                    if entry.get("shared_state") is not None:
+                        payload_entry["shared_state"] = entry.get("shared_state")
+                    if entry.get("events"):
+                        payload_entry["events"] = entry.get("events")
+                    for_view.append(payload_entry)
                 self._send(200, {"success": True, "runs": for_view})
                 return
             self.send_error(404, "Not Found")

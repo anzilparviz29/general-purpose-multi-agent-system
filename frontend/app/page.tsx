@@ -238,6 +238,15 @@ export default function Home() {
           (latest.context as Record<string, unknown> | undefined) ||
           (latest.auto_context as Record<string, unknown> | undefined) ||
           null;
+        const shared =
+          (latest.shared_state as Record<string, unknown> | undefined) ||
+          (latest.sharedState as Record<string, unknown> | undefined) ||
+          null;
+        const latestEvents = Array.isArray(latest.events) ? (latest.events as AgentEvent[]) : [];
+        if (shared) {
+          setSharedState(shared);
+        }
+        setEvents(latestEvents);
         showToast({
           incident: safeString(context?.["incident_number"]),
           description: safeString(context?.["short_description"]),
