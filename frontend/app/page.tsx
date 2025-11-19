@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type AgentEvent = {
   type: string;
@@ -28,6 +28,13 @@ type ServiceNowEvent = {
   receivedAt: Date;
 };
 
+type AutoRunToast = {
+  incident?: string;
+  description?: string;
+  traceId?: string;
+  timestamp: Date;
+};
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "/api/orchestrator";
 
@@ -46,6 +53,9 @@ export default function Home() {
   );
   const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
   const [serviceNowEvents, setServiceNowEvents] = useState<ServiceNowEvent[]>([]);
+  const [autoRunToast, setAutoRunToast] = useState<AutoRunToast | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAutoTraceRef = useRef<string | null>(null);
 
   const priorityClass = (value: string) => {
     if (!value) return "default";
@@ -58,6 +68,9 @@ export default function Home() {
     const token = value.toString().trim().split(/[^\w]/)[0];
     return token ? token.toLowerCase() : "default";
   };
+
+  const safeString = (value: unknown) =>
+    typeof value === "string" && value.trim().length > 0 ? value : undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -169,6 +182,77 @@ export default function Home() {
     loadAutoRun();
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    },
+    []
+  );
+
+  function showToast(payload: AutoRunToast) {
+    setAutoRunToast(payload);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setAutoRunToast(null);
+      toastTimerRef.current = null;
+    }, 7000);
+  }
+
+  const dismissToast = () => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setAutoRunToast(null);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    async function pollAutoRuns() {
+      try {
+        const response = await fetch("/api/orchestrator/recent", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (cancelled || !payload?.runs || !Array.isArray(payload.runs)) return;
+        const autoRuns = payload.runs.filter(
+          (run: any) =>
+            (run.trigger || run.auto_trigger || run.autoTrigger) === "servicenow_transformer"
+        );
+        if (!autoRuns.length) return;
+        const latest = autoRuns[autoRuns.length - 1];
+        const traceId: string | undefined = latest.trace_id || latest.traceId || undefined;
+        const runKey = traceId || String(latest.ts || Date.now());
+        if (lastAutoTraceRef.current === runKey) {
+          return;
+        }
+        lastAutoTraceRef.current = runKey;
+        const context =
+          (latest.context as Record<string, unknown> | undefined) ||
+          (latest.auto_context as Record<string, unknown> | undefined) ||
+          null;
+        showToast({
+          incident: safeString(context?.["incident_number"]),
+          description: safeString(context?.["short_description"]),
+          traceId,
+          timestamp: latest.ts ? new Date(latest.ts * 1000) : new Date(),
+        });
+      } catch {
+        // ignore polling errors
+      }
+    }
+    pollAutoRuns();
+    const interval = window.setInterval(pollAutoRuns, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
     };
   }, []);
 
@@ -720,6 +804,28 @@ export default function Home() {
           </div>
         </div>
       </header>
+
+      {autoRunToast && (
+        <div className="auto-toast">
+          <div>
+            <p className="auto-toast-eyebrow">FPL Incident Detected</p>
+            <p className="auto-toast-title">
+              Auto-run started
+              {autoRunToast.incident ? ` for ${autoRunToast.incident}` : ""}.
+            </p>
+            {autoRunToast.description && (
+              <p className="auto-toast-body">{autoRunToast.description}</p>
+            )}
+            <p className="auto-toast-meta">
+              {autoRunToast.timestamp.toLocaleTimeString()} ·{" "}
+              {autoRunToast.traceId ? `Trace ${autoRunToast.traceId.slice(0, 8)}…` : "Awaiting trace"}
+            </p>
+          </div>
+          <button type="button" className="auto-toast-dismiss" onClick={dismissToast}>
+            ×
+          </button>
+        </div>
+      )}
 
       <main className="app">
         <section className="hero">

@@ -1661,10 +1661,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     thumbs_up = 0
     thumbs_down = 0
     PERF_HISTORY_MAX = 200
-    recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id}
+    recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id, trigger, auto_context}
     # Long-lived Langfuse sink to keep its worker alive between requests
     lf_sink = LangfuseSink()
-    recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id}
+    recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id, trigger, auto_context}
     servicenow_instance = (os.getenv("SERVICENOW_INSTANCE_URL") or "").strip().rstrip("/")
     servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
     servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
@@ -2344,11 +2344,19 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 except Exception:
                     pass
                 # Track recent runs (success)
+                context_entry = None
+                if isinstance(auto_context, dict):
+                    try:
+                        context_entry = json.loads(json.dumps(auto_context, default=str))
+                    except Exception:
+                        context_entry = None
                 recent_runs.append({
                     "ts": start_ts,
                     "duration_ms": duration_ms,
                     "success": True,
                     "trace_id": last_trace.get("id"),
+                    "trigger": auto_trigger_label,
+                    "auto_context": context_entry,
                 })
                 if len(recent_runs) > 25:
                     del recent_runs[: len(recent_runs) - 25]
@@ -2358,11 +2366,19 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 if len(perf_history) > PERF_HISTORY_MAX:
                     del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
                 # Track recent runs (failure)
+                context_entry = None
+                if isinstance(auto_context, dict):
+                    try:
+                        context_entry = json.loads(json.dumps(auto_context, default=str))
+                    except Exception:
+                        context_entry = None
                 recent_runs.append({
                     "ts": start_ts,
                     "duration_ms": duration_ms,
                     "success": False,
                     "trace_id": None,
+                    "trigger": auto_trigger_label,
+                    "auto_context": context_entry,
                 })
                 if len(recent_runs) > 25:
                     del recent_runs[: len(recent_runs) - 25]
@@ -2424,6 +2440,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         if project_id:
                             alt_links.append(f"{base}/project/{project_id}/traces/{tr_id}")
                         alt_links.extend([f"{base}/traces/{tr_id}", f"{base}/trace/{tr_id}"])
+                    context_entry = entry.get("auto_context") or entry.get("context")
                     for_view.append(
                         {
                             "ts": entry.get("ts"),
@@ -2432,6 +2449,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                             "trace_id": entry.get("trace_id"),
                             "link": link,
                             "alt_links": alt_links if base and entry.get("trace_id") else [],
+                            "trigger": entry.get("trigger"),
+                            "context": context_entry,
                         }
                     )
                 self._send(200, {"success": True, "runs": for_view})
