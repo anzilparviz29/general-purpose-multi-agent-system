@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type AgentEvent = {
   type: string;
   timestamp: number;
+  trace_id?: string;
+  client_run_id?: string;
+  seq?: number;
   node?: string;
   outcome?: string;
   output?: Record<string, unknown>;
@@ -48,14 +51,17 @@ export default function Home() {
   const [autoRunLoading, setAutoRunLoading] = useState(true);
   const [autoRunError, setAutoRunError] = useState<string | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
-  const [sharedState, setSharedState] = useState<Record<string, unknown> | null>(
-    null
-  );
+  const [sharedState, setSharedState] = useState<Record<string, unknown> | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
   const [serviceNowEvents, setServiceNowEvents] = useState<ServiceNowEvent[]>([]);
   const [autoRunToast, setAutoRunToast] = useState<AutoRunToast | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAutoTraceRef = useRef<string | null>(null);
+  const liveCursorRef = useRef(0);
+  const livePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const liveActiveRef = useRef(false);
+  const liveClientIdRef = useRef<string | null>(null);
+  const liveFetchRef = useRef(false);
 
   const priorityClass = (value: string) => {
     if (!value) return "default";
@@ -71,6 +77,104 @@ export default function Home() {
 
   const safeString = (value: unknown) =>
     typeof value === "string" && value.trim().length > 0 ? value : undefined;
+
+  const makeRunId = () => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `run-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  };
+
+  const mergeLiveOutputs = useCallback((batch: AgentEvent[]) => {
+    if (!batch.length) return;
+    setSharedState((prev) => {
+      const base = prev ? { ...prev } : {};
+      let changed = false;
+      batch.forEach((event) => {
+        if (event.type === "node_completed" && event.node && event.output) {
+          base[`${event.node}_output`] = event.output;
+          changed = true;
+        }
+      });
+      return changed ? base : prev;
+    });
+  }, []);
+
+  const stopLivePolling = useCallback(() => {
+    liveActiveRef.current = false;
+    liveClientIdRef.current = null;
+    if (livePollRef.current) {
+      window.clearInterval(livePollRef.current);
+      livePollRef.current = null;
+    }
+  }, []);
+
+  const pollLiveEvents = useCallback(async () => {
+    if (!liveActiveRef.current || liveFetchRef.current) {
+      return;
+    }
+    liveFetchRef.current = true;
+    try {
+      const params = new URLSearchParams();
+      params.set("since", String(liveCursorRef.current));
+      if (liveClientIdRef.current) {
+        params.set("client", liveClientIdRef.current);
+      }
+      const response = await fetch(`/api/orchestrator/events/live?${params.toString()}`, {
+        cache: "no-store"
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (typeof payload.cursor === "number") {
+        liveCursorRef.current = payload.cursor;
+      }
+      if (Array.isArray(payload.events) && payload.events.length > 0) {
+        setEvents((prev) => {
+          const next = [...prev];
+          const seenSeq = new Set<number>();
+          next.forEach((event) => {
+            const seqValue = (event as { seq?: number }).seq;
+            if (typeof seqValue === "number") {
+              seenSeq.add(seqValue);
+            }
+          });
+          payload.events.forEach((event: AgentEvent & { seq?: number }) => {
+            const seq = typeof event.seq === "number" ? event.seq : undefined;
+            if (seq && seenSeq.has(seq)) {
+              return;
+            }
+            next.push(event);
+            if (seq) {
+              seenSeq.add(seq);
+            }
+            if (event.type === "trace_completed") {
+              stopLivePolling();
+            }
+          });
+          mergeLiveOutputs(payload.events);
+          return next;
+        });
+      }
+    } catch {
+      // ignore polling errors
+    } finally {
+      liveFetchRef.current = false;
+    }
+  }, [stopLivePolling, mergeLiveOutputs]);
+
+  const startLivePolling = useCallback(
+    (clientId: string) => {
+      stopLivePolling();
+      liveCursorRef.current = 0;
+      liveClientIdRef.current = clientId;
+      liveActiveRef.current = true;
+      pollLiveEvents();
+      livePollRef.current = window.setInterval(pollLiveEvents, 1000);
+    },
+    [pollLiveEvents, stopLivePolling]
+  );
+
+  useEffect(() => () => stopLivePolling(), [stopLivePolling]);
 
   useEffect(() => {
     let cancelled = false;
@@ -234,6 +338,9 @@ export default function Home() {
           return;
         }
         lastAutoTraceRef.current = runKey;
+        if (liveActiveRef.current) {
+          return;
+        }
         const context =
           (latest.context as Record<string, unknown> | undefined) ||
           (latest.auto_context as Record<string, unknown> | undefined) ||
@@ -728,10 +835,12 @@ export default function Home() {
   }, [executorCard]);
 
   async function runOrchestrator() {
+    const clientRunId = makeRunId();
     setLoading(true);
     setError(null);
     setEvents([]);
-    setSharedState(null);
+    setSharedState({});
+    startLivePolling(clientRunId);
     try {
       const response = await fetch(`${API_BASE}/run`, {
         method: "POST",
@@ -741,7 +850,8 @@ export default function Home() {
         body: JSON.stringify({
           question: question.trim() || null,
           dry_run: dryRun,
-          skip_tests: skipTests
+          skip_tests: skipTests,
+          client_run_id: clientRunId
         })
       });
       const ct = response.headers.get("content-type") || "";
@@ -760,6 +870,7 @@ export default function Home() {
         err instanceof Error ? err.message : "Unexpected error running orchestrator";
       setError(message);
     } finally {
+      stopLivePolling();
       setLoading(false);
     }
   }

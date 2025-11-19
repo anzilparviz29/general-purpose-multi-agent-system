@@ -1071,6 +1071,15 @@ class Orchestrator:
     def run(self, task: Dict[str, Any]) -> Dict[str, Any]:
         shared_state: Dict[str, Any] = {"trace_id": uuid.uuid4().hex}
         events: List[Dict[str, Any]] = shared_state.setdefault("_events", [])
+        client_run_id = task.get("client_run_id")
+        if isinstance(client_run_id, str):
+            client_run_id = client_run_id.strip()
+            if client_run_id:
+                shared_state["client_run_id"] = client_run_id
+            else:
+                client_run_id = None
+        else:
+            client_run_id = None
         auto_context = task.get("auto_context")
         auto_trigger = task.get("auto_trigger")
         if isinstance(auto_context, dict):
@@ -1085,7 +1094,9 @@ class Orchestrator:
             shared_state["available_tools"] = []
 
         def emit(event_type: str, **data: Any) -> None:
-            event = {"type": event_type, "timestamp": time.time(), **data}
+            event = {"type": event_type, "timestamp": time.time(), "trace_id": trace_id, **data}
+            if client_run_id:
+                event["client_run_id"] = client_run_id
             events.append(event)
             if self.event_callback:
                 self.event_callback(event)
@@ -1665,6 +1676,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     # Long-lived Langfuse sink to keep its worker alive between requests
     lf_sink = LangfuseSink()
     recent_runs: List[Dict[str, Any]] = []  # {ts, duration_ms, success, trace_id, trigger, auto_context}
+    live_events: List[Dict[str, Any]] = []
+    live_events_lock = threading.Lock()
+    live_cursor = 0
+    LIVE_EVENTS_MAX = 1000
     servicenow_instance = (os.getenv("SERVICENOW_INSTANCE_URL") or "").strip().rstrip("/")
     servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
     servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
@@ -1811,6 +1826,40 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             for old_key in sorted(auto_run_incidents, key=lambda k: auto_run_incidents[k])[:overflow]:
                 auto_run_incidents.pop(old_key, None)
         return True
+
+    def record_live_event(event: Dict[str, Any]) -> None:
+        nonlocal live_cursor
+        try:
+            snapshot = json.loads(json.dumps(event, default=str))
+        except Exception:
+            snapshot = {
+                "type": event.get("type"),
+                "timestamp": event.get("timestamp"),
+                "trace_id": event.get("trace_id"),
+            }
+            if event.get("client_run_id"):
+                snapshot["client_run_id"] = event.get("client_run_id")
+        with live_events_lock:
+            live_cursor += 1
+            snapshot["seq"] = live_cursor
+            live_events.append(snapshot)
+            if len(live_events) > LIVE_EVENTS_MAX:
+                del live_events[: len(live_events) - LIVE_EVENTS_MAX]
+
+    def fetch_live_events(cursor: int, trace_filter: Optional[str], client_filter: Optional[str]) -> Tuple[List[Dict[str, Any]], int]:
+        with live_events_lock:
+            results = []
+            for entry in live_events:
+                seq = entry.get("seq")
+                if isinstance(seq, int) and cursor and seq <= cursor:
+                    continue
+                if trace_filter and str(entry.get("trace_id") or "") != trace_filter:
+                    continue
+                if client_filter and str(entry.get("client_run_id") or "") != client_filter:
+                    continue
+                results.append(entry)
+            next_cursor = live_events[-1]["seq"] if live_events else cursor
+        return results, next_cursor
 
     LOCATION_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
     COORDINATE_RE = re.compile(r"(?P<lat>-?\d{1,3}\.\d+)\s*,\s*(?P<lon>-?\d{1,3}\.\d+)")
@@ -2292,6 +2341,11 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             skip_tests = bool(payload.get("skip_tests", True))
             auto_context = payload.get("auto_context")
             auto_trigger_label = payload.get("auto_trigger")
+            client_run_id = payload.get("client_run_id")
+            if isinstance(client_run_id, str):
+                client_run_id = client_run_id.strip() or None
+            else:
+                client_run_id = None
             current_config = load_project_config(config_path_str)
 
             try:
@@ -2305,6 +2359,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     if ev.get("type") == "trace_started" and isinstance(ev.get("trace_id"), str):
                         last_trace["id"] = ev["trace_id"]
                     lf_sink.on_event(ev)
+                    try:
+                        record_live_event(ev)
+                    except Exception:
+                        pass
 
                 orch = build_system(force_mock=dry_run, project_config=current_config, event_callback=cb)
                 task = build_task_from_inputs(question, None, current_config)
@@ -2312,11 +2370,15 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     task["auto_trigger"] = auto_trigger_label
                 if isinstance(auto_context, dict):
                     task["auto_context"] = auto_context
+                if client_run_id:
+                    task["client_run_id"] = client_run_id
                 shared_state = orch.run(task)
                 if auto_trigger_label:
                     shared_state["auto_trigger"] = auto_trigger_label
                 if isinstance(auto_context, dict):
                     shared_state["auto_context"] = auto_context
+                if client_run_id:
+                    shared_state["client_run_id"] = client_run_id
                 if webhook_events:
                     shared_state["_webhook_events"] = prepare_webhook_view(50)
                 # Success response
@@ -2401,6 +2463,22 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 self._send(500, {"success": False, "error": str(exc)})
 
         def do_GET(self) -> None:  # noqa: N802
+            if self.path.startswith("/events/live"):
+                import urllib.parse
+
+                parsed = urllib.parse.urlparse(self.path)
+                params = urllib.parse.parse_qs(parsed.query)
+                try:
+                    cursor = int(params.get("since", ["0"])[0])
+                    if cursor < 0:
+                        cursor = 0
+                except Exception:
+                    cursor = 0
+                trace_filter = (params.get("trace") or [""])[0].strip() or None
+                client_filter = (params.get("client") or [""])[0].strip() or None
+                events_slice, next_cursor = fetch_live_events(cursor, trace_filter, client_filter)
+                self._send(200, {"success": True, "events": events_slice, "cursor": next_cursor})
+                return
             if self.path == "/auto-run":
                 self._send(200, {"success": True, "enabled": auto_run_enabled})
                 return
