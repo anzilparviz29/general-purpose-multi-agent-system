@@ -75,15 +75,14 @@ export default function ObservabilityPage() {
         if (!res.ok) return;
         const data = await res.json();
         if (!mounted || !data) return;
-        const next = {
-          speedMs: typeof data.speed_ms_avg === "number" ? Math.max(0, Math.round(data.speed_ms_avg)) : liveMetrics.speedMs,
-          successRate: typeof data.success_rate === "number" ? Math.max(0, Math.min(1, data.success_rate)) : liveMetrics.successRate,
+        setLiveMetrics((prev) => ({
+          speedMs: typeof data.speed_ms_avg === "number" ? Math.max(0, Math.round(data.speed_ms_avg)) : prev.speedMs,
+          successRate: typeof data.success_rate === "number" ? Math.max(0, Math.min(1, data.success_rate)) : prev.successRate,
           userSentiment: {
-            thumbsUp: data.user_sentiment?.thumbs_up ?? liveMetrics.userSentiment.thumbsUp,
-            thumbsDown: data.user_sentiment?.thumbs_down ?? liveMetrics.userSentiment.thumbsDown
-          }
-        };
-        setLiveMetrics(next);
+            thumbsUp: data.user_sentiment?.thumbs_up ?? prev.userSentiment.thumbsUp,
+            thumbsDown: data.user_sentiment?.thumbs_down ?? prev.userSentiment.thumbsDown,
+          },
+        }));
       } catch {
         // ignore transient errors
       }

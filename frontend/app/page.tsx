@@ -58,7 +58,7 @@ export default function Home() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAutoTraceRef = useRef<string | null>(null);
   const liveCursorRef = useRef(0);
-  const livePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const livePollRef = useRef<number | null>(null);
   const liveActiveRef = useRef(false);
   const liveClientIdRef = useRef<string | null>(null);
   const liveFetchRef = useRef(false);
@@ -103,7 +103,7 @@ export default function Home() {
   const stopLivePolling = useCallback(() => {
     liveActiveRef.current = false;
     liveClientIdRef.current = null;
-    if (livePollRef.current) {
+    if (livePollRef.current !== null) {
       window.clearInterval(livePollRef.current);
       livePollRef.current = null;
     }
@@ -428,12 +428,12 @@ export default function Home() {
     return map;
   }, [nodeEvents]);
 
-  const formatActivityTime = (node: string) => {
+  const formatActivityTime = useCallback((node: string) => {
     const event = latestEvents[node];
     if (!event?.timestamp) return "—";
     const date = new Date(event.timestamp * 1000);
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  };
+  }, [latestEvents]);
 
   const closeModal = () => setSelectedAgent(null);
 
@@ -821,7 +821,7 @@ export default function Home() {
         output: reviewerOutput ? (reviewerOutput as Record<string, unknown>) : null
       }
     ];
-  }, [sharedState, latestEvents]);
+  }, [sharedState, latestEvents, formatActivityTime]);
 
   const executorCard = useMemo(
     () => agentCards.find((card) => card.id === "Executor"),
