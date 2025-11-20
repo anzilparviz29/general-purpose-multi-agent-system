@@ -438,7 +438,7 @@ export default function KnowledgeAdmin() {
             <h2>Documents ready for recall</h2>
             <p>Alphabetized by last update. Click a document ID to copy it into an orchestrator payload.</p>
           </div>
-          <button type="button" onClick={fetchDocs} disabled={loadingDocs}>
+          <button type="button" className="refresh-pill" onClick={fetchDocs} disabled={loadingDocs}>
             {loadingDocs ? "Refreshing…" : "Refresh list"}
           </button>
         </header>

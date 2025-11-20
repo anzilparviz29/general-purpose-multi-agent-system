@@ -484,28 +484,57 @@ export default function Home() {
   };
 
   const agentCards: AgentCard[] = useMemo(() => {
-    const supervisorOutput = sharedState?.Supervisor_output as
+    const supervisorOutput =
+      (sharedState?.Supervisor_output as
       | { steps?: Array<Record<string, unknown>>; needs_research?: boolean; notes?: string }
-      | undefined;
-    const researcherOutput = sharedState?.Researcher_output as
+      | undefined) ||
+      (latestEvents["Supervisor"]?.output as
+        | { steps?: Array<Record<string, unknown>>; needs_research?: boolean; notes?: string }
+        | undefined);
+    const researcherOutput =
+      (sharedState?.Researcher_output as
       | { findings?: Array<Record<string, unknown>>; citations?: Array<Record<string, unknown>> }
-      | undefined;
-    const synthesizerOutput = sharedState?.Synthesizer_output as
+      | undefined) ||
+      (latestEvents["Researcher"]?.output as
+        | { findings?: Array<Record<string, unknown>>; citations?: Array<Record<string, unknown>> }
+        | undefined);
+    const synthesizerOutput =
+      (sharedState?.Synthesizer_output as
       | { draft?: string; sections?: Array<Record<string, unknown>> }
-      | undefined;
-    const executorOutputRaw = sharedState?.Executor_output as
+      | undefined) ||
+      (latestEvents["Synthesizer"]?.output as
+        | { draft?: string; sections?: Array<Record<string, unknown>> }
+        | undefined);
+    const executorOutputRaw =
+      (sharedState?.Executor_output as
       | { response?: string; actions?: Array<Record<string, unknown>>; artifacts?: Array<Record<string, unknown>>; sources?: Array<unknown> }
-      | undefined;
-    const reviewerOutput = sharedState?.Reviewer_output as
+      | undefined) ||
+      (latestEvents["Executor"]?.output as
+        | {
+            response?: string;
+            actions?: Array<Record<string, unknown>>;
+            artifacts?: Array<Record<string, unknown>>;
+            sources?: Array<unknown>;
+          }
+        | undefined);
+    const reviewerOutput =
+      (sharedState?.Reviewer_output as
       | { approved?: boolean; issues?: Array<Record<string, unknown>>; final?: string }
-      | undefined;
+      | undefined) ||
+      (latestEvents["Reviewer"]?.output as
+        | { approved?: boolean; issues?: Array<Record<string, unknown>>; final?: string }
+        | undefined);
 
     const supervisorSteps = Array.isArray(supervisorOutput?.steps) ? supervisorOutput.steps.length : 0;
     const researcherFindings = Array.isArray(researcherOutput?.findings) ? researcherOutput.findings.length : 0;
     const researcherCitations = Array.isArray(researcherOutput?.citations) ? researcherOutput.citations.length : 0;
     const synthesizerSections = Array.isArray(synthesizerOutput?.sections) ? synthesizerOutput.sections.length : 0;
+    const synthesizerDraftReady =
+      typeof synthesizerOutput?.draft === "string" && synthesizerOutput.draft.trim().length > 0;
     const executorActions = Array.isArray(executorOutputRaw?.actions) ? executorOutputRaw.actions.length : 0;
     const executorArtifacts = Array.isArray(executorOutputRaw?.artifacts) ? executorOutputRaw.artifacts.length : 0;
+    const executorResponseReady =
+      typeof executorOutputRaw?.response === "string" && executorOutputRaw.response.trim().length > 0;
     const reviewerIssues = Array.isArray(reviewerOutput?.issues) ? reviewerOutput.issues.length : 0;
 
     const snippet = (text?: unknown, max = 180) => {
@@ -764,11 +793,13 @@ export default function Home() {
         currentTask:
           synthesizerSections > 0
             ? `Assembled ${synthesizerSections} narrative ${synthesizerSections === 1 ? "section" : "sections"}`
+            : synthesizerDraftReady
+            ? "Draft compiled from research package"
             : "Awaiting supervisor & researcher output",
         primaryMetric: {
           label: "Draft Quality",
-          value: synthesizerSections > 0 ? "100%" : "0%",
-          percent: synthesizerSections > 0 ? 100 : 0
+          value: synthesizerSections > 0 || synthesizerDraftReady ? "100%" : "0%",
+          percent: synthesizerSections > 0 || synthesizerDraftReady ? 100 : 0
         },
         stats: [
           { label: "Sections", value: synthesizerSections },
@@ -786,22 +817,24 @@ export default function Home() {
         name: "Execution Agent",
         role: "Executor",
         icon: "⚙️",
-        status: executorActions > 0 || executorArtifacts > 0 || executorOutputRaw?.response ? "active" : "idle",
+        status: executorActions > 0 || executorArtifacts > 0 || executorResponseReady ? "active" : "idle",
         currentTask:
           executorActions > 0
             ? `Prepared ${executorActions} actionable follow-up ${executorActions === 1 ? "item" : "items"}`
+            : executorResponseReady
+            ? "Published final response"
             : "Awaiting synthesized solution",
         primaryMetric: {
           label: "Delivery Ready",
-          value: executorActions > 0 ? "100%" : "0%",
-          percent: executorActions > 0 ? 100 : 0
+          value: executorActions > 0 || executorResponseReady ? "100%" : "0%",
+          percent: executorActions > 0 || executorResponseReady ? 100 : 0
         },
         stats: [
           { label: "Actions", value: executorActions },
           { label: "Artifacts", value: executorArtifacts }
         ],
         lastActivity: formatActivityTime("Executor"),
-        footer: executorOutputRaw?.response ? "Executor response published." : "No final response generated yet.",
+        footer: executorResponseReady ? "Executor response published." : "No final response generated yet.",
         details: executorDetails,
         links: ["Executor ➜ Reviewer"],
         summary: executorSummary,
