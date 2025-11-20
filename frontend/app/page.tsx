@@ -232,15 +232,18 @@ export default function Home() {
                 : ts
                 ? new Date(ts)
                 : new Date();
-            return {
+            const event: ServiceNowEvent = {
               sysId,
               number,
               shortDescription,
               state,
               priority,
               receivedAt,
-              autoRunClientId,
             };
+            if (autoRunClientId) {
+              event.autoRunClientId = autoRunClientId;
+            };
+            return event;
           })
           .filter((item): item is ServiceNowEvent => item !== null);
 
