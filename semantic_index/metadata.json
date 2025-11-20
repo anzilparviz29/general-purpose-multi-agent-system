@@ -1,0 +1,66 @@
+{
+  "dim": 1536,
+  "documents": [
+    {
+      "doc_id": "97653a2ee53d48f7a27aaad1df395017",
+      "title": "anzilresume25",
+      "source_filename": "anzilresume25.pdf",
+      "content_type": "application/pdf",
+      "tags": [],
+      "chunk_count": 4,
+      "created_at": 1763636572.71369,
+      "last_updated": 1763636572.71369,
+      "summary": "MOHAMMAD ANZILTech enthusiast, eager to improve skills andknowledgeanzilparviz03@gmail.comlinkedin.com/in/anzilparveez/github.com/anzilparviz29WORK EXPERIENCESoftware DevelopmentInternRDL Technologies Pvt Ltd, MangaloreMar 2024Sept 2024DevelopmentBuilt anARappin Unityand Android Studio to showcase RDL Technologies'Datalogger.Open Model: View a detailed 3D representation of the Datalogger.Open Circuit: Explore the int...",
+      "description": null,
+      "uploader": null,
+      "bytes": 309939,
+      "metadata": {}
+    }
+  ],
+  "chunks": [
+    {
+      "chunk_id": "6c7603c4289c4038a1268c79f96ab249",
+      "doc_id": "97653a2ee53d48f7a27aaad1df395017",
+      "chunk_index": 0,
+      "text": "MOHAMMAD ANZILTech enthusiast, eager to improve skills andknowledgeanzilparviz03@gmail.comlinkedin.com/in/anzilparveez/github.com/anzilparviz29WORK EXPERIENCESoftware DevelopmentInternRDL Technologies Pvt Ltd, MangaloreMar 2024Sept 2024DevelopmentBuilt anARappin Unityand Android Studio to showcase RDL Technologies'Datalogger.Open Model: View a detailed 3D representation of the Datalogger.Open Circuit: Explore the internal circuitry and its functionality.Close: Seamlesslyreset the AR experience for a fresh view.Optimized AR performance on Android devices to enhance product demos, user engagement.Team ManagementManaged Team of 3 developersWorked closelywith the CEO to discuss and implement innovative ideasPitched 1product inManthanScheme.PROJECTSiSightDeveloped a wearable assistive device for visually impaired usingESP32 Cameraon a cap,Ultrasonic Sensors,and Arduino.Implemented real-time obstacle detection and image captioning withAzure Computer Vision API,storingresponses in Firestore.Developed Python code to retrieve data from Firestore and used Azure Speech Synthesis for real-timeauditoryfeedback.Adjusted vibration motor intensitybased on ultrasonic sensor data for variable tactil",
+      "vector_id": 2829831750985870332,
+      "created_at": 1763636572.71369,
+      "metadata": {},
+      "chars": 1200,
+      "tokens": 300
+    },
+    {
+      "chunk_id": "8425d81e8bb0410ea083b4af3094baf4",
+      "doc_id": "97653a2ee53d48f7a27aaad1df395017",
+      "chunk_index": 1,
+      "text": "eveloped Python code to retrieve data from Firestore and used Azure Speech Synthesis for real-timeauditoryfeedback.Adjusted vibration motor intensitybased on ultrasonic sensor data for variable tactile feedback.SwappyBuilt apeer-to-peer cash exchangeplatform usingAndroid Studio(Java,Firebase Authentication)UsedFirestorefor real-time data storage and exchange requests.IntegratedGoogle Maps APIfor location trackingand user mapping.Designed a secure, user-friendlyinterface with messaging, notifications, and time-limited visibility.AlumBuilt a system for managingalumni data usingJDBCandMySQL.Created aJavaFXinterface for adding, updating, and searchingrecords.Streamlined alumni trackingbyorganizingskills and employment history.POSITIONS OF RESPONSIBILITYMicrosoft StudentAmbassadorOrganized andpromoted Microsoft events to engage studentsHosted8 Azure Cloud Skill Challenges, offeringLinkedIn Premiumto winners.AttendedMicrosoft Reactor'sPrompt Engineering Workshop with OpenAI inBengalurualong withpeers,gaininginsights into AI model development.Established theMicrosoft Clubat Sahyadri College topromote technologyadoption.Technical MentorAssigned Mentor for6 4th year studentsfor internship a",
+      "vector_id": 2339230523556226017,
+      "created_at": 1763636572.71369,
+      "metadata": {},
+      "chars": 1200,
+      "tokens": 300
+    },
+    {
+      "chunk_id": "69701667077245ef84946cd145c87088",
+      "doc_id": "97653a2ee53d48f7a27aaad1df395017",
+      "chunk_index": 2,
+      "text": "withpeers,gaininginsights into AI model development.Established theMicrosoft Clubat Sahyadri College topromote technologyadoption.Technical MentorAssigned Mentor for6 4th year studentsfor internship atSamanvaya Tech LLP, Mangalore.EDUCATIONYearDegree/BoardInstitute%/CGPA2021 - 2025B.E. Computer Science & EngineeringSahyadri College of Engineering &Management, Mangalore8.52019 - 2021Pre-UniversityCourseSDM College, Ujire84.52009 - 2019SSLCHolyRedeemer School, Belthangady89.7ACADEMICS & COURSESCertificationsMicrosoft Certified: Azure AI Fundamentals (AI-900)Unity Essentials on Unity2023Completed2 courseswhich include Linux Shell Scripting & Docker on LinkedIn LearnAndroid Application Development on PerfectPlan BPython Programmingon Guvi2022ACHIEVEMENTSHackathonsAwarded 1st placein Android Development Track, Devhack 5.0, IIT Dharwad2024Awarded 2ndplacein Devhost Hackathon, Sahyadri Open-Source Community2024Awarded 2ndplacein Smart India Hackathon (College Level), Ministry of Education2024Awarded 1st placein Smart India Hackathon (College Level), Ministry of Education2023AcademicAwarded 1st placein IEEE Paper Presentation, intra college competition2023Microsoft ProgramsAwarded 1st plac",
+      "vector_id": 1514776686788329098,
+      "created_at": 1763636572.71369,
+      "metadata": {},
+      "chars": 1200,
+      "tokens": 300
+    },
+    {
+      "chunk_id": "9a0ecb2bad9a4e288239dedbe13154bc",
+      "doc_id": "97653a2ee53d48f7a27aaad1df395017",
+      "chunk_index": 3,
+      "text": "Awarded 1st placein Smart India Hackathon (College Level), Ministry of Education2023AcademicAwarded 1st placein IEEE Paper Presentation, intra college competition2023Microsoft ProgramsAwarded 1st placein September-December cohort of Ambassadors AI Project2024Top 3 ContributorinMicrosoft Copilot Bug Bashat Microsoft Ignite2023SKILLSProblem Solving, Team Management, Docker, Time Management, Critical Thinking, Augmented Reality Development (Unity)Azure Cloud Platform, Android Development, Documentation, Linux, IOT, Troubleshooting& DebuggingPROGRAMMING LANGUAGESC/C++, Python, Java, JavaScript, Dart",
+      "vector_id": 3007004500265785296,
+      "created_at": 1763636572.71369,
+      "metadata": {},
+      "chars": 602,
+      "tokens": 150
+    }
+  ]
+}

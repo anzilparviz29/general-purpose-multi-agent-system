@@ -39,18 +39,28 @@ from __future__ import annotations
 
 import argparse
 import base64
+import cgi
 import hashlib
-import re
+import io
 import json
 import os
+import re
+import secrets
+import threading
 import time
 import uuid
-import threading
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from datetime import datetime, timezone
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+
+from semantic_store import (
+    SemanticSearchError,
+    SemanticStore,
+    TextExtractorError,
+    detect_text,
+)
 
 # -----------------------------
 # Lightweight .env loader (so we can share Azure keys)
@@ -1086,6 +1096,9 @@ class Orchestrator:
             shared_state["auto_context"] = deepcopy(auto_context)
         if isinstance(auto_trigger, str):
             shared_state["auto_trigger"] = auto_trigger
+        semantic_context = task.get("semantic_context")
+        if isinstance(semantic_context, dict):
+            shared_state["semantic_context"] = deepcopy(semantic_context)
         if self.guardrails:
             shared_state["guardrails"] = self.guardrails
         if default_server:
@@ -1665,6 +1678,41 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
 
     config_path_str = str(Path(config_path).expanduser()) if config_path else str(DEFAULT_CONFIG_PATH)
     project_config = load_project_config(config_path_str)
+    embedding_deployment = (
+        os.getenv("AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME")
+        or os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME")
+        or ""
+    )
+    semantic_index_dir = CURRENT_DIR / "semantic_index"
+    try:
+        semantic_store = SemanticStore(
+            data_dir=semantic_index_dir,
+            azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
+            azure_api_key=os.getenv("AZURE_OPENAI_API_KEY"),
+            azure_api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01"),
+            embeddings_deployment=embedding_deployment,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[SERVER] Semantic store disabled: {exc}")
+        semantic_store = None
+    admin_token = (os.getenv("KNOWLEDGE_ADMIN_TOKEN") or "").strip()
+    admin_user_header = "X-Admin-User"
+
+    def parse_csv_list(raw: Optional[str]) -> List[str]:
+        if not raw:
+            return []
+        values: List[str] = []
+        for chunk in raw.split(","):
+            trimmed = chunk.strip()
+            if trimmed:
+                values.append(trimmed)
+        return values
+
+    def require_semantic_store() -> Optional[SemanticStore]:
+        if semantic_store is None:
+            print("[SERVER] Semantic store is unavailable.")
+            return None
+        return semantic_store
 
     webhook_events: List[Dict[str, Any]] = []
     # Lightweight, in-memory performance telemetry for observability
@@ -2205,6 +2253,26 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         threading.Thread(target=worker, daemon=True).start()
 
     class AgentAPI(BaseHTTPRequestHandler):
+        def _admin_authorized(self) -> bool:
+            if not admin_token:
+                return True
+            header_value = self.headers.get("X-Admin-Token") or self.headers.get("Authorization")
+            if not header_value:
+                return False
+            token = header_value.strip()
+            if token.lower().startswith("bearer "):
+                token = token[7:].strip()
+            try:
+                return secrets.compare_digest(token, admin_token)
+            except Exception:
+                return False
+
+        def _require_admin(self) -> bool:
+            if self._admin_authorized():
+                return True
+            self._send(401, {"success": False, "error": "Admin token required"})
+            return False
+
         def _send(self, status: int, body: Dict[str, Any]) -> None:
             payload = json.dumps(body).encode("utf-8")
             self.send_response(status)
@@ -2226,6 +2294,110 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         def do_POST(self) -> None:  # noqa: N802
             nonlocal auto_run_enabled
             if self.path != "/run":
+                if self.path == "/knowledge/upload":
+                    if not self._require_admin():
+                        return
+                    store = require_semantic_store()
+                    if store is None:
+                        self._send(503, {"success": False, "error": "Semantic store unavailable."})
+                        return
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b""
+                    form = cgi.FieldStorage(
+                        fp=io.BytesIO(raw),
+                        headers=self.headers,
+                        environ={"REQUEST_METHOD": "POST", "CONTENT_TYPE": self.headers.get("Content-Type", "")},
+                        keep_blank_values=True,
+                    )
+                    file_item = form["file"] if "file" in form else None
+                    if not isinstance(file_item, cgi.FieldStorage) or not getattr(file_item, "file", None):
+                        self._send(400, {"success": False, "error": "Missing file field."})
+                        return
+                    file_bytes = file_item.file.read()
+                    if not file_bytes:
+                        self._send(400, {"success": False, "error": "Uploaded file is empty."})
+                        return
+                    filename = file_item.filename or "upload.bin"
+                    title = form.getvalue("title") or filename
+                    tags = parse_csv_list(form.getvalue("tags"))
+                    description = form.getvalue("description") or None
+                    doc_id = form.getvalue("doc_id") or None
+                    metadata_raw = form.getvalue("metadata") or None
+                    metadata: Optional[Dict[str, Any]] = None
+                    if metadata_raw:
+                        try:
+                            metadata = json.loads(metadata_raw)
+                        except Exception:
+                            metadata = {"notes": metadata_raw}
+                    uploader = form.getvalue("uploader") or self.headers.get(admin_user_header) or None
+                    content_type = file_item.type or form.getvalue("content_type") or "application/octet-stream"
+                    try:
+                        extracted = detect_text(file_bytes, filename, content_type)
+                    except TextExtractorError as exc:
+                        self._send(400, {"success": False, "error": str(exc)})
+                        return
+                    try:
+                        result = store.ingest_document(
+                            text=extracted,
+                            title=title,
+                            source_filename=filename,
+                            content_type=content_type,
+                            tags=tags,
+                            metadata=metadata,
+                            doc_id=doc_id,
+                            description=description,
+                            uploader=uploader,
+                            bytes_length=len(file_bytes),
+                        )
+                    except SemanticSearchError as exc:
+                        self._send(400, {"success": False, "error": str(exc)})
+                        return
+                    self._send(201, {"success": True, **result})
+                    return
+                if self.path == "/knowledge":
+                    if not self._require_admin():
+                        return
+                    store = require_semantic_store()
+                    if store is None:
+                        self._send(503, {"success": False, "error": "Semantic store unavailable."})
+                        return
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    title = (payload.get("title") or "").strip()
+                    text = payload.get("content")
+                    if not isinstance(text, str) or not text.strip():
+                        self._send(400, {"success": False, "error": "content string is required."})
+                        return
+                    source_name = (payload.get("source") or "inline").strip()
+                    tags = []
+                    raw_tags = payload.get("tags")
+                    if isinstance(raw_tags, str):
+                        tags = parse_csv_list(raw_tags)
+                    elif isinstance(raw_tags, list):
+                        tags = [str(item) for item in raw_tags if str(item).strip()]
+                    metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else None
+                    try:
+                        result = store.ingest_document(
+                            text=text,
+                            title=title or source_name,
+                            source_filename=source_name,
+                            content_type=payload.get("content_type") or "text/plain",
+                            tags=tags,
+                            metadata=metadata,
+                            doc_id=payload.get("doc_id"),
+                            description=payload.get("description"),
+                            uploader=payload.get("uploader") or self.headers.get(admin_user_header),
+                        )
+                    except SemanticSearchError as exc:
+                        self._send(400, {"success": False, "error": str(exc)})
+                        return
+                    self._send(201, {"success": True, **result})
+                    return
                 if self.path == "/hooks/servicenow":
                     length = int(self.headers.get("Content-Length", "0"))
                     raw = self.rfile.read(length) if length else b"{}"
@@ -2372,6 +2544,39 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     task["auto_context"] = auto_context
                 if client_run_id:
                     task["client_run_id"] = client_run_id
+                manual_semantic = payload.get("semantic_context")
+                semantic_context = None
+                if isinstance(manual_semantic, dict):
+                    task["semantic_context"] = manual_semantic
+                else:
+                    semantic_disabled = bool(payload.get("disable_semantic_search") or payload.get("semantic_search_disabled"))
+                    query_text = payload.get("knowledge_query") or question
+                    if (
+                        query_text
+                        and semantic_store is not None
+                        and not semantic_disabled
+                    ):
+                        filters_payload = payload.get("knowledge_filters")
+                        filters = filters_payload if isinstance(filters_payload, dict) else None
+                        top_k_value = payload.get("knowledge_top_k")
+                        try:
+                            top_k = int(top_k_value)
+                        except Exception:
+                            top_k = None
+                        try:
+                            matches = semantic_store.search(query_text, top_k=top_k, filters=filters)
+                        except SemanticSearchError as exc:
+                            print(f"[SERVER] Semantic search failed: {exc}")
+                        else:
+                            if matches:
+                                semantic_context = {
+                                    "query": query_text,
+                                    "results": matches,
+                                    "top_k": top_k or semantic_store.default_top_k,
+                                }
+                                if filters:
+                                    semantic_context["filters"] = filters
+                                task["semantic_context"] = semantic_context
                 shared_state = orch.run(task)
                 if auto_trigger_label:
                     shared_state["auto_trigger"] = auto_trigger_label
@@ -2426,6 +2631,13 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         context_entry = json.loads(json.dumps(auto_context, default=str))
                     except Exception:
                         context_entry = None
+                semantic_entry = None
+                semantic_payload = task.get("semantic_context")
+                if isinstance(semantic_payload, dict):
+                    try:
+                        semantic_entry = json.loads(json.dumps(semantic_payload, default=str))
+                    except Exception:
+                        semantic_entry = None
                 recent_runs.append({
                     "ts": start_ts,
                     "duration_ms": duration_ms,
@@ -2433,6 +2645,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     "trace_id": last_trace.get("id"),
                     "trigger": auto_trigger_label,
                     "auto_context": context_entry,
+                     "semantic_context": semantic_entry,
                     "shared_state": view_state,
                     "events": events_view,
                 })
@@ -2450,6 +2663,13 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         context_entry = json.loads(json.dumps(auto_context, default=str))
                     except Exception:
                         context_entry = None
+                semantic_entry = None
+                semantic_payload = task.get("semantic_context")
+                if isinstance(semantic_payload, dict):
+                    try:
+                        semantic_entry = json.loads(json.dumps(semantic_payload, default=str))
+                    except Exception:
+                        semantic_entry = None
                 recent_runs.append({
                     "ts": start_ts,
                     "duration_ms": duration_ms,
@@ -2457,12 +2677,78 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     "trace_id": None,
                     "trigger": auto_trigger_label,
                     "auto_context": context_entry,
+                    "semantic_context": semantic_entry,
                 })
                 if len(recent_runs) > 25:
                     del recent_runs[: len(recent_runs) - 25]
                 self._send(500, {"success": False, "error": str(exc)})
 
         def do_GET(self) -> None:  # noqa: N802
+            if self.path.startswith("/knowledge"):
+                import urllib.parse
+
+                if not self._require_admin():
+                    return
+                store = require_semantic_store()
+                if store is None:
+                    self._send(503, {"success": False, "error": "Semantic store unavailable."})
+                    return
+                parsed = urllib.parse.urlparse(self.path)
+                params = urllib.parse.parse_qs(parsed.query or "")
+                query = (params.get("q") or [""])[0].strip()
+                top_k_param = (params.get("k") or [""])[0].strip()
+                top_k = None
+                if top_k_param:
+                    try:
+                        top_k = int(top_k_param)
+                    except Exception:
+                        top_k = None
+                if parsed.path == "/knowledge":
+                    if query:
+                        filters: Dict[str, Any] = {}
+                        tags = []
+                        if params.get("tags"):
+                            for raw in params.get("tags", []):
+                                tags.extend(parse_csv_list(raw))
+                        if tags:
+                            filters["tags"] = tags
+                        doc_ids = []
+                        if params.get("doc_id"):
+                            doc_ids.extend(params.get("doc_id", []))
+                        if params.get("doc_ids"):
+                            doc_ids.extend(params.get("doc_ids", []))
+                        doc_ids = [doc for doc in doc_ids if doc.strip()]
+                        if doc_ids:
+                            filters["doc_ids"] = doc_ids
+                        content_types = []
+                        for raw in params.get("content_type", []):
+                            content_types.extend(parse_csv_list(raw))
+                        if content_types:
+                            filters["content_types"] = content_types
+                        try:
+                            matches = store.search(query, top_k=top_k, filters=filters or None)
+                        except SemanticSearchError as exc:
+                            self._send(500, {"success": False, "error": str(exc)})
+                            return
+                        response = {
+                            "success": True,
+                            "query": query,
+                            "matches": matches,
+                        }
+                        if filters:
+                            response["filters"] = filters
+                        self._send(200, response)
+                        return
+                    doc_id = (params.get("doc_id") or [""])[0].strip()
+                    if doc_id:
+                        doc = store.get_document(doc_id)
+                        if not doc:
+                            self._send(404, {"success": False, "error": "Document not found"})
+                            return
+                        self._send(200, {"success": True, "doc": doc})
+                        return
+                    self._send(200, {"success": True, "documents": store.list_documents(), "stats": store.stats()})
+                    return
             if self.path.startswith("/events/live"):
                 import urllib.parse
 
@@ -2549,6 +2835,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         payload_entry["shared_state"] = entry.get("shared_state")
                     if entry.get("events"):
                         payload_entry["events"] = entry.get("events")
+                    if entry.get("semantic_context") is not None:
+                        payload_entry["semantic_context"] = entry.get("semantic_context")
                     for_view.append(payload_entry)
                 self._send(200, {"success": True, "runs": for_view})
                 return
