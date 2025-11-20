@@ -257,6 +257,8 @@ export default function Home() {
               return;
             }
             seenAutoRunClientsRef.current.add(event.autoRunClientId);
+            setEvents([]);
+            setSharedState({});
             startLivePolling(event.autoRunClientId);
           });
         }
