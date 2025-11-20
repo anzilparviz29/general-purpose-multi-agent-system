@@ -1121,13 +1121,6 @@ export default function Home() {
                     <div className="agent-summary">
                       <p>{card.summary}</p>
                     </div>
-                    {Array.isArray(card.links) && card.links.length > 0 && (
-                      <div className="agent-links">
-                        {card.links.map((link) => (
-                          <span key={link}>{link}</span>
-                        ))}
-                      </div>
-                    )}
                     <button
                       type="button"
                       className="agent-button"
