@@ -760,7 +760,7 @@ export default function Home() {
       },
       {
         id: "Researcher",
-        name: "Knowledge Researcher Agent",
+        name: "Researcher Agent",
         role: "Researcher",
         icon: "🔍",
         status: researcherFindings > 0 ? "active" : "idle",
@@ -786,7 +786,7 @@ export default function Home() {
       },
       {
         id: "Synthesizer",
-        name: "Solution Synthesizer Agent",
+        name: "Synthesizer Agent",
         role: "Synthesizer",
         icon: "🧠",
         status: synthesizerSections > 0 || synthesizerOutput?.draft ? "active" : "idle",
@@ -955,7 +955,7 @@ export default function Home() {
     <div className="app-shell">
       <header className="top-nav">
         <div className="brand">
-          <span className="brand-icon">✈️</span>
+         
           <div>
           
             <span>Multi-Agent Workspace</span>
@@ -1043,34 +1043,34 @@ export default function Home() {
             <div>
               <h2>Multi-Agent System Status</h2>
               <p className="section-subtitle">
-                Live health snapshot for every agent in the orchestration chain.
+            
               </p>
             </div>
             <span className="section-chip">{sharedState ? "Run complete" : "Awaiting run"}</span>
           </div>
-          <div className="agent-grid">
-            {agentCards.map((card) => (
-              <article
-                key={card.id}
-                className={`agent-card ${runningNodes.has(card.id) ? "active" : card.status}`}
-              >
-                <div className="agent-card-header">
-                  <div className="agent-card-title">
-                    <span className="agent-icon">{card.icon}</span>
-                    <div>
-                      <h3>{card.name}</h3>
-                      <span>{card.role}</span>
+          <div className={`agent-grid${runningNodes.size ? " has-running" : ""}`}>
+            {agentCards.map((card) => {
+              const isRunning = runningNodes.has(card.id);
+              return (
+                <article
+                  key={card.id}
+                  className={`agent-card ${card.status}${isRunning ? " is-running" : ""}`}
+                >
+                  <div className="agent-card-header">
+                    <div className="agent-card-title">
+                      <span className="agent-icon">{card.icon}</span>
+                      <div>
+                        <h3>{card.name}</h3>
+                        <span>{card.role}</span>
+                      </div>
                     </div>
-                  </div>
-                  <span
-                    className={`agent-status-badge ${
-                      runningNodes.has(card.id) ? "active" : card.status
-                    }`}
-                  >
-                    {runningNodes.has(card.id) && (
+                    <span
+                    className={`agent-status-badge ${isRunning ? "active" : card.status}`}
+                    >
+                    {isRunning && (
                       <span className="agent-status-spinner" aria-hidden="true" />
                     )}
-                    {runningNodes.has(card.id) ? "RUNNING" : card.status.toUpperCase()}
+                    {isRunning ? "RUNNING" : card.status.toUpperCase()}
                   </span>
                 </div>
                 <div className="agent-task">
@@ -1118,9 +1118,10 @@ export default function Home() {
                     <span className="footnote">{card.footer}</span>
                     <span className="activity">Last activity · {card.lastActivity}</span>
                   </div>
-                </div>
-              </article>
-            ))}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 

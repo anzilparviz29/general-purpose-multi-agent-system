@@ -154,61 +154,81 @@ export default function AgentPromptsPage() {
   }
 
   return (
-    <div className="prompt-page">
-      <header className="prompt-hero">
-        <div className="prompt-hero-copy">
-          <p className="prompt-eyebrow">Agent configuration</p>
-          <h1>Agent Prompts</h1>
-          <p>
-            Tailor the guidance appended to each agent’s base system prompt. These overrides persist to
-            <code>config/project_default.json</code> so the orchestrator picks them up immediately.
-          </p>
+    <div className="app-shell">
+      <div className="top-nav">
+        <div className="brand">
+        
+          <div>
+            <strong>Multi-Agent Workspace</strong>
+            <span>Agent configuration</span>
+          </div>
         </div>
-        <div className="prompt-hero-actions">
-          <Link className="prompt-secondary" href="/">
-            ← Back to console
+        <nav className="nav-links">
+          <Link href="/" className="nav-link">
+            Multi-Agent
           </Link>
+          <Link href="/prompts" className="nav-link active">
+            Agent Prompts
+          </Link>
+          <Link href="/mobile" className="nav-link">
+            Mobile View
+          </Link>
+        </nav>
+        <div className="prompt-hero-actions compact">
           <button className="prompt-primary" onClick={handleSave} disabled={status === "saving"}>
             {status === "saving" ? "Saving…" : "Save prompts"}
           </button>
           {status === "saved" && <span className="prompt-status good">Saved</span>}
           {status === "error" && <span className="prompt-status bad">Save failed</span>}
         </div>
-      </header>
+        </div>
 
-      {error && <p className="prompt-error">{error}</p>}
+      <div className="prompt-page">
+        <header className="prompt-hero">
+          <div className="prompt-hero-copy">
+            <p className="prompt-eyebrow">Agent configuration</p>
+            <h1>Agent Prompts</h1>
+            <p>
+              Tailor the guidance appended to each agent’s base system prompt. These overrides persist to
+              <code>config/project_default.json</code> so the orchestrator picks them up immediately.
+            </p>
+          </div>
+        </header>
 
-      <div className="prompt-grid">
-        {ROLE_ORDER.map((role) => {
-          const current = config.roles?.[role]?.prompt ?? "";
-          return (
-            <article key={role} className="prompt-card">
-              <header className="prompt-card-header">
-                <div>
-                  <p className="prompt-card-eyebrow">{role}</p>
-                  <h2>{role} prompt</h2>
+        {error && <p className="prompt-error">{error}</p>}
+
+        <div className="prompt-grid">
+          {ROLE_ORDER.map((role) => {
+            const current = config.roles?.[role]?.prompt ?? "";
+            return (
+              <article key={role} className="prompt-card">
+                <header className="prompt-card-header">
+                  <div>
+                    <p className="prompt-card-eyebrow">{role}</p>
+                    <h2>{role} prompt</h2>
+                  </div>
+                  <p className="prompt-summary">{ROLE_SUMMARY[role]}</p>
+                </header>
+                <p className="prompt-helper">{helperText}</p>
+                <details className="prompt-base">
+                  <summary>Base prompt</summary>
+                  <pre>{BASE_PROMPTS[role]}</pre>
+                </details>
+                <textarea
+                  rows={6}
+                  value={current}
+                  onChange={(event) => updatePrompt(role, event.target.value)}
+                  placeholder="Add clarifying instructions, tone, or domain context…"
+                />
+                <div className="prompt-card-actions">
+                  <button type="button" onClick={() => clearPrompt(role)} className="prompt-link">
+                    Clear override
+                  </button>
                 </div>
-                <p className="prompt-summary">{ROLE_SUMMARY[role]}</p>
-              </header>
-              <p className="prompt-helper">{helperText}</p>
-              <details className="prompt-base">
-                <summary>Base prompt</summary>
-                <pre>{BASE_PROMPTS[role]}</pre>
-              </details>
-              <textarea
-                rows={6}
-                value={current}
-                onChange={(event) => updatePrompt(role, event.target.value)}
-                placeholder="Add clarifying instructions, tone, or domain context…"
-              />
-              <div className="prompt-card-actions">
-                <button type="button" onClick={() => clearPrompt(role)} className="prompt-link">
-                  Clear override
-                </button>
-              </div>
-            </article>
-          );
-        })}
+              </article>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -35,7 +35,6 @@ export function AgentStatusPanel({
   events,
   sharedState,
   title = "Multi-Agent System Status",
-  subtitle = "Live health snapshot for every agent in the orchestration chain.",
   statusLabel,
 }: AgentStatusPanelProps) {
   const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
@@ -355,7 +354,7 @@ export function AgentStatusPanel({
       },
       {
         id: "Researcher",
-        name: "Knowledge Researcher Agent",
+        name: "Researcher Agent",
         role: "Researcher",
         icon: "🔍",
         status: researcherFindings > 0 ? "active" : "idle",
@@ -385,7 +384,7 @@ export function AgentStatusPanel({
       },
       {
         id: "Synthesizer",
-        name: "Solution Synthesizer Agent",
+        name: "Synthesizer Agent",
         role: "Synthesizer",
         icon: "🧠",
         status:
