@@ -2222,10 +2222,15 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         )
         return prompt, structured
 
-    def trigger_auto_run(question: str, context: Optional[Dict[str, Any]]) -> None:
+    def trigger_auto_run(
+        question: str,
+        context: Optional[Dict[str, Any]],
+        client_run_id: Optional[str] = None,
+    ) -> str:
         import urllib.request
 
         url = f"http://{loopback_host}:{port}/run"
+        run_client_id = client_run_id or f"auto-{uuid.uuid4().hex}"
 
         def worker() -> None:
             body = {
@@ -2233,6 +2238,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 "dry_run": default_mock,
                 "skip_tests": True,
                 "auto_trigger": "servicenow_transformer",
+                "client_run_id": run_client_id,
             }
             if context:
                 body["auto_context"] = context
@@ -2251,6 +2257,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 print(f"[SERVER] Auto-run orchestrator failed: {exc}")
 
         threading.Thread(target=worker, daemon=True).start()
+        return run_client_id
 
     class AgentAPI(BaseHTTPRequestHandler):
         def _admin_authorized(self) -> bool:
@@ -2419,6 +2426,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         if prompt_data:
                             question, derived_fields = prompt_data
                             entry["transformer_details"] = derived_fields
+                            auto_client_id: Optional[str] = None
                             incident_key = ""
                             number = record.get("number")
                             if isinstance(number, str) and number.strip():
@@ -2428,7 +2436,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                 if isinstance(sys_id, str) and sys_id.strip():
                                     incident_key = sys_id.strip()
                             if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
-                                trigger_auto_run(
+                                auto_client_id = trigger_auto_run(
                                     question,
                                     {
                                         "transformer": derived_fields,
@@ -2437,6 +2445,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                         or "untracked",
                                     },
                                 )
+                            if auto_client_id:
+                                entry["auto_run_client_id"] = auto_client_id
                     self._send(202, {"success": True})
                     return
                 if self.path == "/auto-run":
@@ -2643,6 +2653,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     "duration_ms": duration_ms,
                     "success": True,
                     "trace_id": last_trace.get("id"),
+                    "client_run_id": client_run_id,
                     "trigger": auto_trigger_label,
                     "auto_context": context_entry,
                      "semantic_context": semantic_entry,
@@ -2675,6 +2686,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     "duration_ms": duration_ms,
                     "success": False,
                     "trace_id": None,
+                    "client_run_id": client_run_id,
                     "trigger": auto_trigger_label,
                     "auto_context": context_entry,
                     "semantic_context": semantic_entry,
@@ -2826,6 +2838,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         "duration_ms": entry.get("duration_ms"),
                         "success": entry.get("success"),
                         "trace_id": entry.get("trace_id"),
+                        "client_run_id": entry.get("client_run_id"),
                         "link": link,
                         "alt_links": alt_links if base and entry.get("trace_id") else [],
                         "trigger": entry.get("trigger"),

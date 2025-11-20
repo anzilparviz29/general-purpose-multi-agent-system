@@ -29,6 +29,7 @@ type ServiceNowEvent = {
   state: string;
   priority: string;
   receivedAt: Date;
+  autoRunClientId?: string;
 };
 
 type AutoRunToast = {
@@ -62,6 +63,7 @@ export default function Home() {
   const liveActiveRef = useRef(false);
   const liveClientIdRef = useRef<string | null>(null);
   const liveFetchRef = useRef(false);
+  const seenAutoRunClientsRef = useRef<Set<string>>(new Set());
 
   const priorityClass = (value: string) => {
     if (!value) return "default";
@@ -203,6 +205,10 @@ export default function Home() {
         const parsed = payload.events
           .map((entry) => {
             if (!entry || typeof entry !== "object") return null;
+            const autoRunClientId =
+              typeof (entry as { auto_run_client_id?: unknown }).auto_run_client_id === "string"
+                ? ((entry as { auto_run_client_id: string }).auto_run_client_id || "").trim() || undefined
+                : undefined;
             const record =
               (entry.record as Record<string, unknown> | undefined) ||
               (entry.payload as Record<string, unknown> | undefined) ||
@@ -233,12 +239,23 @@ export default function Home() {
               state,
               priority,
               receivedAt,
+              autoRunClientId,
             };
           })
           .filter((item): item is ServiceNowEvent => item !== null);
 
         if (!cancelled) {
           setServiceNowEvents(parsed);
+          parsed.forEach((event) => {
+            if (!event.autoRunClientId) {
+              return;
+            }
+            if (seenAutoRunClientsRef.current.has(event.autoRunClientId)) {
+              return;
+            }
+            seenAutoRunClientsRef.current.add(event.autoRunClientId);
+            startLivePolling(event.autoRunClientId);
+          });
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -257,7 +274,7 @@ export default function Home() {
       }
       window.clearInterval(interval);
     };
-  }, []);
+  }, [startLivePolling]);
 
   useEffect(() => {
     let cancelled = false;
