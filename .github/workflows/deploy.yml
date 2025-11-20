@@ -32,7 +32,7 @@ jobs:
             echo "Killing PIDs: $PIDS"
             sudo kill -9 $PIDS
           else
-            echo "No process found on port 8008."
+            echo "No process found on port 8008"
           fi
 
           cd $GITHUB_WORKSPACE/frontend
