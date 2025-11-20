@@ -35,6 +35,7 @@ export function AgentStatusPanel({
   events,
   sharedState,
   title = "Multi-Agent System Status",
+  subtitle,
   statusLabel,
 }: AgentStatusPanelProps) {
   const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
