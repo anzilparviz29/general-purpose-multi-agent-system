@@ -332,12 +332,6 @@ POSTGRES_ACTION_KEYWORDS = (
 POSTGRES_CONTEXT_KEYWORDS = ("postgres", "postgresql", "database", "table", "sql")
 MYSQL_ACTION_KEYWORDS = POSTGRES_ACTION_KEYWORDS
 MYSQL_CONTEXT_KEYWORDS = ("mysql", "mariadb", "maria db")
-SQL_FIELD_ALIASES = {
-    "start date": "hire_date",
-    "employee id": "employee_id",
-    "table": "table",
-    "table name": "table",
-}
 
 TOOL_USAGE_GUIDANCE = (
     "\nTool usage:\n"
@@ -2285,12 +2279,14 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
 
     SQL_KV_PATTERN = re.compile(r"(?P<label>[A-Za-z][\w\s/.-]{1,40})\s*[:\-]\s*(?P<value>[^\n\r]+)")
     SQL_TABLE_PATTERNS = [
+        re.compile(r"table\s+(?:named\s+)?(?!name\b)([A-Za-z_][\w]*)", re.IGNORECASE),
         re.compile(r"(?:insert|add)\s+(?:a\s+new\s+record\s+)?(?:into|to)\s+(?:the\s+)?([A-Za-z_][\w]*)\s+table", re.IGNORECASE),
         re.compile(r"(?:update|delete)\s+(?:records?\s+)?(?:from|in)\s+(?:the\s+)?([A-Za-z_][\w]*)\s+table", re.IGNORECASE),
         re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([A-Za-z_][\w]*)", re.IGNORECASE),
         re.compile(r"\b([A-Za-z_][\w]*)\s+table\b", re.IGNORECASE),
     ]
     SQL_NOISE_TOKENS = ("execution agent", "raw output", "highlights")
+    SQL_TABLE_STOPWORDS = {"the", "a", "an", "this", "that", "these", "those", "table", "tables"}
 
     def _normalize_sql_label(label: str) -> str:
         cleaned = re.sub(r"[^a-z0-9]+", " ", label.lower()).strip()
@@ -2322,12 +2318,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         for match in SQL_KV_PATTERN.finditer(text):
             raw_label = match.group("label")
             normalized = _normalize_sql_label(raw_label)
-            alias = SQL_FIELD_ALIASES.get(normalized)
-            if not alias:
-                if "table" in normalized:
-                    alias = "table"
-                else:
-                    alias = _label_to_column(raw_label)
+            if "table" in normalized:
+                alias = "table"
+            else:
+                alias = _label_to_column(raw_label)
             if not alias:
                 continue
             val = _clean_sql_value(match.group("value"))
@@ -2342,13 +2336,14 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     def _extract_sql_table(text: str, explicit: Optional[str]) -> Optional[str]:
         if explicit:
             cleaned = explicit.strip(" '\"`")
-            return cleaned or None
+            if cleaned and cleaned.lower() not in SQL_TABLE_STOPWORDS:
+                return cleaned
         for regex in SQL_TABLE_PATTERNS:
             match = regex.search(text)
             if match:
                 candidate = match.group(1).strip(" '\"`")
                 candidate = re.sub(r"[^A-Za-z0-9_]", "", candidate)
-                if candidate:
+                if candidate and candidate.lower() not in SQL_TABLE_STOPWORDS:
                     return candidate
         return None
 
