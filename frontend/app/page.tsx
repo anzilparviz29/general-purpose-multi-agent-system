@@ -1009,6 +1009,9 @@ export default function Home() {
           <Link href="/mobile" className="nav-link">
             Mobile View
           </Link>
+          <Link href="/auto-resolution" className="nav-link">
+            Auto Resolution
+          </Link>
         </nav>
         <div className="nav-status">
           <span className="status-pill ok">All Systems Operational</span>

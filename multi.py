@@ -52,7 +52,7 @@ import uuid
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from semantic_store import (
@@ -1949,6 +1949,100 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 auto_run_incidents.pop(old_key, None)
         return True
 
+    def compute_auto_resolution_stats(history_days: int = 14) -> Dict[str, Any]:
+        cutoff_date = datetime.utcnow().date() - timedelta(days=history_days - 1)
+        buckets: Dict[str, Dict[str, int]] = {}
+        total_resolution = 0
+        total_assign = 0
+        last_new_ticket: Optional[float] = None
+        last_updated_ticket: Optional[datetime] = None
+
+        def parse_servicenow_timestamp(value: Optional[str]) -> Optional[datetime]:
+            if not value:
+                return None
+            raw = value.strip()
+            formats = (
+                "%Y-%m-%d %H:%M:%S",
+                "%Y-%m-%d %H:%M:%S%z",
+                "%Y-%m-%dT%H:%M:%SZ",
+                "%Y-%m-%dT%H:%M:%S%z",
+                "%Y-%m-%dT%H:%M:%S",
+            )
+            for fmt in formats:
+                try:
+                    parsed = datetime.strptime(raw, fmt)
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                    return parsed
+                except Exception:
+                    continue
+            return None
+
+        def classify_entry(rec: Dict[str, Any], raw_entry: Dict[str, Any]) -> str:
+            if raw_entry.get("mysql_details"):
+                return "auto_resolution"
+            short = pick_value(rec, "short_description") or ""
+            desc = pick_value(rec, "description") or ""
+            blob = "\n".join(part for part in (short, desc) if part).lower()
+            if any(keyword in blob for keyword in MYSQL_CONTEXT_KEYWORDS):
+                return "auto_resolution"
+            return "auto_assign"
+
+        for entry in webhook_events:
+            ts = entry.get("received_at")
+            if not isinstance(ts, (int, float)):
+                continue
+            last_new_ticket = max(last_new_ticket or ts, ts)
+            record = extract_record(entry) or {}
+            category = classify_entry(record, entry)
+            if category == "auto_resolution":
+                total_resolution += 1
+            else:
+                total_assign += 1
+            updated_raw = pick_value(record, "sys_updated_on")
+            parsed_updated = parse_servicenow_timestamp(updated_raw) if updated_raw else None
+            if parsed_updated:
+                last_updated_ticket = parsed_updated if last_updated_ticket is None else max(last_updated_ticket, parsed_updated)
+            day = datetime.fromtimestamp(ts, tz=timezone.utc).date()
+            if day < cutoff_date:
+                continue
+            key = day.isoformat()
+            bucket = buckets.setdefault(key, {"auto_resolution": 0, "auto_assign": 0})
+            bucket[category] += 1
+
+        history: List[Dict[str, Any]] = []
+        for i in range(history_days):
+            day = cutoff_date + timedelta(days=i)
+            key = day.isoformat()
+            bucket = buckets.get(key, {"auto_resolution": 0, "auto_assign": 0})
+            history.append({"date": key, **bucket})
+
+        def format_ts(epoch: Optional[float]) -> Optional[str]:
+            if epoch is None:
+                return None
+            return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S %Z")
+
+        def format_dt(dt: Optional[datetime]) -> Optional[str]:
+            if dt is None:
+                return None
+            return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S %Z")
+
+        total = total_resolution + total_assign
+        resolution_pct = (total_resolution / total * 100.0) if total else 0.0
+        assign_pct = (total_assign / total * 100.0) if total else 0.0
+
+        return {
+            "history": history,
+            "summary": {
+                "auto_resolution": total_resolution,
+                "auto_assign": total_assign,
+                "auto_resolution_pct": resolution_pct,
+                "auto_assign_pct": assign_pct,
+            },
+            "last_new_ticket_at": format_ts(last_new_ticket),
+            "last_updated_ticket_at": format_dt(last_updated_ticket) or format_ts(last_new_ticket),
+        }
+
     def record_live_event(event: Dict[str, Any]) -> None:
         nonlocal live_cursor
         try:
@@ -2461,11 +2555,17 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             summary_lines.append("Field values supplied:")
             for key, value in parsed_fields.items():
                 summary_lines.append(f"- {key}: {value}")
+        table_hint = table_name or "(table not specified; do not make up a new name)"
+        field_hint = json.dumps(parsed_fields, indent=2, ensure_ascii=False) if parsed_fields else "{}"
         instructions = (
             "Execute this task using the MySQL MCP tools:\n"
             "1. Use `mysql.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
             "2. Use `mysql.query` to verify the change (e.g., SELECT the affected row).\n"
-            "3. Report tool outputs referencing the incident number."
+            "3. Report tool outputs referencing the incident number.\n"
+            f"\nTABLE TO USE: {table_hint}. Use this literal table name exactly; never concatenate column values to form a new table name.\n"
+            "COLUMN/VALUE HINTS (do not treat these as table names):\n"
+            f"{field_hint}\n"
+            "If the table is missing, create it explicitly before inserting."
         )
         question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
         return question, structured
@@ -3050,6 +3150,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 return
             if self.path == "/hooks/servicenow":
                 self._send(200, {"success": True, "events": prepare_webhook_view(200)})
+                return
+            if self.path == "/auto-resolution-stats":
+                stats = compute_auto_resolution_stats()
+                self._send(200, {"success": True, **stats})
                 return
             if self.path == "/metrics":
                 # Aggregate recent performance data
