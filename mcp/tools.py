@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import os
 import base64
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+import uuid
+from datetime import date, datetime, time
+from decimal import Decimal
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from .server import MCPServer, default_server, RegisteredTool
+from .server import MCPServer, RegisteredTool, ToolContext, default_server
 
 
 def register_openweather(server: MCPServer) -> None:
@@ -259,6 +261,224 @@ def register_elasticsearch(server: MCPServer) -> None:
             },
         },
         request_builder=build_indices_create_request,
+    )
+
+
+def register_postgres(server: MCPServer) -> None:
+    """Expose basic Postgres administration and SQL execution tools."""
+
+    dsn = (
+        os.getenv("POSTGRES_DSN")
+        or os.getenv("POSTGRES_URL")
+        or os.getenv("DATABASE_URL")
+        or ""
+    ).strip()
+    host = (os.getenv("POSTGRES_HOST") or "127.0.0.1").strip()
+    port_raw = (os.getenv("POSTGRES_PORT") or "5432").strip()
+    user = (os.getenv("POSTGRES_USER") or "").strip()
+    password = (os.getenv("POSTGRES_PASSWORD") or "").strip()
+    default_db = (os.getenv("POSTGRES_DB") or os.getenv("POSTGRES_DATABASE") or "postgres").strip()
+    sslmode = (os.getenv("POSTGRES_SSLMODE") or "").strip()
+    connect_timeout_raw = (os.getenv("POSTGRES_CONNECT_TIMEOUT") or "").strip()
+
+    if not dsn and not user:
+        # Without a DSN or explicit credentials we can't open a connection.
+        return
+
+    try:
+        import psycopg  # type: ignore[import]
+        from psycopg import conninfo as pg_conninfo  # type: ignore[attr-defined]
+        from psycopg.rows import dict_row  # type: ignore[attr-defined]
+    except ModuleNotFoundError:
+        # psycopg is optional; skip registration when it cannot be imported.
+        return
+
+    def _parse_port(value: str) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 5432
+
+    def _parse_timeout(value: str) -> Optional[int]:
+        try:
+            timeout = int(value)
+            return timeout if timeout > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    port = _parse_port(port_raw)
+    connect_timeout = _parse_timeout(connect_timeout_raw)
+
+    def _connect(target_db: Optional[str]) -> "psycopg.Connection[Any]":
+        db_name = (target_db or default_db or "postgres").strip() or "postgres"
+        conn_kwargs: Dict[str, Any] = {"autocommit": True}
+        if connect_timeout:
+            conn_kwargs["connect_timeout"] = connect_timeout
+
+        if dsn:
+            conninfo = pg_conninfo.make_conninfo(dsn, dbname=db_name)
+            return psycopg.connect(conninfo, **conn_kwargs)
+
+        conn_kwargs.update(
+            {
+                "host": host or "127.0.0.1",
+                "port": port,
+                "dbname": db_name,
+            }
+        )
+        if user:
+            conn_kwargs["user"] = user
+        if password:
+            conn_kwargs["password"] = password
+        if sslmode:
+            conn_kwargs["sslmode"] = sslmode
+        return psycopg.connect(**conn_kwargs)
+
+    def _normalize_params(raw: Any) -> Optional[Union[Sequence[Any], Dict[str, Any]]]:
+        if raw is None:
+            return None
+        if isinstance(raw, dict):
+            return raw
+        if isinstance(raw, (list, tuple)):
+            return list(raw)
+        raise ValueError("Postgres tools expect 'params' to be an array or object.")
+
+    def _jsonify_value(value: Any) -> Any:
+        if value is None or isinstance(value, (bool, int, float, str)):
+            return value
+        if isinstance(value, Decimal):
+            return str(value)
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        if isinstance(value, time):
+            return value.isoformat()
+        if isinstance(value, uuid.UUID):
+            return str(value)
+        if isinstance(value, bytes):
+            try:
+                return value.decode("utf-8")
+            except UnicodeDecodeError:
+                return base64.b64encode(value).decode("ascii")
+        return str(value)
+
+    def _jsonify_row(row: Dict[str, Any]) -> Dict[str, Any]:
+        return {key: _jsonify_value(val) for key, val in row.items()}
+
+    def query_handler(payload: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        sql = payload.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("Postgres query tool requires non-empty string 'sql'.")
+        params = _normalize_params(payload.get("params"))
+        target_db = payload.get("database")
+        max_rows_raw = payload.get("max_rows", 200)
+        timeout_sql = payload.get("statement_timeout_ms")
+
+        try:
+            max_rows = int(max_rows_raw)
+        except (TypeError, ValueError):
+            raise ValueError("Postgres query 'max_rows' must be an integer.") from None
+        if max_rows < 1:
+            raise ValueError("Postgres query 'max_rows' must be >= 1.")
+
+        with _connect(target_db) as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                if timeout_sql is not None:
+                    try:
+                        timeout_int = int(timeout_sql)
+                    except (TypeError, ValueError):
+                        raise ValueError(
+                            "Postgres query 'statement_timeout_ms' must be an integer."
+                        ) from None
+                    cur.execute("SET statement_timeout = %s", (timeout_int,))
+                cur.execute(sql, params)
+                rows = cur.fetchmany(max_rows + 1)
+                has_more = len(rows) > max_rows
+                if has_more:
+                    rows = rows[:max_rows]
+                column_names = [col.name for col in (cur.description or [])]
+        return {
+            "tool": ctx.tool_name,
+            "database": target_db or default_db,
+            "columns": column_names,
+            "row_count": len(rows),
+            "has_more": has_more,
+            "rows": [_jsonify_row(row) for row in rows],
+        }
+
+    def execute_handler(payload: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        sql = payload.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("Postgres execute tool requires non-empty string 'sql'.")
+        params = _normalize_params(payload.get("params"))
+        target_db = payload.get("database")
+
+        with _connect(target_db) as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(sql, params)
+                returning_rows: List[Dict[str, Any]] = []
+                if cur.description:
+                    fetched = cur.fetchall()
+                    returning_rows = [_jsonify_row(row) for row in fetched]
+                status = cur.statusmessage
+                rowcount = cur.rowcount if cur.rowcount != -1 else None
+        return {
+            "tool": ctx.tool_name,
+            "database": target_db or default_db,
+            "status": status,
+            "row_count": rowcount,
+            "returning": returning_rows,
+        }
+
+    server.register_tool(
+        RegisteredTool(
+            name="postgres.query",
+            description="Run a SELECT or other read-only statement against Postgres.",
+            schema={
+                "type": "object",
+                "required": ["sql"],
+                "properties": {
+                    "sql": {"type": "string", "description": "SQL statement to execute."},
+                    "params": {
+                        "description": "Optional positional array or named object parameters.",
+                    },
+                    "database": {
+                        "type": "string",
+                        "description": "Override database name (defaults to POSTGRES_DB).",
+                    },
+                    "max_rows": {
+                        "type": "number",
+                        "description": "Maximum rows to return (default 200).",
+                    },
+                    "statement_timeout_ms": {
+                        "type": "number",
+                        "description": "Optional statement timeout in milliseconds.",
+                    },
+                },
+            },
+            handler=query_handler,
+        )
+    )
+
+    server.register_tool(
+        RegisteredTool(
+            name="postgres.execute",
+            description="Execute INSERT/UPDATE/DDL statements (auto-committed).",
+            schema={
+                "type": "object",
+                "required": ["sql"],
+                "properties": {
+                    "sql": {"type": "string", "description": "SQL statement to execute."},
+                    "params": {
+                        "description": "Optional positional array or named object parameters.",
+                    },
+                    "database": {
+                        "type": "string",
+                        "description": "Override database name (defaults to POSTGRES_DB).",
+                    },
+                },
+            },
+            handler=execute_handler,
+        )
     )
 
 
@@ -888,5 +1108,6 @@ def bootstrap_default_tools(server: MCPServer | None = None) -> MCPServer:
     srv = server or default_server
     register_openweather(srv)
     register_elasticsearch(srv)
+    register_postgres(srv)
     register_servicenow(srv)
     return srv

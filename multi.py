@@ -317,6 +317,19 @@ def validate_json_schema(obj: Dict[str, Any], schema: Dict[str, Any], path: str 
 
 DEFAULT_CONFIG_PATH = CURRENT_DIR / "config" / "project_default.json"
 ROLE_NAMES = ("Supervisor", "Researcher", "Synthesizer", "Executor", "Reviewer")
+POSTGRES_ACTION_KEYWORDS = (
+    "insert",
+    "update",
+    "delete",
+    "create",
+    "drop",
+    "alter",
+    "query",
+    "select",
+    "add",
+    "remove",
+)
+POSTGRES_CONTEXT_KEYWORDS = ("postgres", "postgresql", "database", "table", "sql")
 
 TOOL_USAGE_GUIDANCE = (
     "\nTool usage:\n"
@@ -326,6 +339,10 @@ TOOL_USAGE_GUIDANCE = (
     "- After the orchestrator calls the tools, results appear in shared_state as "
     "`\"<Role>_tool_results\"`.\n"
     "- When you request tools, do not finalize your answer; wait for the rerun with results.\n"
+    "- When a task mentions databases, SQL, or Postgres you MUST call the relevant MCP tools "
+    "(e.g., `postgres.execute`, `postgres.query`) instead of only replying with example SQL.\n"
+    "- Prefer tool calls whenever they can actually perform the requested work rather than "
+    "describing what the user should do manually.\n"
 )
 
 
@@ -901,27 +918,37 @@ class Agent:
                     # as objects like { tool: "name", input: { ... }, reason?: string }.
                     # If present, treat them as tool requests.
                     maybe_actions = parsed.get("actions")
-                    if (
-                        isinstance(maybe_actions, list)
-                        and any(isinstance(a, dict) and a.get("tool") for a in maybe_actions)
-                        and tool_cycles < max_tool_cycles
-                    ):
+                    if isinstance(maybe_actions, list) and tool_cycles < max_tool_cycles:
                         converted: List[Dict[str, Any]] = []
-                        for a in maybe_actions:
-                            if not isinstance(a, dict):
-                                continue
-                            tool_name = a.get("tool")
+
+                        def _normalize_request(req: Any) -> None:
+                            if not isinstance(req, dict):
+                                return
+                            tool_name = req.get("tool")
                             if not isinstance(tool_name, str) or not tool_name:
-                                continue
-                            tool_input = a.get("input")
-                            # Allow models that emit 'args' instead of 'input'
-                            if tool_input is None and isinstance(a.get("args"), dict):
-                                tool_input = a.get("args")
+                                return
+                            tool_input = req.get("input")
+                            if tool_input is None and isinstance(req.get("args"), dict):
+                                tool_input = req["args"]
                             if tool_input is None:
                                 tool_input = {}
                             if not isinstance(tool_input, dict):
-                                continue
+                                return
                             converted.append({"tool": tool_name, "input": tool_input})
+
+                        for action in maybe_actions:
+                            if not isinstance(action, dict):
+                                continue
+                            # Direct tool call embedded on the action
+                            _normalize_request(action)
+                            # Or nested tool_requests collection
+                            tr = action.get("tool_requests")
+                            if isinstance(tr, dict):
+                                _normalize_request(tr)
+                            elif isinstance(tr, list):
+                                for item in tr:
+                                    _normalize_request(item)
+
                         if converted:
                             pending_tool_requests = converted
                             break
@@ -1491,7 +1518,7 @@ def build_system(
 
     executor_prompt, executor_schema, executor_temp, executor_tokens = configure_role(
         "Executor",
-        "You are the Executor. Produce the final answer for the user.\n- Summarize the solution clearly with actionable steps in the `response` string.\n- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n- Include a concise Sources section referencing the provided citations.\n- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n- Finish your response; do NOT stop mid-sentence.",
+        "You are the Executor. Produce the final answer for the user.\n- Summarize the solution clearly with actionable steps in the `response` string.\n- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n- Include a concise Sources section referencing the provided citations.\n- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n- Finish your response; do NOT stop mid-sentence.\n- When tasks require running SQL, interacting with databases, or taking concrete actions, you MUST request the appropriate MCP tools (e.g., `postgres.execute`, `postgres.query`) and wait for their results before stating success.\n- Never claim that a database change or other side effect succeeded unless you have tool output confirming it; otherwise, explain what still needs to be done.",
         EXECUTOR_SCHEMA,
     )
     executor = Agent(
@@ -1653,6 +1680,16 @@ def build_task_from_inputs(
         "budgets": {"max_steps": 50, "token_limit": 16000},
     }
 
+    def _needs_postgres_tool(text: Optional[str]) -> bool:
+        if not text:
+            return False
+        lowered = text.lower()
+        if not any(keyword in lowered for keyword in POSTGRES_CONTEXT_KEYWORDS):
+            return False
+        return any(action in lowered for action in POSTGRES_ACTION_KEYWORDS)
+
+    needs_postgres_tool = _needs_postgres_tool(question)
+
     if question:
         base_task["title"] = f"Answer user question"
         base_task["question"] = question
@@ -1665,6 +1702,15 @@ def build_task_from_inputs(
             "Final response answers the question and cites sources if claims need support.",
             "Reviewer approves or requests rework.",
         ]
+        if needs_postgres_tool:
+            base_task["requirements"].append(
+                "Use the Postgres MCP tools (postgres.execute/postgres.query) to run the SQL and "
+                "confirm results instead of describing hypothetical statements."
+            )
+            base_task["tool_hints"] = {
+                "postgres_mcp_required": True,
+                "note": "The user expects actual database changes via MCP, not sample SQL.",
+            }
     if project_config.name:
         base_task["project_name"] = project_config.name
     if project_config.charter:
