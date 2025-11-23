@@ -2286,7 +2286,28 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         re.compile(r"\b([A-Za-z_][\w]*)\s+table\b", re.IGNORECASE),
     ]
     SQL_NOISE_TOKENS = ("execution agent", "raw output", "highlights")
-    SQL_TABLE_STOPWORDS = {"the", "a", "an", "this", "that", "these", "those", "table", "tables"}
+    SQL_TABLE_STOPWORDS = {
+        "the",
+        "a",
+        "an",
+        "this",
+        "that",
+        "these",
+        "those",
+        "table",
+        "tables",
+        "in",
+        "on",
+        "into",
+        "to",
+        "with",
+        "for",
+        "of",
+        "mysql",
+        "database",
+        "db",
+        "name",
+    }
 
     def _normalize_sql_label(label: str) -> str:
         cleaned = re.sub(r"[^a-z0-9]+", " ", label.lower()).strip()
@@ -2508,7 +2529,13 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "2. Use `postgres.query` to verify the change (e.g., SELECT the affected row).\n"
             "3. Report tool outputs referencing the incident number."
         )
-        question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
+        natural_prompt = text_blob or short or desc or ""
+        if not natural_prompt:
+            natural_prompt = (
+                f"Handle ServiceNow incident {incident_number} with MySQL tools. "
+                "Follow the original incident description exactly."
+            )
+        question = natural_prompt
         return question, structured
 
     def build_mysql_prompt(record: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
