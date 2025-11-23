@@ -2584,9 +2584,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "1. Use `mysql.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
             "2. Use `mysql.query` to verify the change (e.g., SELECT the affected row).\n"
             "3. Report tool outputs referencing the incident number.\n"
-            f"\nTABLE TO USE: {table_hint}. Use this literal table name exactly; never concatenate column values to form a new table name.\n"
-            "COLUMN/VALUE HINTS (do not treat these as table names):\n"
-            f"{field_hint}\n"
+
             "If the table is missing, create it explicitly before inserting."
         )
         question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
