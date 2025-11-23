@@ -348,10 +348,10 @@ export default function Home() {
         if (!response.ok) return;
         const payload = await response.json();
         if (cancelled || !payload?.runs || !Array.isArray(payload.runs)) return;
-        const autoRuns = payload.runs.filter(
-          (run: any) =>
-            (run.trigger || run.auto_trigger || run.autoTrigger) === "servicenow_transformer"
-        );
+        const autoRuns = payload.runs.filter((run: any) => {
+          const trigger = run.trigger || run.auto_trigger || run.autoTrigger;
+          return typeof trigger === "string" && trigger.startsWith("servicenow_");
+        });
         if (!autoRuns.length) return;
         const latest = autoRuns[autoRuns.length - 1];
         const traceId: string | undefined = latest.trace_id || latest.traceId || undefined;
@@ -376,9 +376,22 @@ export default function Home() {
           setSharedState(shared);
         }
         setEvents(latestEvents);
+        const contextAny = context as Record<string, any> | null;
+        const transformerCtx = contextAny?.transformer as Record<string, unknown> | undefined;
+        const postgresCtx =
+          (contextAny?.postgres as Record<string, unknown> | undefined) ||
+          (contextAny?.postgres_task as Record<string, unknown> | undefined);
+        const incidentId =
+          safeString(contextAny?.["incident_number"]) ||
+          safeString(transformerCtx?.["incident_number"]) ||
+          safeString(postgresCtx?.["incident_number"]);
+        const description =
+          safeString(contextAny?.["short_description"]) ||
+          safeString(transformerCtx?.["short_description"]) ||
+          safeString(postgresCtx?.["short_description"]);
         showToast({
-          incident: safeString(context?.["incident_number"]),
-          description: safeString(context?.["short_description"]),
+          incident: incidentId,
+          description,
           traceId,
           timestamp: latest.ts ? new Date(latest.ts * 1000) : new Date(),
         });

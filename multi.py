@@ -330,6 +330,12 @@ POSTGRES_ACTION_KEYWORDS = (
     "remove",
 )
 POSTGRES_CONTEXT_KEYWORDS = ("postgres", "postgresql", "database", "table", "sql")
+POSTGRES_FIELD_ALIASES = {
+    "start date": "hire_date",
+    "employee id": "employee_id",
+    "table": "table",
+    "table name": "table",
+}
 
 TOOL_USAGE_GUIDANCE = (
     "\nTool usage:\n"
@@ -2161,6 +2167,84 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "extracted_locations": extracted_locations,
         }
 
+    POSTGRES_KV_PATTERN = re.compile(r"(?P<label>[A-Za-z][\w\s/.-]{1,40})\s*[:\-]\s*(?P<value>[^\n\r]+)")
+    POSTGRES_TABLE_PATTERNS = [
+        re.compile(r"(?:insert|add)\s+(?:a\s+new\s+record\s+)?(?:into|to)\s+(?:the\s+)?([A-Za-z_][\w]*)\s+table", re.IGNORECASE),
+        re.compile(r"(?:update|delete)\s+(?:records?\s+)?(?:from|in)\s+(?:the\s+)?([A-Za-z_][\w]*)\s+table", re.IGNORECASE),
+        re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([A-Za-z_][\w]*)", re.IGNORECASE),
+        re.compile(r"\b([A-Za-z_][\w]*)\s+table\b", re.IGNORECASE),
+    ]
+    POSTGRES_NOISE_TOKENS = ("execution agent", "raw output", "highlights")
+
+    def _normalize_postgres_label(label: str) -> str:
+        cleaned = re.sub(r"[^a-z0-9]+", " ", label.lower()).strip()
+        return cleaned
+
+    def _label_to_column(label: str) -> Optional[str]:
+        normalized = _normalize_postgres_label(label)
+        if not normalized:
+            return None
+        slug = normalized.replace(" ", "_")
+        slug = re.sub(r"[^a-z0-9_]", "", slug)
+        return slug or None
+
+    def _clean_postgres_value(value: str) -> str:
+        snippet = value.strip()
+        line = snippet.splitlines()[0].strip()
+        line = line.rstrip(",.; ")
+        lowered = line.lower()
+        for noise in POSTGRES_NOISE_TOKENS:
+            idx = lowered.find(noise)
+            if idx != -1:
+                line = line[:idx].rstrip(",.; ")
+                break
+        return line.strip()
+
+    def _extract_postgres_fields(text: str) -> Tuple[Dict[str, str], Optional[str]]:
+        values: Dict[str, str] = {}
+        explicit_table: Optional[str] = None
+        for match in POSTGRES_KV_PATTERN.finditer(text):
+            raw_label = match.group("label")
+            normalized = _normalize_postgres_label(raw_label)
+            alias = POSTGRES_FIELD_ALIASES.get(normalized)
+            if not alias:
+                if "table" in normalized:
+                    alias = "table"
+                else:
+                    alias = _label_to_column(raw_label)
+            if not alias:
+                continue
+            val = _clean_postgres_value(match.group("value"))
+            if not val:
+                continue
+            if alias == "table":
+                explicit_table = re.sub(r"[^A-Za-z0-9_]", "", val)
+            else:
+                values[alias] = val
+        return values, explicit_table
+
+    def _extract_postgres_table(text: str, explicit: Optional[str]) -> Optional[str]:
+        if explicit:
+            cleaned = explicit.strip(" '\"`")
+            return cleaned or None
+        for regex in POSTGRES_TABLE_PATTERNS:
+            match = regex.search(text)
+            if match:
+                candidate = match.group(1).strip(" '\"`")
+                candidate = re.sub(r"[^A-Za-z0-9_]", "", candidate)
+                if candidate:
+                    return candidate
+        return None
+
+    def _detect_postgres_action(text: str) -> Optional[str]:
+        lowered = text.lower()
+        if "create table" in lowered:
+            return "create table"
+        for token in POSTGRES_ACTION_KEYWORDS:
+            if token in lowered:
+                return token
+        return None
+
     def build_transformer_prompt(record: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         if not isinstance(record, dict):
             return None
@@ -2268,10 +2352,59 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         )
         return prompt, structured
 
+    def build_postgres_prompt(record: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
+        if not isinstance(record, dict):
+            return None
+        short = pick_value(record, "short_description") or ""
+        desc = pick_value(record, "description") or ""
+        text_blob = "\n".join(part for part in (short, desc) if part).strip()
+        if not text_blob:
+            return None
+        lowered = text_blob.lower()
+        if not any(keyword in lowered for keyword in POSTGRES_CONTEXT_KEYWORDS):
+            return None
+        action = _detect_postgres_action(text_blob)
+        if not action:
+            return None
+        parsed_fields, explicit_table = _extract_postgres_fields(text_blob)
+        table_name = _extract_postgres_table(text_blob, explicit_table)
+        incident_number = pick_value(record, "number", "sys_id") or "untracked"
+        snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
+        structured = {
+            "incident_number": incident_number,
+            "action": action,
+            "table": table_name,
+            "fields": parsed_fields,
+            "short_description": short,
+            "description": desc,
+        }
+        summary_lines = [
+            f"ServiceNow incident {incident_number} requests a Postgres operation.",
+            f"Action detected: {action}",
+            f"Short description: {short or '—'}",
+            "Description:",
+            desc or "—",
+        ]
+        if table_name:
+            summary_lines.append(f"Target table: {table_name}")
+        if parsed_fields:
+            summary_lines.append("Field values supplied:")
+            for key, value in parsed_fields.items():
+                summary_lines.append(f"- {key}: {value}")
+        instructions = (
+            "Execute this task using the Postgres MCP tools:\n"
+            "1. Use `postgres.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
+            "2. Use `postgres.query` to verify the change (e.g., SELECT the affected row).\n"
+            "3. Report tool outputs referencing the incident number."
+        )
+        question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
+        return question, structured
+
     def trigger_auto_run(
         question: str,
         context: Optional[Dict[str, Any]],
         client_run_id: Optional[str] = None,
+        auto_trigger_label: str = "servicenow_transformer",
     ) -> str:
         import urllib.request
 
@@ -2283,7 +2416,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 "question": question,
                 "dry_run": default_mock,
                 "skip_tests": True,
-                "auto_trigger": "servicenow_transformer",
+                "auto_trigger": auto_trigger_label,
                 "client_run_id": run_client_id,
             }
             if context:
@@ -2468,10 +2601,21 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     webhook_events.append(entry)
                     if auto_run_enabled:
                         record = extract_record(entry) or {}
+                        prompt_data: Optional[Tuple[str, Dict[str, Any]]] = None
+                        context_key = ""
+                        auto_label = "servicenow_transformer"
                         prompt_data = build_transformer_prompt(record)
                         if prompt_data:
+                            context_key = "transformer"
+                        else:
+                            pg_prompt = build_postgres_prompt(record)
+                            if pg_prompt:
+                                prompt_data = pg_prompt
+                                context_key = "postgres"
+                                auto_label = "servicenow_postgres"
+                        if prompt_data and context_key:
                             question, derived_fields = prompt_data
-                            entry["transformer_details"] = derived_fields
+                            entry[f"{context_key}_details"] = derived_fields
                             auto_client_id: Optional[str] = None
                             incident_key = ""
                             number = record.get("number")
@@ -2482,14 +2626,16 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                 if isinstance(sys_id, str) and sys_id.strip():
                                     incident_key = sys_id.strip()
                             if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
+                                context_payload = {
+                                    context_key: derived_fields,
+                                    "source_incident": incident_key
+                                    or derived_fields.get("incident_number")
+                                    or "untracked",
+                                }
                                 auto_client_id = trigger_auto_run(
                                     question,
-                                    {
-                                        "transformer": derived_fields,
-                                        "source_incident": incident_key
-                                        or derived_fields.get("incident_number")
-                                        or "untracked",
-                                    },
+                                    context_payload,
+                                    auto_trigger_label=auto_label,
                                 )
                             if auto_client_id:
                                 entry["auto_run_client_id"] = auto_client_id
