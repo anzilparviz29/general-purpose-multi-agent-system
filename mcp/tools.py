@@ -274,7 +274,7 @@ def register_postgres(server: MCPServer) -> None:
         or ""
     ).strip()
     host = (os.getenv("POSTGRES_HOST") or "127.0.0.1").strip()
-    port_raw = (os.getenv("POSTGRES_PORT") or "5432").strip()
+    port_raw = os.getenv("POSTGRES_PORT").strip()
     user = (os.getenv("POSTGRES_USER") or "").strip()
     password = (os.getenv("POSTGRES_PASSWORD") or "").strip()
     default_db = (os.getenv("POSTGRES_DB") or os.getenv("POSTGRES_DATABASE") or "postgres").strip()
@@ -474,6 +474,272 @@ def register_postgres(server: MCPServer) -> None:
                     "database": {
                         "type": "string",
                         "description": "Override database name (defaults to POSTGRES_DB).",
+                    },
+                },
+            },
+            handler=execute_handler,
+        )
+    )
+
+
+def register_mysql(server: MCPServer) -> None:
+    """Expose simple MySQL SQL execution tools for admin and CRUD operations."""
+
+    dsn = (os.getenv("MYSQL_DSN") or os.getenv("MYSQL_URL") or "").strip()
+    host = (os.getenv("MYSQL_HOST") or "127.0.0.1").strip()
+    port_raw = (os.getenv("MYSQL_PORT") or "").strip()
+    user = (os.getenv("MYSQL_USER") or os.getenv("MYSQL_USERNAME") or "").strip()
+    password = (os.getenv("MYSQL_PASSWORD") or "").strip()
+    default_db = (os.getenv("MYSQL_DB") or os.getenv("MYSQL_DATABASE") or "").strip()
+    connect_timeout_raw = (os.getenv("MYSQL_CONNECT_TIMEOUT") or "").strip()
+    ssl_ca = (os.getenv("MYSQL_SSL_CA") or "").strip()
+    ssl_cert = (os.getenv("MYSQL_SSL_CERT") or "").strip()
+    ssl_key = (os.getenv("MYSQL_SSL_KEY") or "").strip()
+
+    if not dsn and not user:
+        # Without a DSN or explicit credentials, skip registration.
+        return
+
+    mysql_connector: Optional[Any]
+    mysql_import_error: Optional[str] = None
+    try:
+        import mysql.connector  # type: ignore[import]
+
+        mysql_connector = mysql.connector
+    except ModuleNotFoundError as exc:  # pragma: no cover - optional dependency
+        mysql_connector = None
+        mysql_import_error = str(exc)
+
+    def _parse_port(value: str) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 3306
+
+    def _parse_timeout(value: str) -> Optional[int]:
+        try:
+            timeout = int(value)
+            return timeout if timeout > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    port = _parse_port(port_raw)
+    connect_timeout = _parse_timeout(connect_timeout_raw)
+
+    def _kwargs_from_dsn(url: str) -> Dict[str, Any]:
+        if not url:
+            return {}
+        try:
+            from urllib.parse import unquote, urlparse
+        except Exception:
+            return {}
+        try:
+            parsed = urlparse(url)
+        except Exception:
+            return {}
+        opts: Dict[str, Any] = {}
+        if parsed.username:
+            opts["user"] = unquote(parsed.username)
+        if parsed.password:
+            opts["password"] = unquote(parsed.password)
+        if parsed.hostname:
+            opts["host"] = parsed.hostname
+        if parsed.port:
+            opts["port"] = parsed.port
+        path = parsed.path.lstrip("/") if parsed.path else ""
+        if path:
+            opts["database"] = path
+        return opts
+
+    def _connect(target_db: Optional[str]) -> Any:
+        if mysql_connector is None:
+            raise RuntimeError(
+                "mysql-connector-python is not installed. Install it via 'pip install mysql-connector-python'"
+                + (f" ({mysql_import_error})" if mysql_import_error else "")
+            )
+        conn_kwargs: Dict[str, Any] = {}
+        if dsn:
+            conn_kwargs.update(_kwargs_from_dsn(dsn))
+        else:
+            conn_kwargs.update(
+                {
+                    "host": host or "127.0.0.1",
+                    "port": port,
+                    "user": user,
+                }
+            )
+            if password:
+                conn_kwargs["password"] = password
+        db_name = (target_db or default_db).strip() if (target_db or default_db) else ""
+        if db_name:
+            conn_kwargs["database"] = db_name
+        if connect_timeout:
+            conn_kwargs["connection_timeout"] = connect_timeout
+        ssl_params = {"ssl_ca": ssl_ca, "ssl_cert": ssl_cert, "ssl_key": ssl_key}
+        for key, value in list(ssl_params.items()):
+            if not value:
+                ssl_params.pop(key, None)
+        conn_kwargs.update(ssl_params)
+        conn = mysql_connector.connect(**conn_kwargs)
+        conn.autocommit = True
+        return conn
+
+    def _normalize_params(raw: Any) -> Optional[Union[Sequence[Any], Dict[str, Any]]]:
+        if raw is None:
+            return None
+        if isinstance(raw, dict):
+            return raw
+        if isinstance(raw, (list, tuple)):
+            return list(raw)
+        raise ValueError("MySQL tools expect 'params' to be an array or object.")
+
+    def _jsonify_value(value: Any) -> Any:
+        if value is None or isinstance(value, (bool, int, float, str)):
+            return value
+        if isinstance(value, Decimal):
+            return str(value)
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        if isinstance(value, time):
+            return value.isoformat()
+        if isinstance(value, uuid.UUID):
+            return str(value)
+        if isinstance(value, bytes):
+            try:
+                return value.decode("utf-8")
+            except UnicodeDecodeError:
+                return base64.b64encode(value).decode("ascii")
+        return str(value)
+
+    def _jsonify_row(row: Dict[str, Any]) -> Dict[str, Any]:
+        return {key: _jsonify_value(val) for key, val in row.items()}
+
+    def query_handler(payload: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        sql = payload.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("MySQL query tool requires non-empty string 'sql'.")
+        params = _normalize_params(payload.get("params"))
+        target_db = payload.get("database")
+        max_rows_raw = payload.get("max_rows", 200)
+        timeout_sql = payload.get("statement_timeout_ms")
+
+        try:
+            max_rows = int(max_rows_raw)
+        except (TypeError, ValueError):
+            raise ValueError("MySQL query 'max_rows' must be an integer.") from None
+        if max_rows < 1:
+            raise ValueError("MySQL query 'max_rows' must be >= 1.")
+
+        conn = _connect(target_db)
+        active_db = target_db or getattr(conn, "database", None) or default_db or None
+        cursor = conn.cursor(dictionary=True)
+        try:
+            if timeout_sql is not None:
+                try:
+                    timeout_int = int(timeout_sql)
+                except (TypeError, ValueError):
+                    raise ValueError(
+                        "MySQL query 'statement_timeout_ms' must be an integer."
+                    ) from None
+                cursor.execute("SET SESSION MAX_EXECUTION_TIME = %s", (max(timeout_int, 1),))
+            cursor.execute(sql, params)
+            rows = cursor.fetchmany(max_rows + 1)
+            has_more = len(rows) > max_rows
+            if has_more:
+                rows = rows[:max_rows]
+            column_names = list(cursor.column_names or [])
+        finally:
+            cursor.close()
+            conn.close()
+
+        return {
+            "tool": ctx.tool_name,
+            "database": active_db,
+            "columns": column_names,
+            "row_count": len(rows),
+            "has_more": has_more,
+            "rows": [_jsonify_row(row) for row in rows],
+        }
+
+    def execute_handler(payload: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        sql = payload.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("MySQL execute tool requires non-empty string 'sql'.")
+        params = _normalize_params(payload.get("params"))
+        target_db = payload.get("database")
+
+        conn = _connect(target_db)
+        active_db = target_db or getattr(conn, "database", None) or default_db or None
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(sql, params)
+            returning_rows: List[Dict[str, Any]] = []
+            if getattr(cursor, "with_rows", False):
+                returning_rows = [_jsonify_row(row) for row in cursor.fetchall()]
+            rowcount = cursor.rowcount if cursor.rowcount != -1 else None
+            try:
+                status = conn.info()
+            except Exception:
+                status = None
+            last_insert_id = cursor.lastrowid if cursor.lastrowid is not None else None
+        finally:
+            cursor.close()
+            conn.close()
+
+        return {
+            "tool": ctx.tool_name,
+            "database": active_db,
+            "status": status or (f"{rowcount} rows affected" if rowcount is not None else None),
+            "row_count": rowcount,
+            "last_insert_id": last_insert_id,
+            "returning": returning_rows,
+        }
+
+    server.register_tool(
+        RegisteredTool(
+            name="mysql.query",
+            description="Run a SELECT or other read-only statement against MySQL.",
+            schema={
+                "type": "object",
+                "required": ["sql"],
+                "properties": {
+                    "sql": {"type": "string", "description": "SQL statement to execute."},
+                    "params": {
+                        "description": "Optional positional array or named object parameters.",
+                    },
+                    "database": {
+                        "type": "string",
+                        "description": "Override database name (defaults to MYSQL_DB).",
+                    },
+                    "max_rows": {
+                        "type": "number",
+                        "description": "Maximum rows to return (default 200).",
+                    },
+                    "statement_timeout_ms": {
+                        "type": "number",
+                        "description": "Optional MAX_EXECUTION_TIME in milliseconds.",
+                    },
+                },
+            },
+            handler=query_handler,
+        )
+    )
+
+    server.register_tool(
+        RegisteredTool(
+            name="mysql.execute",
+            description="Execute INSERT/UPDATE/DDL statements against MySQL.",
+            schema={
+                "type": "object",
+                "required": ["sql"],
+                "properties": {
+                    "sql": {"type": "string", "description": "SQL statement to execute."},
+                    "params": {
+                        "description": "Optional positional array or named object parameters.",
+                    },
+                    "database": {
+                        "type": "string",
+                        "description": "Override database name (defaults to MYSQL_DB).",
                     },
                 },
             },
@@ -1109,5 +1375,6 @@ def bootstrap_default_tools(server: MCPServer | None = None) -> MCPServer:
     register_openweather(srv)
     register_elasticsearch(srv)
     register_postgres(srv)
+    register_mysql(srv)
     register_servicenow(srv)
     return srv

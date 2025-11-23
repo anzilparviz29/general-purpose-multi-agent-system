@@ -330,6 +330,8 @@ POSTGRES_ACTION_KEYWORDS = (
     "remove",
 )
 POSTGRES_CONTEXT_KEYWORDS = ("postgres", "postgresql", "database", "table", "sql")
+MYSQL_ACTION_KEYWORDS = POSTGRES_ACTION_KEYWORDS
+MYSQL_CONTEXT_KEYWORDS = ("mysql", "mariadb", "maria db")
 POSTGRES_FIELD_ALIASES = {
     "start date": "hire_date",
     "employee id": "employee_id",
@@ -345,8 +347,9 @@ TOOL_USAGE_GUIDANCE = (
     "- After the orchestrator calls the tools, results appear in shared_state as "
     "`\"<Role>_tool_results\"`.\n"
     "- When you request tools, do not finalize your answer; wait for the rerun with results.\n"
-    "- When a task mentions databases, SQL, or Postgres you MUST call the relevant MCP tools "
-    "(e.g., `postgres.execute`, `postgres.query`) instead of only replying with example SQL.\n"
+    "- When a task mentions databases, SQL, Postgres, or MySQL you MUST call the relevant MCP tools "
+    "(e.g., `postgres.execute`, `postgres.query`, `mysql.execute`, `mysql.query`) instead of only "
+    "replying with example SQL.\n"
     "- Prefer tool calls whenever they can actually perform the requested work rather than "
     "describing what the user should do manually.\n"
 )
@@ -1690,11 +1693,22 @@ def build_task_from_inputs(
         if not text:
             return False
         lowered = text.lower()
+        if any(keyword in lowered for keyword in MYSQL_CONTEXT_KEYWORDS):
+            return False
         if not any(keyword in lowered for keyword in POSTGRES_CONTEXT_KEYWORDS):
             return False
         return any(action in lowered for action in POSTGRES_ACTION_KEYWORDS)
 
+    def _needs_mysql_tool(text: Optional[str]) -> bool:
+        if not text:
+            return False
+        lowered = text.lower()
+        if not any(keyword in lowered for keyword in MYSQL_CONTEXT_KEYWORDS):
+            return False
+        return any(action in lowered for action in MYSQL_ACTION_KEYWORDS)
+
     needs_postgres_tool = _needs_postgres_tool(question)
+    needs_mysql_tool = _needs_mysql_tool(question)
 
     if question:
         base_task["title"] = f"Answer user question"
@@ -1708,15 +1722,25 @@ def build_task_from_inputs(
             "Final response answers the question and cites sources if claims need support.",
             "Reviewer approves or requests rework.",
         ]
+        tool_hints: Dict[str, Any] = base_task.get("tool_hints", {})
         if needs_postgres_tool:
             base_task["requirements"].append(
                 "Use the Postgres MCP tools (postgres.execute/postgres.query) to run the SQL and "
                 "confirm results instead of describing hypothetical statements."
             )
-            base_task["tool_hints"] = {
-                "postgres_mcp_required": True,
-                "note": "The user expects actual database changes via MCP, not sample SQL.",
-            }
+            tool_hints["postgres_mcp_required"] = True
+        if needs_mysql_tool:
+            base_task["requirements"].append(
+                "Use the MySQL MCP tools (mysql.execute/mysql.query) to run the SQL and confirm the "
+                "results instead of providing hypothetical statements."
+            )
+            tool_hints["mysql_mcp_required"] = True
+        if tool_hints:
+            tool_hints.setdefault(
+                "note",
+                "The user expects actual database changes via MCP, not sample SQL.",
+            )
+            base_task["tool_hints"] = tool_hints
     if project_config.name:
         base_task["project_name"] = project_config.name
     if project_config.charter:

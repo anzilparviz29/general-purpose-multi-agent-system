@@ -1,17 +1,18 @@
 services:
-  postgres:
-    image: postgres:15
-    container_name: multi-postgres
+  mysql:
+    image: mysql:8.0
+    container_name: multi-mysql
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: multi
+      MYSQL_USER: multi
+      MYSQL_PASSWORD: multi
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - mysql-data:/var/lib/mysql
 
 volumes:
-  postgres-data:
-    name: multi-postgres-data
+  mysql-data:
+    name: multi-mysql-data
