@@ -2824,12 +2824,16 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                 if isinstance(sys_id, str) and sys_id.strip():
                                     incident_key = sys_id.strip()
                             if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
-                                context_payload = {
-                                    context_key: derived_fields,
-                                    "source_incident": incident_key
-                                    or derived_fields.get("incident_number")
-                                    or "untracked",
-                                }
+                                if context_key == "mysql":
+                                    # Run the orchestrator exactly like a manual prompt: just feed the description.
+                                    context_payload = None
+                                else:
+                                    context_payload = {
+                                        context_key: derived_fields,
+                                        "source_incident": incident_key
+                                        or derived_fields.get("incident_number")
+                                        or "untracked",
+                                    }
                                 auto_client_id = trigger_auto_run(
                                     question,
                                     context_payload,
