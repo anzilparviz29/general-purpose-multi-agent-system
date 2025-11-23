@@ -381,14 +381,17 @@ export default function Home() {
         const postgresCtx =
           (contextAny?.postgres as Record<string, unknown> | undefined) ||
           (contextAny?.postgres_task as Record<string, unknown> | undefined);
+        const mysqlCtx = contextAny?.mysql as Record<string, unknown> | undefined;
         const incidentId =
           safeString(contextAny?.["incident_number"]) ||
           safeString(transformerCtx?.["incident_number"]) ||
-          safeString(postgresCtx?.["incident_number"]);
+          safeString(postgresCtx?.["incident_number"]) ||
+          safeString(mysqlCtx?.["incident_number"]);
         const description =
           safeString(contextAny?.["short_description"]) ||
           safeString(transformerCtx?.["short_description"]) ||
-          safeString(postgresCtx?.["short_description"]);
+          safeString(postgresCtx?.["short_description"]) ||
+          safeString(mysqlCtx?.["short_description"]);
         showToast({
           incident: incidentId,
           description,

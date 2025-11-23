@@ -332,7 +332,7 @@ POSTGRES_ACTION_KEYWORDS = (
 POSTGRES_CONTEXT_KEYWORDS = ("postgres", "postgresql", "database", "table", "sql")
 MYSQL_ACTION_KEYWORDS = POSTGRES_ACTION_KEYWORDS
 MYSQL_CONTEXT_KEYWORDS = ("mysql", "mariadb", "maria db")
-POSTGRES_FIELD_ALIASES = {
+SQL_FIELD_ALIASES = {
     "start date": "hire_date",
     "employee id": "employee_id",
     "table": "table",
@@ -1693,8 +1693,6 @@ def build_task_from_inputs(
         if not text:
             return False
         lowered = text.lower()
-        if any(keyword in lowered for keyword in MYSQL_CONTEXT_KEYWORDS):
-            return False
         if not any(keyword in lowered for keyword in POSTGRES_CONTEXT_KEYWORDS):
             return False
         return any(action in lowered for action in POSTGRES_ACTION_KEYWORDS)
@@ -2191,46 +2189,46 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "extracted_locations": extracted_locations,
         }
 
-    POSTGRES_KV_PATTERN = re.compile(r"(?P<label>[A-Za-z][\w\s/.-]{1,40})\s*[:\-]\s*(?P<value>[^\n\r]+)")
-    POSTGRES_TABLE_PATTERNS = [
+    SQL_KV_PATTERN = re.compile(r"(?P<label>[A-Za-z][\w\s/.-]{1,40})\s*[:\-]\s*(?P<value>[^\n\r]+)")
+    SQL_TABLE_PATTERNS = [
         re.compile(r"(?:insert|add)\s+(?:a\s+new\s+record\s+)?(?:into|to)\s+(?:the\s+)?([A-Za-z_][\w]*)\s+table", re.IGNORECASE),
         re.compile(r"(?:update|delete)\s+(?:records?\s+)?(?:from|in)\s+(?:the\s+)?([A-Za-z_][\w]*)\s+table", re.IGNORECASE),
         re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?([A-Za-z_][\w]*)", re.IGNORECASE),
         re.compile(r"\b([A-Za-z_][\w]*)\s+table\b", re.IGNORECASE),
     ]
-    POSTGRES_NOISE_TOKENS = ("execution agent", "raw output", "highlights")
+    SQL_NOISE_TOKENS = ("execution agent", "raw output", "highlights")
 
-    def _normalize_postgres_label(label: str) -> str:
+    def _normalize_sql_label(label: str) -> str:
         cleaned = re.sub(r"[^a-z0-9]+", " ", label.lower()).strip()
         return cleaned
 
     def _label_to_column(label: str) -> Optional[str]:
-        normalized = _normalize_postgres_label(label)
+        normalized = _normalize_sql_label(label)
         if not normalized:
             return None
         slug = normalized.replace(" ", "_")
         slug = re.sub(r"[^a-z0-9_]", "", slug)
         return slug or None
 
-    def _clean_postgres_value(value: str) -> str:
+    def _clean_sql_value(value: str) -> str:
         snippet = value.strip()
         line = snippet.splitlines()[0].strip()
         line = line.rstrip(",.; ")
         lowered = line.lower()
-        for noise in POSTGRES_NOISE_TOKENS:
+        for noise in SQL_NOISE_TOKENS:
             idx = lowered.find(noise)
             if idx != -1:
                 line = line[:idx].rstrip(",.; ")
                 break
         return line.strip()
 
-    def _extract_postgres_fields(text: str) -> Tuple[Dict[str, str], Optional[str]]:
+    def _extract_sql_fields(text: str) -> Tuple[Dict[str, str], Optional[str]]:
         values: Dict[str, str] = {}
         explicit_table: Optional[str] = None
-        for match in POSTGRES_KV_PATTERN.finditer(text):
+        for match in SQL_KV_PATTERN.finditer(text):
             raw_label = match.group("label")
-            normalized = _normalize_postgres_label(raw_label)
-            alias = POSTGRES_FIELD_ALIASES.get(normalized)
+            normalized = _normalize_sql_label(raw_label)
+            alias = SQL_FIELD_ALIASES.get(normalized)
             if not alias:
                 if "table" in normalized:
                     alias = "table"
@@ -2238,7 +2236,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     alias = _label_to_column(raw_label)
             if not alias:
                 continue
-            val = _clean_postgres_value(match.group("value"))
+            val = _clean_sql_value(match.group("value"))
             if not val:
                 continue
             if alias == "table":
@@ -2247,11 +2245,11 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 values[alias] = val
         return values, explicit_table
 
-    def _extract_postgres_table(text: str, explicit: Optional[str]) -> Optional[str]:
+    def _extract_sql_table(text: str, explicit: Optional[str]) -> Optional[str]:
         if explicit:
             cleaned = explicit.strip(" '\"`")
             return cleaned or None
-        for regex in POSTGRES_TABLE_PATTERNS:
+        for regex in SQL_TABLE_PATTERNS:
             match = regex.search(text)
             if match:
                 candidate = match.group(1).strip(" '\"`")
@@ -2260,11 +2258,11 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     return candidate
         return None
 
-    def _detect_postgres_action(text: str) -> Optional[str]:
+    def _detect_sql_action(text: str, keywords: Iterable[str]) -> Optional[str]:
         lowered = text.lower()
         if "create table" in lowered:
             return "create table"
-        for token in POSTGRES_ACTION_KEYWORDS:
+        for token in keywords:
             if token in lowered:
                 return token
         return None
@@ -2387,11 +2385,11 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         lowered = text_blob.lower()
         if not any(keyword in lowered for keyword in POSTGRES_CONTEXT_KEYWORDS):
             return None
-        action = _detect_postgres_action(text_blob)
+        action = _detect_sql_action(text_blob, POSTGRES_ACTION_KEYWORDS)
         if not action:
             return None
-        parsed_fields, explicit_table = _extract_postgres_fields(text_blob)
-        table_name = _extract_postgres_table(text_blob, explicit_table)
+        parsed_fields, explicit_table = _extract_sql_fields(text_blob)
+        table_name = _extract_sql_table(text_blob, explicit_table)
         incident_number = pick_value(record, "number", "sys_id") or "untracked"
         snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
         structured = {
@@ -2419,6 +2417,54 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "Execute this task using the Postgres MCP tools:\n"
             "1. Use `postgres.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
             "2. Use `postgres.query` to verify the change (e.g., SELECT the affected row).\n"
+            "3. Report tool outputs referencing the incident number."
+        )
+        question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
+        return question, structured
+
+    def build_mysql_prompt(record: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
+        if not isinstance(record, dict):
+            return None
+        short = pick_value(record, "short_description") or ""
+        desc = pick_value(record, "description") or ""
+        text_blob = "\n".join(part for part in (short, desc) if part).strip()
+        if not text_blob:
+            return None
+        lowered = text_blob.lower()
+        if not any(keyword in lowered for keyword in MYSQL_CONTEXT_KEYWORDS):
+            return None
+        action = _detect_sql_action(text_blob, MYSQL_ACTION_KEYWORDS)
+        if not action:
+            return None
+        parsed_fields, explicit_table = _extract_sql_fields(text_blob)
+        table_name = _extract_sql_table(text_blob, explicit_table)
+        incident_number = pick_value(record, "number", "sys_id") or "untracked"
+        snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
+        structured = {
+            "incident_number": incident_number,
+            "action": action,
+            "table": table_name,
+            "fields": parsed_fields,
+            "short_description": short,
+            "description": desc,
+        }
+        summary_lines = [
+            f"ServiceNow incident {incident_number} requests a MySQL operation.",
+            f"Action detected: {action}",
+            f"Short description: {short or '—'}",
+            "Description:",
+            desc or "—",
+        ]
+        if table_name:
+            summary_lines.append(f"Target table: {table_name}")
+        if parsed_fields:
+            summary_lines.append("Field values supplied:")
+            for key, value in parsed_fields.items():
+                summary_lines.append(f"- {key}: {value}")
+        instructions = (
+            "Execute this task using the MySQL MCP tools:\n"
+            "1. Use `mysql.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
+            "2. Use `mysql.query` to verify the change (e.g., SELECT the affected row).\n"
             "3. Report tool outputs referencing the incident number."
         )
         question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
@@ -2455,7 +2501,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             try:
                 with urllib.request.urlopen(req, timeout=30) as resp:
                     resp.read()
-                print("[SERVER] Auto-triggered orchestrator run for FPL transformer incident.")
+                print(f"[SERVER] Auto-triggered orchestrator run ({auto_trigger_label}).")
             except Exception as exc:  # noqa: BLE001
                 print(f"[SERVER] Auto-run orchestrator failed: {exc}")
 
@@ -2632,11 +2678,17 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         if prompt_data:
                             context_key = "transformer"
                         else:
-                            pg_prompt = build_postgres_prompt(record)
-                            if pg_prompt:
-                                prompt_data = pg_prompt
-                                context_key = "postgres"
-                                auto_label = "servicenow_postgres"
+                            mysql_prompt = build_mysql_prompt(record)
+                            if mysql_prompt:
+                                prompt_data = mysql_prompt
+                                context_key = "mysql"
+                                auto_label = "servicenow_mysql"
+                            else:
+                                pg_prompt = build_postgres_prompt(record)
+                                if pg_prompt:
+                                    prompt_data = pg_prompt
+                                    context_key = "postgres"
+                                    auto_label = "servicenow_postgres"
                         if prompt_data and context_key:
                             question, derived_fields = prompt_data
                             entry[f"{context_key}_details"] = derived_fields
