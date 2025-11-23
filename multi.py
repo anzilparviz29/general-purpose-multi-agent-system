@@ -2529,7 +2529,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "2. Use `postgres.query` to verify the change (e.g., SELECT the affected row).\n"
             "3. Report tool outputs referencing the incident number."
         )
-        natural_prompt = text_blob or short or desc or ""
+        natural_prompt = desc or text_blob or short
         if not natural_prompt:
             natural_prompt = (
                 f"Handle ServiceNow incident {incident_number} with MySQL tools. "
