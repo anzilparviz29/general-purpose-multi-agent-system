@@ -159,7 +159,7 @@ export default function AgentPromptsPage() {
         <div className="brand">
         
           <div>
-            <strong>Multi-Agent Workspace</strong>
+            <strong>Kyndryl AI Accelerator (VESA)</strong>
             <span>Agent configuration</span>
           </div>
         </div>

@@ -996,7 +996,7 @@ export default function Home() {
          
           <div>
           
-            <span>Multi-Agent Workspace</span>
+            <span>Kyndryl AI Accelerator (VESA)e</span>
           </div>
         </div>
         <nav className="nav-links">
