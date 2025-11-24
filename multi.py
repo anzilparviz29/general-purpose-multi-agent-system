@@ -1993,11 +1993,17 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 total_resolution += 1
             else:
                 total_assign += 1
+
+            # Prefer the ServiceNow inserted_at/updated timestamps to place bars on the correct date.
+            inserted_raw = pick_value(record, "inserted_at")
             updated_raw = pick_value(record, "sys_updated_on")
+            parsed_inserted = parse_servicenow_timestamp(inserted_raw) if inserted_raw else None
             parsed_updated = parse_servicenow_timestamp(updated_raw) if updated_raw else None
             if parsed_updated:
                 last_updated_ticket = parsed_updated if last_updated_ticket is None else max(last_updated_ticket, parsed_updated)
-            day = datetime.fromtimestamp(ts, tz=timezone.utc).date()
+
+            day_dt = parsed_inserted or (datetime.fromtimestamp(ts, tz=timezone.utc))
+            day = day_dt.date()
             if day < cutoff_date:
                 continue
             key = day.isoformat()
