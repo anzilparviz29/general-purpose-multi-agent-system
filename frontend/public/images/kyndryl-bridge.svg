@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220" role="img" aria-label="kyndryl bridge">
+  <defs>
+    <style>
+      .kb-left { fill: #ef4b2b; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 130px; font-weight: 500; }
+      .kb-right { fill: #1c6f7a; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 130px; font-weight: 500; }
+    </style>
+  </defs>
+  <rect width="900" height="220" fill="transparent"/>
+  <text class="kb-left" x="24" y="156">kyndryl</text>
+  <text class="kb-right" x="470" y="156">bridge</text>
+  <path d="M445 132c38-20 110-30 168-26s104 26 156 34 96-12 128-26" fill="none" stroke="#1c6f7a" stroke-width="12" stroke-linecap="round"/>
+  <path d="M445 144c40-14 112-22 168-18s104 24 156 30 102-10 134-22" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+</svg>
