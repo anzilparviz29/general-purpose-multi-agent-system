@@ -60,10 +60,35 @@ export default function AutoResolutionDashboard() {
 
   const summary = stats?.summary;
   const history = useMemo(() => (stats?.history ?? []).slice(-14), [stats]);
-  const chartData = history;
-  const hasData = chartData.some(
+  const hasData = history.some(
     (d) => (d.auto_resolution || 0) + (d.auto_assign || 0) > 0
   );
+
+  const fallbackDate = useMemo(() => {
+    const raw =
+      stats?.last_new_ticket_at ||
+      stats?.last_updated_ticket_at ||
+      new Date().toISOString();
+    const safeIso = raw.includes("T") ? raw : `${raw}T00:00:00Z`;
+    return safeIso.slice(0, 10);
+  }, [stats?.last_new_ticket_at, stats?.last_updated_ticket_at]);
+
+  const chartData = useMemo(() => {
+    if (hasData) {
+      return history;
+    }
+    if (summary) {
+      return [
+        {
+          date: fallbackDate,
+          auto_resolution: summary.auto_resolution ?? 0,
+          auto_assign: summary.auto_assign ?? 0,
+        },
+      ];
+    }
+    return [];
+  }, [hasData, history, summary, fallbackDate]);
+
   const maxValue = Math.max(
     1,
     ...chartData.map((day) => (day.auto_resolution || 0) + (day.auto_assign || 0))
