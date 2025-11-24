@@ -59,8 +59,8 @@ export default function AutoResolutionDashboard() {
   }, [fetchStats]);
 
   const summary = stats?.summary;
-  const history = useMemo(() => (stats?.history ?? []).slice(-14), [stats]);
-  const hasData = history.some(
+  const historyRaw = useMemo(() => (stats?.history ?? []).slice(-14), [stats]);
+  const hasData = historyRaw.some(
     (d) => (d.auto_resolution || 0) + (d.auto_assign || 0) > 0
   );
 
@@ -75,9 +75,10 @@ export default function AutoResolutionDashboard() {
 
   const chartData = useMemo(() => {
     if (hasData) {
-      return history;
+      return historyRaw;
     }
     if (summary) {
+      // When no dated buckets come back from the API, surface at least one bar using today's date.
       return [
         {
           date: fallbackDate,
@@ -87,7 +88,7 @@ export default function AutoResolutionDashboard() {
       ];
     }
     return [];
-  }, [hasData, history, summary, fallbackDate]);
+  }, [hasData, historyRaw, summary, fallbackDate]);
 
   const maxValue = Math.max(
     1,
