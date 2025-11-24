@@ -26,7 +26,7 @@ jobs:
           echo "Checking processes on port 8008"
           sudo lsof -i :8008 || true
 
-          echo "Killing any process on port 8008."
+          echo "Killing any process on port 8008"
           PIDS=$(sudo lsof -t -i:8008 || true)
           if [ -n "$PIDS" ]; then
             echo "Killing PIDs: $PIDS"
