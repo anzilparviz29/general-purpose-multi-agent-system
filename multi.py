@@ -2017,6 +2017,23 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             bucket = buckets.get(key, {"auto_resolution": 0, "auto_assign": 0})
             history.append({"date": key, **bucket})
 
+        # If there were incidents but no per-day buckets (e.g., missing inserted_at), synthesize a single day.
+        has_activity = any((item.get("auto_resolution", 0) + item.get("auto_assign", 0)) > 0 for item in history)
+        if not has_activity and (total_resolution + total_assign) > 0:
+            if last_new_ticket:
+                synth_date = datetime.fromtimestamp(last_new_ticket, tz=timezone.utc).date()
+            elif last_updated_ticket:
+                synth_date = last_updated_ticket.date()
+            else:
+                synth_date = datetime.utcnow().date()
+            history = [
+                {
+                    "date": synth_date.isoformat(),
+                    "auto_resolution": total_resolution,
+                    "auto_assign": total_assign,
+                }
+            ]
+
         def format_ts(epoch: Optional[float]) -> Optional[str]:
             if epoch is None:
                 return None
