@@ -1912,7 +1912,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     servicenow_oauth = (os.getenv("SERVICENOW_OAUTH_TOKEN") or "").strip()
     servicenow_username = (os.getenv("SERVICENOW_USERNAME") or "").strip()
     servicenow_password = (os.getenv("SERVICENOW_PASSWORD") or "").strip()
-    auto_run_enabled = False
+    # Enable auto-run by default so ServiceNow webhooks immediately trigger the orchestrator.
+    auto_run_enabled = True
     AUTO_RUN_HISTORY_MAX = 200
     auto_run_incidents: Dict[str, float] = {}
     loopback_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host or "127.0.0.1"

@@ -27,7 +27,7 @@ type ServiceNowEvent = {
   number: string;
   shortDescription: string;
   state: string;
-  priority: string;
+  agentDecision: string;
   receivedAt: Date;
   autoRunClientId?: string;
 };
@@ -65,7 +65,7 @@ export default function Home() {
   const liveFetchRef = useRef(false);
   const seenAutoRunClientsRef = useRef<Set<string>>(new Set());
 
-  const priorityClass = (value: string) => {
+  const decisionClass = (value: string) => {
     if (!value) return "default";
     const token = value.toString().trim().split(/[^\w]/)[0];
     return token ? token.toLowerCase() : "default";
@@ -222,7 +222,10 @@ export default function Home() {
               (record.description as string) ??
               "";
             const state = (record.state as string) ?? "";
-            const priority = (record.priority as string) ?? "";
+            const agentDecision =
+              (record.u_agent_execution_decision as string) ??
+              (record.agent_execution_decision as string) ??
+              "";
             const ts =
               (entry.received_at as number | undefined) ??
               (record.inserted_at as string | number | undefined);
@@ -237,7 +240,7 @@ export default function Home() {
               number,
               shortDescription,
               state,
-              priority,
+              agentDecision,
               receivedAt,
             };
             if (autoRunClientId) {
@@ -435,7 +438,10 @@ export default function Home() {
         const shortDescription =
           (result.short_description as string) ?? (result.description as string) ?? "";
         const state = (result.state as string) ?? "";
-        const priority = (result.priority as string) ?? "";
+        const agentDecision =
+          (result.u_agent_execution_decision as string) ??
+          (result.agent_execution_decision as string) ??
+          "";
         const receivedAt = e.received_at
           ? new Date(e.received_at * 1000)
           : new Date();
@@ -444,7 +450,7 @@ export default function Home() {
           number,
           shortDescription,
           state,
-          priority,
+          agentDecision,
           receivedAt,
         };
       })
@@ -1247,7 +1253,7 @@ export default function Home() {
                   <tr>
                     <th>Number</th>
                     <th>Description</th>
-                    <th>Priority</th>
+                    <th>Agent Execution Decision</th>
                     <th>State</th>
                     <th className="sn-table__time">Received</th>
                   </tr>
@@ -1260,8 +1266,8 @@ export default function Home() {
                         {entry.shortDescription || "—"}
                       </td>
                       <td>
-                        <span className={`sn-chip sn-chip--priority-${priorityClass(entry.priority)}`}>
-                          {entry.priority || "—"}
+                        <span className={`sn-pill sn-pill--state-${decisionClass(entry.agentDecision)}`}>
+                          {entry.agentDecision || "—"}
                         </span>
                       </td>
                       <td>
