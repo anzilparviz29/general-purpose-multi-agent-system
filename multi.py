@@ -2104,10 +2104,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 return policy
         return None
 
-    def mark_auto_trigger(key: str) -> bool:
+    def mark_auto_trigger(key: str, *, allow_repeat: bool = False) -> bool:
         if not key:
             return True
-        if key in auto_run_incidents:
+        if key in auto_run_incidents and not allow_repeat:
             return False
         auto_run_incidents[key] = time.time()
         if len(auto_run_incidents) > AUTO_RUN_HISTORY_MAX:
@@ -3025,7 +3025,11 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                 sys_id = record.get("sys_id")
                                 if isinstance(sys_id, str) and sys_id.strip():
                                     incident_key = sys_id.strip()
-                            if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
+                            decision_raw = pick_value(record, "u_agent_execution_decision") or derived_fields.get(
+                                "approval_decision"
+                            )
+                            allow_repeat = bool(decision_raw)
+                            if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}", allow_repeat=allow_repeat):
                                 context_payload: Optional[Dict[str, Any]] = {
                                     context_key: derived_fields,
                                     "source_incident": incident_key
