@@ -41,7 +41,7 @@ jobs:
           npm ci || npm install
           npm run build
 
-          # Restart PM2 in production (Next.js + Python API via start script)
+          # Restart PM2 in production (Next.js + Python API via start scrip)
         
          
 
