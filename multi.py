@@ -821,10 +821,10 @@ class Agent:
             if not policy or not policy.get("required"):
                 return None
 
-            approver = policy.get("approver") or "Sandeepan Datta"
-            decision_field = policy.get("decision_field") or "u_agent_execution_decision"
-            incident_number = policy.get("incident_number") or policy.get("number")
-            sys_id = policy.get("sys_id") or policy.get("incident_sys_id")
+            approver = policy.get("assigned_to") or "Sandeepan Datta"
+            decision_field = policy.get("u_agent_execution_decision")
+            incident_number = policy.get("number") 
+            sys_id = policy.get("sys_id")
             policy_state["policy"] = policy
 
             if default_server is None:
@@ -867,6 +867,18 @@ class Agent:
                         if num_match or sys_match:
                             record = candidate
                             break
+            # Additional fallback: check auto_context for an embedded ServiceNow record.
+            if not record:
+                auto_ctx = shared_state.get("auto_context")
+                if isinstance(auto_ctx, dict):
+                    for value in auto_ctx.values():
+                        candidate = value
+                        if isinstance(candidate, dict):
+                            num_match = incident_number and str(candidate.get("number", "")).strip() == incident_number
+                            sys_match = sys_id and str(candidate.get("sys_id", "")).strip() == sys_id
+                            if num_match or sys_match:
+                                record = candidate
+                                break
             if not record:
                 return f"MySQL execution blocked: incident {incident_number or sys_id} not found in ServiceNow."
             policy_state["last_record"] = record
@@ -3061,6 +3073,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                     "source_incident": incident_key
                                     or derived_fields.get("incident_number")
                                     or "untracked",
+                                    "servicenow_record": record,
                                 }
                                 if context_key == "mysql":
                                     approval_policy = build_mysql_approval_policy(record)
