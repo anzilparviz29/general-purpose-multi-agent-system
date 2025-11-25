@@ -1974,7 +1974,9 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             params = urllib.parse.urlencode(
                 {
                     "sysparm_query": f"numberIN{','.join(chunk)}",
-                    "sysparm_fields": "sys_id,number,short_description,description,state,priority",
+                    "sysparm_fields": (
+                        "sys_id,number,short_description,description,state,priority,u_agent_execution_decision"
+                    ),
                     "sysparm_limit": str(len(chunk)),
                 }
             )
