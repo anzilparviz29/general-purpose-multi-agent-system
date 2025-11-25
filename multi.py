@@ -48,6 +48,7 @@ import re
 import secrets
 import threading
 import time
+import traceback
 import uuid
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -3140,6 +3141,18 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 client_run_id = None
             current_config = load_project_config(config_path_str)
 
+            # Debug log to trace /run invocations (helps diagnose silent failures).
+            context_keys = sorted(auto_context.keys()) if isinstance(auto_context, dict) else []
+            question_preview = (question or "")[:160]
+            print(
+                "[SERVER] /run start "
+                f"trigger={auto_trigger_label or '-'} "
+                f"client_run_id={client_run_id or '-'} "
+                f"dry_run={dry_run} skip_tests={skip_tests} "
+                f"context_keys={context_keys} "
+                f"question=\"{question_preview}\""
+            )
+
             try:
                 if not skip_tests:
                     run_self_tests(current_config)
@@ -3277,6 +3290,16 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": False})
                 if len(perf_history) > PERF_HISTORY_MAX:
                     del perf_history[: len(perf_history) - PERF_HISTORY_MAX]
+                print(
+                    "[SERVER] /run failed "
+                    f"trigger={auto_trigger_label or '-'} "
+                    f"client_run_id={client_run_id or '-'} "
+                    f"error={exc}"
+                )
+                try:
+                    traceback.print_exc()
+                except Exception:
+                    pass
                 # Track recent runs (failure)
                 context_entry = None
                 if isinstance(auto_context, dict):
