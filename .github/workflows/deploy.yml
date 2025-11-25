@@ -50,7 +50,7 @@ jobs:
             echo "App already exists in PM2, restarting.."
             pm2 restart general-multi-ai-system
           else
-            echo "App not found in PM2, starting.."
+            echo "App not found in PM2, starting."
             pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
           fi
 
