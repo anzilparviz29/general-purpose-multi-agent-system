@@ -821,10 +821,10 @@ class Agent:
             if not policy or not policy.get("required"):
                 return None
 
-            approver = policy.get("assigned_to") or "Sandeepan Datta"
-            decision_field = policy.get("u_agent_execution_decision")
-            incident_number = policy.get("number") 
-            sys_id = policy.get("sys_id")
+            approver = policy.get("approver") or "Sandeepan Datta"
+            decision_field = policy.get("decision_field") or "u_agent_execution_decision"
+            incident_number = policy.get("incident_number") or policy.get("number")
+            sys_id = policy.get("sys_id") or policy.get("incident_sys_id")
             policy_state["policy"] = policy
 
             if default_server is None:
