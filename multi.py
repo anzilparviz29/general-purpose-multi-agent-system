@@ -2721,17 +2721,21 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "Description:",
             desc or "—",
         ]
-        if table_name:
-            summary_lines.append(f"Target table: {table_name}")
         if parsed_fields:
             summary_lines.append("Field values supplied:")
             for key, value in parsed_fields.items():
                 summary_lines.append(f"- {key}: {value}")
+        table_note = (
+            f"Table from incident text: {table_name} (use exactly, do not invent or combine column names)."
+            if table_name
+            else "Table not stated explicitly; do not invent one. Halt or ask for the exact table name."
+        )
         instructions = (
             "Execute this task using the Postgres MCP tools:\n"
             "1. Use `postgres.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
             "2. Use `postgres.query` to verify the change (e.g., SELECT the affected row).\n"
-            "3. Report tool outputs referencing the incident number."
+            "3. Report tool outputs referencing the incident number.\n"
+            f"{table_note}"
         )
         natural_prompt = desc or text_blob or short
         if not natural_prompt:
@@ -2775,21 +2779,22 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "Description:",
             desc or "—",
         ]
-        if table_name:
-            summary_lines.append(f"Target table: {table_name}")
         if parsed_fields:
             summary_lines.append("Field values supplied:")
             for key, value in parsed_fields.items():
                 summary_lines.append(f"- {key}: {value}")
-        table_hint = table_name or "(table not specified; do not make up a new name)"
-        field_hint = json.dumps(parsed_fields, indent=2, ensure_ascii=False) if parsed_fields else "{}"
+        table_note = (
+            f"Table from incident text: {table_name} (use exactly, do not invent or combine column names)."
+            if table_name
+            else "Table not stated explicitly; do not invent one. Halt or ask for the exact table name."
+        )
         instructions = (
             "Execute this task using the MySQL MCP tools:\n"
             "1. Use `mysql.execute` to run the required SQL (INSERT/UPDATE/DDL).\n"
             "2. Use `mysql.query` to verify the change (e.g., SELECT the affected row).\n"
             "3. Report tool outputs referencing the incident number.\n"
-
-            "If the table is missing, create it explicitly before inserting."
+            f"{table_note}\n"
+            "Only create a table when the incident explicitly names it; never fabricate or merge column names into a table name."
         )
         question = "\n".join(summary_lines + ["", instructions, "", "Raw incident payload:", snapshot])
         return question, structured
