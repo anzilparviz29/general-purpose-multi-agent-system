@@ -3033,7 +3033,9 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                             decision_raw = pick_value(record, "u_agent_execution_decision") or derived_fields.get(
                                 "approval_decision"
                             )
-                            allow_repeat = bool(decision_raw)
+                            # Always allow repeat runs for MySQL incidents so approval updates (or retries)
+                            # can trigger execution once the decision flips to "approve".
+                            allow_repeat = bool(decision_raw) or context_key == "mysql"
                             if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}", allow_repeat=allow_repeat):
                                 context_payload: Optional[Dict[str, Any]] = {
                                     context_key: derived_fields,
