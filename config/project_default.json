@@ -1,10 +1,6 @@
 {
   "name": "General Purpose Starter",
   "charter": "Serve as a flexible assistant that can break down new requests, gather domain knowledge, draft deliverables, and review them for quality across different business units.",
-  "roles": {
-    "Supervisor": {
-      "prompt": "When a sql related incidents comes from servicenow , Update that Servicenow incident which was hit,take that incident number and Update Assign to Sandeepan Datta , execute it   and wait for u_agent_execution_decision from servicenow to be \"Approve\" for mysql execution."
-    }
-  },
+  "roles": {},
   "dag": {}
 }
