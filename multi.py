@@ -787,6 +787,113 @@ class Agent:
         except Exception:
             available_tools = set()
         event_cb = shared_state.get("_event_cb")
+
+        def _extract_display(value: Any) -> Optional[str]:
+            if isinstance(value, dict):
+                for key in ("display_value", "value", "name", "label"):
+                    inner = value.get(key)
+                    if inner:
+                        return f"{inner}".strip() or None
+            if isinstance(value, (int, float)):
+                return f"{value}"
+            if isinstance(value, str):
+                trimmed = value.strip()
+                return trimmed or None
+            return None
+
+        def _normalize_decision(value: Any) -> Optional[str]:
+            raw = _extract_display(value)
+            if not raw:
+                return None
+            return raw.strip().lower()
+
+        def _maybe_block_mysql(req: Dict[str, Any]) -> Optional[str]:
+            policy_state = shared_state.setdefault("_mysql_approval_state", {})
+            policy = policy_state.get("policy")
+            if not policy:
+                auto_ctx = shared_state.get("auto_context")
+                if isinstance(auto_ctx, dict):
+                    raw_policy = auto_ctx.get("mysql_approval") or auto_ctx.get("approval_policy")
+                    if isinstance(raw_policy, dict):
+                        policy = raw_policy
+                        policy_state["policy"] = policy
+            if not policy or not policy.get("required"):
+                return None
+
+            approver = policy.get("approver") or "Sandeepan Datta"
+            decision_field = policy.get("decision_field") or "u_agent_execution_decision"
+            incident_number = policy.get("incident_number") or policy.get("number")
+            sys_id = policy.get("sys_id") or policy.get("incident_sys_id")
+            policy_state["policy"] = policy
+
+            if default_server is None:
+                return "MySQL execution blocked: MCP server unavailable to verify approval."
+            if "servicenow.query_table" not in available_tools:
+                return "MySQL execution blocked: ServiceNow query tool unavailable for approval check."
+
+            query_value = None
+            if sys_id:
+                query_value = f"sys_id={sys_id}"
+            elif incident_number:
+                query_value = f"number={incident_number}"
+            if not query_value:
+                return "MySQL execution blocked: missing incident identifier for approval check."
+
+            try:
+                resp = default_server.call_tool(
+                    "servicenow.query_table",
+                    {"table": "incident", "query": query_value, "limit": 1},
+                )
+            except Exception as exc:  # noqa: BLE001
+                return f"Approval check failed while querying ServiceNow: {exc}"
+
+            rows = resp.get("result") or []
+            if isinstance(rows, dict):
+                rows = [rows]
+            if not rows:
+                return f"MySQL execution blocked: incident {incident_number or sys_id} not found in ServiceNow."
+            record = rows[0]
+            policy_state["last_record"] = record
+            policy_state["last_checked_at"] = time.time()
+
+            assigned_to = _extract_display(record.get("assigned_to"))
+            if approver and (not assigned_to or approver.lower() not in assigned_to.lower()):
+                if "servicenow.update_record" not in available_tools:
+                    return f"MySQL execution blocked: cannot assign incident to {approver} (update tool unavailable)."
+                try:
+                    default_server.call_tool(
+                        "servicenow.update_record",
+                        {
+                            "table": "incident",
+                            "sys_id": sys_id,
+                            "number": incident_number,
+                            "fields": {"assigned_to": approver},
+                        },
+                    )
+                    policy_state["assignment_updated"] = True
+                except Exception as exc:  # noqa: BLE001
+                    return f"MySQL execution blocked: failed to assign incident to {approver}: {exc}"
+
+            decision_raw = (
+                record.get(decision_field)
+                or record.get(decision_field.lower())
+                or record.get(decision_field.upper())
+            )
+            decision_normalized = _normalize_decision(decision_raw)
+            policy_state["decision"] = decision_normalized or "pending"
+
+            if decision_normalized in {"approve", "approved", "yes"}:
+                policy_state["decision"] = "approved"
+                return None
+            if decision_normalized in {"decline", "declined", "reject", "rejected", "deny", "denied"}:
+                return (
+                    f"ServiceNow field '{decision_field}' is set to '{decision_normalized}', "
+                    "so MySQL tools are blocked per the approval rule."
+                )
+            return (
+                f"Awaiting approval from {approver} in ServiceNow field '{decision_field}' "
+                f"for incident {incident_number or sys_id}. Current value: {decision_normalized or 'unset'}."
+            )
         for idx, req in enumerate(requests):
             if not isinstance(req, dict):
                 raise ValueError(f"{self.name} produced malformed tool request: {req!r}")
@@ -800,6 +907,11 @@ class Agent:
                 print(f"[WARN] {self.name} requested unknown tool '{tool_name}' – skipping.")
                 results.append({"request": req, "error": f"unknown tool: {tool_name}"})
                 continue
+            if tool_name.startswith("mysql."):
+                block_reason = _maybe_block_mysql(req)
+                if block_reason:
+                    results.append({"request": req, "error": block_reason})
+                    continue
             print(f"[TOOL] {self.name} → {tool_name} ({tool_input})")
             tool_call_id = f"{self.name}:{tool_name}:{idx}:{int(time.time()*1000)}"
             start_ts = time.time()
@@ -1931,6 +2043,67 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             return lat_val or lon_val
         return None
 
+    def build_mysql_approval_policy(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if semantic_store is None:
+            return None
+        incident_number = pick_value(record, "number", "sys_id")
+        sys_id = pick_value(record, "sys_id")
+        short = pick_value(record, "short_description") or ""
+        desc = pick_value(record, "description") or ""
+        text_blob = "\n".join(part for part in (short, desc) if part).strip()
+        queries = [
+            "mysql incident execution approval",
+            "mysql agent execution decision rule",
+        ]
+        if text_blob:
+            queries.append(f"MySQL approval policy for: {text_blob}")
+        seen_rules = set()
+        for query in queries:
+            try:
+                matches = semantic_store.search(query, top_k=5)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[SERVER] Semantic search for MySQL approval failed: {exc}")
+                return None
+            for match in matches:
+                text = (match.get("text") or "").strip()
+                if not text:
+                    continue
+                lowered = text.lower()
+                key = f"{match.get('doc_id')}:{match.get('chunk_id')}"
+                if key in seen_rules:
+                    continue
+                seen_rules.add(key)
+                if "mysql" not in lowered or "approval" not in lowered:
+                    continue
+                approver = None
+                if "sandeepan" in lowered:
+                    approver = "Sandeepan Datta"
+                else:
+                    name_match = re.search(
+                        r"(?:approval|approve)\s+(?:by|from|requires)\s+([A-Za-z][\w]+\s+[A-Za-z][\w]+)",
+                        text,
+                        flags=re.IGNORECASE,
+                    )
+                    if name_match:
+                        approver = name_match.group(1).strip()
+                decision_field = "u_agent_execution_decision"
+                if "u_agent_execution_decision" in lowered:
+                    decision_field = "u_agent_execution_decision"
+                policy = {
+                    "required": True,
+                    "approver": approver,
+                    "decision_field": decision_field,
+                    "incident_number": incident_number,
+                    "sys_id": sys_id,
+                    "rule_doc_id": match.get("doc_id"),
+                    "rule_chunk_id": match.get("chunk_id"),
+                    "rule_title": match.get("title"),
+                }
+                if text:
+                    policy["rule_snippet"] = text[:600]
+                return policy
+        return None
+
     def mark_auto_trigger(key: str) -> bool:
         if not key:
             return True
@@ -2524,6 +2697,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         parsed_fields, explicit_table = _extract_sql_fields(text_blob)
         table_name = _extract_sql_table(text_blob, explicit_table)
         incident_number = pick_value(record, "number", "sys_id") or "untracked"
+        sys_id = pick_value(record, "sys_id")
+        assignment_group = pick_value(record, "assignment_group")
+        assigned_to = pick_value(record, "assigned_to")
+        decision_value = pick_value(record, "u_agent_execution_decision")
         snapshot = json.dumps(record, indent=2, ensure_ascii=False, default=str)
         structured = {
             "incident_number": incident_number,
@@ -2532,6 +2709,10 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "fields": parsed_fields,
             "short_description": short,
             "description": desc,
+            "sys_id": sys_id,
+            "assignment_group": assignment_group,
+            "assigned_to": assigned_to,
+            "approval_decision": decision_value,
         }
         summary_lines = [
             f"ServiceNow incident {incident_number} requests a Postgres operation.",
@@ -2845,16 +3026,16 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                                 if isinstance(sys_id, str) and sys_id.strip():
                                     incident_key = sys_id.strip()
                             if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}"):
+                                context_payload: Optional[Dict[str, Any]] = {
+                                    context_key: derived_fields,
+                                    "source_incident": incident_key
+                                    or derived_fields.get("incident_number")
+                                    or "untracked",
+                                }
                                 if context_key == "mysql":
-                                    # Run the orchestrator exactly like a manual prompt: just feed the description.
-                                    context_payload = None
-                                else:
-                                    context_payload = {
-                                        context_key: derived_fields,
-                                        "source_incident": incident_key
-                                        or derived_fields.get("incident_number")
-                                        or "untracked",
-                                    }
+                                    approval_policy = build_mysql_approval_policy(record)
+                                    if approval_policy:
+                                        context_payload["mysql_approval"] = approval_policy
                                 auto_client_id = trigger_auto_run(
                                     question,
                                     context_payload,
