@@ -851,9 +851,24 @@ class Agent:
             rows = resp.get("result") or []
             if isinstance(rows, dict):
                 rows = [rows]
-            if not rows:
+            record = rows[0] if rows else None
+            # Fallback: look in cached webhook events when the live query returns no rows.
+            if not record:
+                webhook_cache = shared_state.get("_webhook_events")
+                if isinstance(webhook_cache, list):
+                    for item in webhook_cache:
+                        if not isinstance(item, dict):
+                            continue
+                        candidate = item.get("record") or item.get("payload") or item
+                        if not isinstance(candidate, dict):
+                            continue
+                        num_match = incident_number and str(candidate.get("number", "")).strip() == incident_number
+                        sys_match = sys_id and str(candidate.get("sys_id", "")).strip() == sys_id
+                        if num_match or sys_match:
+                            record = candidate
+                            break
+            if not record:
                 return f"MySQL execution blocked: incident {incident_number or sys_id} not found in ServiceNow."
-            record = rows[0]
             policy_state["last_record"] = record
             policy_state["last_checked_at"] = time.time()
 
