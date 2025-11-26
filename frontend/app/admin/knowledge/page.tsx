@@ -62,6 +62,14 @@ export default function KnowledgeAdmin() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
+  const [editingDoc, setEditingDoc] = useState<KnowledgeDoc | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [editUploader, setEditUploader] = useState("");
+  const [editSource, setEditSource] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     const cached = window.localStorage.getItem(STORAGE_KEY) || "";
@@ -116,6 +124,64 @@ export default function KnowledgeAdmin() {
       fetchDocs().catch(() => {});
     }
   }, [adminToken, fetchDocs]);
+
+  const openEdit = useCallback((doc: KnowledgeDoc) => {
+    setEditingDoc(doc);
+    setEditTitle(doc.title || "");
+    setEditDescription(doc.description || "");
+    setEditTags(doc.tags?.join(", ") || "");
+    setEditUploader(doc.uploader || "");
+    setEditSource(doc.source_filename || "");
+  }, []);
+
+  const closeEdit = useCallback(() => {
+    setEditingDoc(null);
+    setSavingEdit(false);
+  }, []);
+
+  const parseTags = useCallback((value: string) => {
+    return value
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+  }, []);
+
+  const handleSaveEdit = useCallback(async () => {
+    if (!editingDoc) return;
+    const payload = {
+      doc_id: editingDoc.doc_id,
+      title: editTitle.trim(),
+      description: editDescription.trim(),
+      tags: parseTags(editTags),
+      uploader: editUploader.trim(),
+      source_filename: editSource.trim(),
+    };
+    setSavingEdit(true);
+    setError(null);
+    try {
+      const headers = new Headers(authHeaders);
+      headers.set("Content-Type", "application/json");
+      const response = await fetch(`${API_BASE}/knowledge/update`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok || data.success === false) {
+        throw new Error(data.error || "Unable to save changes");
+      }
+      setDocs((prev) =>
+        prev.map((doc) => (doc.doc_id === editingDoc.doc_id ? { ...doc, ...(data.doc || payload), tags: data.doc?.tags || payload.tags } : doc))
+      );
+      setStatus("Document updated");
+      closeEdit();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to save changes";
+      setError(message);
+    } finally {
+      setSavingEdit(false);
+    }
+  }, [API_BASE, authHeaders, closeEdit, editDescription, editSource, editTags, editTitle, editUploader, editingDoc, parseTags]);
 
   const handleFileInput = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0];
@@ -462,26 +528,85 @@ export default function KnowledgeAdmin() {
                   {doc.doc_id}
                 </button>
               </header>
-              {doc.description && <p className="doc-description">{doc.description}</p>}
-              <p className="doc-summary">{doc.summary}</p>
-              <div className="doc-meta">
-                <span>{doc.chunk_count} chunks</span>
-                {doc.uploader && <span>By {doc.uploader}</span>}
-                {doc.last_updated && (
-                  <span>{new Date(doc.last_updated * 1000).toLocaleDateString()}</span>
-                )}
+              <div className="doc-actions">
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setExpandedDocId(expandedDocId === doc.doc_id ? null : doc.doc_id)}
+                >
+                  {expandedDocId === doc.doc_id ? "Hide" : "View"}
+                </button>
+                <button type="button" className="ghost" onClick={() => openEdit(doc)}>
+                  Edit
+                </button>
               </div>
-              {doc.tags?.length ? (
-                <div className="tag-row">
-                  {doc.tags.map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </div>
-              ) : null}
+              {expandedDocId === doc.doc_id && (
+                <>
+                  {doc.description && <p className="doc-description">{doc.description}</p>}
+                  <p className="doc-summary">{doc.summary}</p>
+                  <div className="doc-meta">
+                    <span>{doc.chunk_count} chunks</span>
+                    {doc.uploader && <span>By {doc.uploader}</span>}
+                    {doc.last_updated && (
+                      <span>{new Date(doc.last_updated * 1000).toLocaleDateString()}</span>
+                    )}
+                  </div>
+                  {doc.tags?.length ? (
+                    <div className="tag-row">
+                      {doc.tags.map((tag) => (
+                        <span key={tag}>{tag}</span>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              )}
             </article>
           ))}
         </div>
       </section>
+
+      {editingDoc && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <header className="modal-header">
+              <h3>Edit document</h3>
+              <button type="button" onClick={closeEdit} className="ghost">
+                ×
+              </button>
+            </header>
+            <div className="modal-body">
+              <label>
+                Display name
+                <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+              </label>
+              <label>
+                Source filename
+                <input type="text" value={editSource} onChange={(e) => setEditSource(e.target.value)} />
+              </label>
+              <label>
+                Tags (comma separated)
+                <input type="text" value={editTags} onChange={(e) => setEditTags(e.target.value)} />
+              </label>
+              <label>
+                Description
+                <textarea rows={3} value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
+              </label>
+              <label>
+                Uploader
+                <input type="text" value={editUploader} onChange={(e) => setEditUploader(e.target.value)} />
+              </label>
+            </div>
+            <footer className="modal-footer">
+              <button type="button" className="ghost" onClick={closeEdit} disabled={savingEdit}>
+                Cancel
+              </button>
+              <button type="button" onClick={handleSaveEdit} disabled={savingEdit}>
+                {savingEdit ? "Saving…" : "Save"}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

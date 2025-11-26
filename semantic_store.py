@@ -477,6 +477,41 @@ class SemanticStore:
                 break
         return matches
 
+    def update_document_metadata(
+        self,
+        doc_id: str,
+        *,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        tags: Optional[Sequence[str]] = None,
+        uploader: Optional[str] = None,
+        source_filename: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        doc_id = (doc_id or "").strip()
+        if not doc_id:
+            raise SemanticSearchError("doc_id is required to update a document.")
+        with self._lock:
+            record = self._docs.get(doc_id)
+            if not record:
+                raise SemanticSearchError(f"Document {doc_id} not found.")
+            if title is not None and title.strip():
+                record.title = title.strip()
+            if description is not None:
+                record.description = description.strip() or None
+            if tags is not None:
+                record.tags = _sanitize_tags(tags)
+            if uploader is not None:
+                record.uploader = uploader.strip() or None
+            if source_filename is not None and source_filename.strip():
+                record.source_filename = source_filename.strip()
+            if metadata is not None and isinstance(metadata, dict):
+                record.metadata = dict(metadata)
+            record.last_updated = time.time()
+            self._docs[doc_id] = record
+            self._persist()
+            return vars(record)
+
     # ------------------------------------------------------------------ #
     # Embedding plumbing
     # ------------------------------------------------------------------ #
