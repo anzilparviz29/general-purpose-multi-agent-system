@@ -2,11 +2,18 @@ import { NextResponse } from "next/server";
 import { promises as fs } from "fs";
 import path from "path";
 
-const CONFIG_PATH = path.join(process.cwd(), "..", "config", "project_default.json");
+const CONFIG_PATH =
+  process.env.PROJECT_CONFIG_PATH ||
+  path.join(process.cwd(), "..", "config", "project_default.json");
+
+function resolveConfigPath() {
+  const target = CONFIG_PATH;
+  return path.isAbsolute(target) ? target : path.resolve(target);
+}
 
 async function readProjectConfig() {
   try {
-    const raw = await fs.readFile(CONFIG_PATH, "utf-8");
+    const raw = await fs.readFile(resolveConfigPath(), "utf-8");
     return JSON.parse(raw);
   } catch (error) {
     console.error("[API] Failed to read project config:", error);
@@ -27,7 +34,9 @@ export async function PUT(request: Request) {
   try {
     const body = await request.json();
     const serialized = JSON.stringify(body, null, 2);
-    await fs.writeFile(CONFIG_PATH, serialized, "utf-8");
+    const targetPath = resolveConfigPath();
+    await fs.mkdir(path.dirname(targetPath), { recursive: true });
+    await fs.writeFile(targetPath, serialized, "utf-8");
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[API] Failed to save project config:", error);

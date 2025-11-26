@@ -382,7 +382,13 @@ def _merge_dicts(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, An
 
 
 def load_project_config(path: Optional[str]) -> ProjectConfig:
-    config_path = Path(path).expanduser() if path else DEFAULT_CONFIG_PATH
+    env_path = os.getenv("PROJECT_CONFIG_PATH")
+    if path:
+        config_path = Path(path).expanduser()
+    elif env_path:
+        config_path = Path(env_path).expanduser()
+    else:
+        config_path = DEFAULT_CONFIG_PATH
     if not config_path.exists():
         return ProjectConfig()
     try:
