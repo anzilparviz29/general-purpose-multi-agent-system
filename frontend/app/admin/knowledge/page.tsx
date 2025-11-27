@@ -184,13 +184,6 @@ export default function KnowledgeAdmin() {
     }
   }, [contentCache, editingDoc]);
 
-  // Load full content when a card is expanded
-  useEffect(() => {
-    if (expandedDocId && !contentCache[expandedDocId]) {
-      fetchContent(expandedDocId).catch(() => {});
-    }
-  }, [expandedDocId, contentCache, fetchContent]);
-
   // Load full content when viewing modal opens
   useEffect(() => {
     if (viewingDoc && !contentCache[viewingDoc.doc_id]) {
@@ -723,12 +716,12 @@ export default function KnowledgeAdmin() {
               <p className="doc-summary">{viewingDoc.summary}</p>
               {contentLoading === viewingDoc.doc_id && <p className="doc-summary">Loading content…</p>}
               {contentCache[viewingDoc.doc_id] && (
-                <div className="doc-content-card">
-                  <div className="doc-content-header">
-                    <span>Content</span>
-                  </div>
-                  <pre className="doc-content">{contentCache[viewingDoc.doc_id]}</pre>
-                </div>
+          <div className="doc-content-card">
+            <div className="doc-content-header">
+              <span>Content</span>
+            </div>
+            <pre className="doc-content">{contentCache[viewingDoc.doc_id]}</pre>
+          </div>
               )}
               <div className="doc-meta">
                 <span>{viewingDoc.chunk_count} chunks</span>
