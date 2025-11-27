@@ -64,11 +64,14 @@ export default function KnowledgeAdmin() {
   const [status, setStatus] = useState<string | null>(null);
   const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
   const [editingDoc, setEditingDoc] = useState<KnowledgeDoc | null>(null);
+  const [contentCache, setContentCache] = useState<Record<string, string>>({});
+  const [contentLoading, setContentLoading] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editTags, setEditTags] = useState("");
   const [editUploader, setEditUploader] = useState("");
   const [editSource, setEditSource] = useState("");
+  const [editContent, setEditContent] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
@@ -125,13 +128,49 @@ export default function KnowledgeAdmin() {
     }
   }, [adminToken, fetchDocs]);
 
+  const fetchContent = useCallback(
+    async (docId: string) => {
+      if (!adminToken.trim()) {
+        setError("Enter your admin token to continue.");
+        return;
+      }
+      if (contentCache[docId]) {
+        return;
+      }
+      setContentLoading(docId);
+      try {
+        const response = await fetch(`${API_BASE}/knowledge/content?doc_id=${encodeURIComponent(docId)}`, {
+          method: "GET",
+          headers: authHeaders,
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok || data.success === false) {
+          throw new Error(data.error || "Unable to load content");
+        }
+        setContentCache((prev) => ({ ...prev, [docId]: data.text || "" }));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unable to load content";
+        setError(message);
+      } finally {
+        setContentLoading(null);
+      }
+    },
+    [API_BASE, adminToken, authHeaders, contentCache],
+  );
+
   const openEdit = useCallback((doc: KnowledgeDoc) => {
+    const isText = doc.content_type?.startsWith("text/") || doc.source_filename?.toLowerCase().endsWith(".txt");
+    if (isText && !contentCache[doc.doc_id]) {
+      fetchContent(doc.doc_id).catch(() => {});
+    }
     setEditingDoc(doc);
     setEditTitle(doc.title || "");
     setEditDescription(doc.description || "");
     setEditTags(doc.tags?.join(", ") || "");
     setEditUploader(doc.uploader || "");
     setEditSource(doc.source_filename || "");
+    setEditContent(isText ? contentCache[doc.doc_id] || "" : "");
   }, []);
 
   const closeEdit = useCallback(() => {
@@ -148,6 +187,7 @@ export default function KnowledgeAdmin() {
 
   const handleSaveEdit = useCallback(async () => {
     if (!editingDoc) return;
+    const isText = editingDoc.content_type?.startsWith("text/") || editingDoc.source_filename?.toLowerCase().endsWith(".txt");
     const payload = {
       doc_id: editingDoc.doc_id,
       title: editTitle.trim(),
@@ -169,6 +209,18 @@ export default function KnowledgeAdmin() {
       const data = await response.json();
       if (!response.ok || data.success === false) {
         throw new Error(data.error || "Unable to save changes");
+      }
+      if (isText) {
+        const contentResp = await fetch(`${API_BASE}/knowledge/update_content`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ doc_id: editingDoc.doc_id, text: editContent }),
+        });
+        const contentData = await contentResp.json();
+        if (!contentResp.ok || contentData.success === false) {
+          throw new Error(contentData.error || "Unable to save content");
+        }
+        setContentCache((prev) => ({ ...prev, [editingDoc.doc_id]: editContent }));
       }
       setDocs((prev) =>
         prev.map((doc) => (doc.doc_id === editingDoc.doc_id ? { ...doc, ...(data.doc || payload), tags: data.doc?.tags || payload.tags } : doc))
@@ -536,7 +588,17 @@ export default function KnowledgeAdmin() {
                 >
                   {expandedDocId === doc.doc_id ? "Hide" : "View"}
                 </button>
-                <button type="button" className="ghost" onClick={() => openEdit(doc)}>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => openEdit(doc)}
+                  disabled={!doc.content_type?.startsWith("text/") && !doc.source_filename?.toLowerCase().endsWith(".txt")}
+                  title={
+                    doc.content_type?.startsWith("text/") || doc.source_filename?.toLowerCase().endsWith(".txt")
+                      ? "Edit document"
+                      : "Editing content allowed only for text files"
+                  }
+                >
                   Edit
                 </button>
               </div>
@@ -544,6 +606,10 @@ export default function KnowledgeAdmin() {
                 <>
                   {doc.description && <p className="doc-description">{doc.description}</p>}
                   <p className="doc-summary">{doc.summary}</p>
+                  {contentLoading === doc.doc_id && <p className="doc-summary">Loading content…</p>}
+                  {contentCache[doc.doc_id] && (
+                    <pre className="doc-content">{contentCache[doc.doc_id]}</pre>
+                  )}
                   <div className="doc-meta">
                     <span>{doc.chunk_count} chunks</span>
                     {doc.uploader && <span>By {doc.uploader}</span>}
@@ -595,6 +661,18 @@ export default function KnowledgeAdmin() {
                 Uploader
                 <input type="text" value={editUploader} onChange={(e) => setEditUploader(e.target.value)} />
               </label>
+              {(editingDoc.content_type?.startsWith("text/") ||
+                editingDoc.source_filename?.toLowerCase().endsWith(".txt")) && (
+                <label>
+                  Content
+                  <textarea
+                    rows={8}
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    placeholder="Edit document content…"
+                  />
+                </label>
+              )}
             </div>
             <footer className="modal-footer">
               <button type="button" className="ghost" onClick={closeEdit} disabled={savingEdit}>

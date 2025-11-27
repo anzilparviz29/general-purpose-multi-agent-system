@@ -3053,6 +3053,41 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         return
                     self._send(201, {"success": True, **result})
                     return
+                if self.path == "/knowledge/update_content":
+                    if not self._require_admin():
+                        return
+                    store = require_semantic_store()
+                    if store is None:
+                        self._send(503, {"success": False, "error": "Semantic store unavailable."})
+                        return
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    doc_id = (payload.get("doc_id") or "").strip()
+                    text = payload.get("text")
+                    if not doc_id or not isinstance(text, str):
+                        self._send(400, {"success": False, "error": "doc_id and text are required"})
+                        return
+                    doc = store.get_document(doc_id)
+                    if not doc:
+                        self._send(404, {"success": False, "error": "Document not found"})
+                        return
+                    source_name = (doc.get("source_filename") or "").lower()
+                    content_type = (doc.get("content_type") or "").lower()
+                    if not (content_type.startswith("text/") or source_name.endswith(".txt")):
+                        self._send(400, {"success": False, "error": "Editing content is only allowed for text documents."})
+                        return
+                    try:
+                        updated = store.update_document_text(doc_id=doc_id, text=text)
+                    except SemanticSearchError as exc:
+                        self._send(400, {"success": False, "error": str(exc)})
+                        return
+                    self._send(200, {"success": True, "doc": updated})
+                    return
                 if self.path == "/hooks/servicenow":
                     length = int(self.headers.get("Content-Length", "0"))
                     raw = self.rfile.read(length) if length else b"{}"
@@ -3452,6 +3487,17 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         self._send(200, response)
                         return
                     doc_id = (params.get("doc_id") or [""])[0].strip()
+                    if parsed.path == "/knowledge/content":
+                        if not doc_id:
+                            self._send(400, {"success": False, "error": "doc_id is required"})
+                            return
+                        try:
+                            text = store.get_document_text(doc_id)
+                        except SemanticSearchError as exc:
+                            self._send(400, {"success": False, "error": str(exc)})
+                            return
+                        self._send(200, {"success": True, "doc_id": doc_id, "text": text})
+                        return
                     if doc_id:
                         doc = store.get_document(doc_id)
                         if not doc:

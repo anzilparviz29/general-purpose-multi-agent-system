@@ -477,6 +477,47 @@ class SemanticStore:
                 break
         return matches
 
+    def get_document_text(self, doc_id: str) -> str:
+        doc_id = (doc_id or "").strip()
+        if not doc_id:
+            raise SemanticSearchError("doc_id is required.")
+        with self._lock:
+            doc = self._docs.get(doc_id)
+            if not doc:
+                raise SemanticSearchError(f"Document {doc_id} not found.")
+            chunks = sorted(
+                (chunk for chunk in self._chunks if chunk.get("doc_id") == doc_id),
+                key=lambda c: c.get("chunk_index", 0),
+            )
+            text_parts = [chunk.get("text", "") for chunk in chunks]
+            return "\n\n".join(part for part in text_parts if part)
+
+    def update_document_text(self, doc_id: str, text: str) -> Dict[str, Any]:
+        doc_id = (doc_id or "").strip()
+        if not doc_id:
+            raise SemanticSearchError("doc_id is required to update content.")
+        cleaned = _clean_whitespace(text)
+        if not cleaned:
+            raise SemanticSearchError("Updated content is empty.")
+        with self._lock:
+            record = self._docs.get(doc_id)
+            if not record:
+                raise SemanticSearchError(f"Document {doc_id} not found.")
+        # Reuse existing metadata when re-ingesting
+        result = self.ingest_document(
+            text=cleaned,
+            title=record.title,
+            source_filename=record.source_filename,
+            content_type=record.content_type,
+            tags=record.tags,
+            metadata=record.metadata,
+            doc_id=doc_id,
+            description=record.description,
+            uploader=record.uploader,
+            bytes_length=len(cleaned.encode("utf-8")),
+        )
+        return result.get("doc") or vars(self._docs[doc_id])
+
     def update_document_metadata(
         self,
         doc_id: str,
