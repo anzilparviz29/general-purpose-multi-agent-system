@@ -63,6 +63,7 @@ export default function KnowledgeAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<KnowledgeDoc | null>(null);
   const [editingDoc, setEditingDoc] = useState<KnowledgeDoc | null>(null);
   const [contentCache, setContentCache] = useState<Record<string, string>>({});
   const [contentLoading, setContentLoading] = useState<string | null>(null);
@@ -173,12 +174,29 @@ export default function KnowledgeAdmin() {
     setEditContent(isText ? contentCache[doc.doc_id] || "" : "");
   }, [contentCache, fetchContent]);
 
+  // Sync content into editor when cache updates
+  useEffect(() => {
+    if (editingDoc && (editingDoc.content_type?.startsWith("text/") || editingDoc.source_filename?.toLowerCase().endsWith(".txt"))) {
+      const cached = contentCache[editingDoc.doc_id];
+      if (cached !== undefined) {
+        setEditContent(cached);
+      }
+    }
+  }, [contentCache, editingDoc]);
+
   // Load full content when a card is expanded
   useEffect(() => {
     if (expandedDocId && !contentCache[expandedDocId]) {
       fetchContent(expandedDocId).catch(() => {});
     }
   }, [expandedDocId, contentCache, fetchContent]);
+
+  // Load full content when viewing modal opens
+  useEffect(() => {
+    if (viewingDoc && !contentCache[viewingDoc.doc_id]) {
+      fetchContent(viewingDoc.doc_id).catch(() => {});
+    }
+  }, [contentCache, fetchContent, viewingDoc]);
 
   const closeEdit = useCallback(() => {
     setEditingDoc(null);
@@ -603,9 +621,12 @@ export default function KnowledgeAdmin() {
                 <button
                   type="button"
                   className="ghost"
-                  onClick={() => setExpandedDocId(expandedDocId === doc.doc_id ? null : doc.doc_id)}
+                  onClick={() => {
+                    setViewingDoc(doc);
+                    setExpandedDocId(doc.doc_id);
+                  }}
                 >
-                  {expandedDocId === doc.doc_id ? "Hide" : "View"}
+                  View
                 </button>
                 <button
                   type="button"
@@ -621,36 +642,6 @@ export default function KnowledgeAdmin() {
                   Edit
                 </button>
               </div>
-              {expandedDocId === doc.doc_id && (
-                <>
-                  {doc.description && <p className="doc-description">{doc.description}</p>}
-                  <p className="doc-summary">{doc.summary}</p>
-                  {contentLoading === doc.doc_id && <p className="doc-summary">Loading content…</p>}
-                  {contentCache[doc.doc_id] && (
-                    <div className="doc-content-card">
-                      <div className="doc-content-header">
-                        <span>Content</span>
-                        {contentLoading === doc.doc_id && <small>Loading…</small>}
-                      </div>
-                      <pre className="doc-content">{contentCache[doc.doc_id]}</pre>
-                    </div>
-                  )}
-                  <div className="doc-meta">
-                    <span>{doc.chunk_count} chunks</span>
-                    {doc.uploader && <span>By {doc.uploader}</span>}
-                    {doc.last_updated && (
-                      <span>{new Date(doc.last_updated * 1000).toLocaleDateString()}</span>
-                    )}
-                  </div>
-                  {doc.tags?.length ? (
-                    <div className="tag-row">
-                      {doc.tags.map((tag) => (
-                        <span key={tag}>{tag}</span>
-                      ))}
-                    </div>
-                  ) : null}
-                </>
-              )}
             </article>
           ))}
         </div>
@@ -708,6 +699,55 @@ export default function KnowledgeAdmin() {
               </button>
               <button type="button" onClick={handleSaveEdit} disabled={savingEdit}>
                 {savingEdit ? "Saving…" : "Save"}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {viewingDoc && (
+        <div className="modal-backdrop apple-blur">
+          <div className="modal apple-card">
+            <header className="modal-header">
+              <div>
+                <p className="eyebrow">Document</p>
+                <h3>{viewingDoc.title}</h3>
+                <p className="muted">{viewingDoc.source_filename}</p>
+              </div>
+              <button type="button" onClick={() => setViewingDoc(null)} className="ghost circle">
+                ×
+              </button>
+            </header>
+            <div className="modal-body">
+              {viewingDoc.description && <p className="doc-description">{viewingDoc.description}</p>}
+              <p className="doc-summary">{viewingDoc.summary}</p>
+              {contentLoading === viewingDoc.doc_id && <p className="doc-summary">Loading content…</p>}
+              {contentCache[viewingDoc.doc_id] && (
+                <div className="doc-content-card">
+                  <div className="doc-content-header">
+                    <span>Content</span>
+                  </div>
+                  <pre className="doc-content">{contentCache[viewingDoc.doc_id]}</pre>
+                </div>
+              )}
+              <div className="doc-meta">
+                <span>{viewingDoc.chunk_count} chunks</span>
+                {viewingDoc.uploader && <span>By {viewingDoc.uploader}</span>}
+                {viewingDoc.last_updated && (
+                  <span>{new Date(viewingDoc.last_updated * 1000).toLocaleDateString()}</span>
+                )}
+              </div>
+              {viewingDoc.tags?.length ? (
+                <div className="tag-row">
+                  {viewingDoc.tags.map((tag) => (
+                    <span key={tag}>{tag}</span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <footer className="modal-footer">
+              <button type="button" onClick={() => setViewingDoc(null)} className="ghost">
+                Close
               </button>
             </footer>
           </div>
