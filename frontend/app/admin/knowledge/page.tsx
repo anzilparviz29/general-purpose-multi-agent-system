@@ -715,13 +715,15 @@ export default function KnowledgeAdmin() {
               {viewingDoc.description && <p className="doc-description">{viewingDoc.description}</p>}
               <p className="doc-summary">{viewingDoc.summary}</p>
               {contentLoading === viewingDoc.doc_id && <p className="doc-summary">Loading content…</p>}
-              {contentCache[viewingDoc.doc_id] && (
-          <div className="doc-content-card">
-            <div className="doc-content-header">
-              <span>Content</span>
-            </div>
-            <pre className="doc-content">{contentCache[viewingDoc.doc_id]}</pre>
-          </div>
+              {contentCache[viewingDoc.doc_id] ? (
+                <div className="doc-content-card">
+                  <div className="doc-content-header">
+                    <span>Content</span>
+                  </div>
+                  <pre className="doc-content">{contentCache[viewingDoc.doc_id]}</pre>
+                </div>
+              ) : (
+                <p className="doc-summary">Content not available yet.</p>
               )}
               <div className="doc-meta">
                 <span>{viewingDoc.chunk_count} chunks</span>
@@ -784,6 +786,7 @@ export default function KnowledgeAdmin() {
         .modal-body {
           padding: 20px 24px;
           overflow: auto;
+          max-height: 70vh;
           gap: 16px;
           display: flex;
           flex-direction: column;
@@ -842,7 +845,7 @@ export default function KnowledgeAdmin() {
           border-radius: 12px;
           padding: 12px;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-          max-height: 60vh;
+          max-height: 50vh;
           overflow: auto;
           white-space: pre-wrap;
         }
