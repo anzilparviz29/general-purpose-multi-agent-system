@@ -694,10 +694,10 @@ export default function KnowledgeAdmin() {
               )}
             </div>
             <footer className="modal-footer">
-              <button type="button" className="ghost" onClick={closeEdit} disabled={savingEdit}>
+              <button type="button" className="btn" onClick={closeEdit} disabled={savingEdit}>
                 Cancel
               </button>
-              <button type="button" onClick={handleSaveEdit} disabled={savingEdit}>
+              <button type="button" className="btn btn-primary" onClick={handleSaveEdit} disabled={savingEdit}>
                 {savingEdit ? "Saving…" : "Save"}
               </button>
             </footer>
@@ -746,7 +746,7 @@ export default function KnowledgeAdmin() {
               ) : null}
             </div>
             <footer className="modal-footer">
-              <button type="button" onClick={() => setViewingDoc(null)} className="ghost">
+              <button type="button" onClick={() => setViewingDoc(null)} className="btn">
                 Close
               </button>
             </footer>
@@ -813,6 +813,29 @@ export default function KnowledgeAdmin() {
         .modal-body textarea {
           resize: vertical;
         }
+        .btn {
+          border: 1px solid #d1d5db;
+          border-radius: 12px;
+          padding: 10px 16px;
+          font-weight: 600;
+          color: #0f172a;
+          background: linear-gradient(180deg, #fff 0%, #f1f5f9 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+          transition: transform 0.08s ease, box-shadow 0.12s ease;
+        }
+        .btn:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+        }
+        .btn-primary {
+          background: linear-gradient(180deg, #edf2ff 0%, #dce8ff 100%);
+          border-color: #c7d7ff;
+          color: #0f172a;
+        }
+        .doc-actions {
+          display: flex;
+          gap: 8px;
+        }
         .doc-content-card {
           background: #f8fafc;
           border: 1px solid #e5e7eb;
@@ -826,7 +849,7 @@ export default function KnowledgeAdmin() {
           border-radius: 12px;
           padding: 12px;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-          max-height: 320px;
+          max-height: 60vh;
           overflow: auto;
           white-space: pre-wrap;
         }
