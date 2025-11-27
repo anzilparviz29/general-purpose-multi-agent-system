@@ -1002,7 +1002,7 @@ export default function Home() {
          
           <div>
           
-            <span>Kyndryl AI Accelerator (VESA)e</span>
+            <span>Kyndryl AI Accelerator (VESA)</span>
           </div>
         </div>
         <nav className="nav-links">
@@ -1190,55 +1190,6 @@ export default function Home() {
           </section>
         )}
 
-        <section className="card">
-          <label htmlFor="question">Ask the team a question</label>
-          <textarea
-            id="question"
-            placeholder="How can we improve our onboarding experience?"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            rows={4}
-          />
-          <div className="controls">
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(event) => setDryRun(event.target.checked)}
-              />
-              <span>Use mock mode (skip Ollama)</span>
-            </label>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={skipTests}
-                onChange={(event) => setSkipTests(event.target.checked)}
-              />
-              <span>Skip self-tests</span>
-            </label>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={autoRunEnabled}
-                onChange={(event) => toggleAutoRun(event.target.checked)}
-                disabled={autoRunLoading}
-              />
-              <span>Auto-run on FPL ServiceNow incidents</span>
-            </label>
-            <button type="button" onClick={runOrchestrator} disabled={loading}>
-              {loading ? "Running…" : "Run orchestrator"}
-            </button>
-          </div>
-          <div className="status">
-            {loading && <span>Working…</span>}
-            {error && <span className="error">Error: {error}</span>}
-            {autoRunError && <span className="error">{autoRunError}</span>}
-            {!loading && !error && sharedState && (
-              <span>Completed in {nodeEvents.length} stages</span>
-            )}
-          </div>
-        </section>
-
         {webhookEvents.length > 0 && (
           <section className="card servicenow-card">
             <div className="card-header">
@@ -1292,6 +1243,55 @@ export default function Home() {
             </div>
           </section>
         )}
+
+        <section className="card">
+          <label htmlFor="question">Ask the team a question</label>
+          <textarea
+            id="question"
+            placeholder="How can we improve our onboarding experience?"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            rows={4}
+          />
+          <div className="controls">
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={dryRun}
+                onChange={(event) => setDryRun(event.target.checked)}
+              />
+              <span>Use mock mode (skip Ollama)</span>
+            </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={skipTests}
+                onChange={(event) => setSkipTests(event.target.checked)}
+              />
+              <span>Skip self-tests</span>
+            </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={autoRunEnabled}
+                onChange={(event) => toggleAutoRun(event.target.checked)}
+                disabled={autoRunLoading}
+              />
+              <span>Auto-run on FPL ServiceNow incidents</span>
+            </label>
+            <button type="button" onClick={runOrchestrator} disabled={loading}>
+              {loading ? "Running…" : "Run orchestrator"}
+            </button>
+          </div>
+          <div className="status">
+            {loading && <span>Working…</span>}
+            {error && <span className="error">Error: {error}</span>}
+            {autoRunError && <span className="error">{autoRunError}</span>}
+            {!loading && !error && sharedState && (
+              <span>Completed in {nodeEvents.length} stages</span>
+            )}
+          </div>
+        </section>
 
         {selectedAgent && (
           <div className="modal-backdrop" onClick={closeModal}>

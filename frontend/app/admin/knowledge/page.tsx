@@ -366,12 +366,9 @@ export default function KnowledgeAdmin() {
     <div className="knowledge-shell">
       <section className="knowledge-hero">
         <div className="hero-copy">
-          <p className="eyebrow">Knowledge fabric</p>
-          <h1>Semantic search hub</h1>
-          <p>
-            Upload critical playbooks, policies, and reports. Everything is chunked, embedded with
-            Azure OpenAI, and routed to the orchestrator whenever a task needs extra context.
-          </p>
+          <p className="eyebrow">Desk Procedures</p>
+          <h1>Desk Procedures</h1>
+          <p>Upload reference documents that the agents can recall during execution.</p>
           <label className="token-field">
             Admin token
             <input
