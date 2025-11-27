@@ -128,6 +128,13 @@ export default function KnowledgeAdmin() {
     }
   }, [adminToken, fetchDocs]);
 
+  // Load full content when a card is expanded
+  useEffect(() => {
+    if (expandedDocId && !contentCache[expandedDocId]) {
+      fetchContent(expandedDocId).catch(() => {});
+    }
+  }, [expandedDocId, contentCache, fetchContent]);
+
   const fetchContent = useCallback(
     async (docId: string) => {
       if (!adminToken.trim()) {
@@ -608,7 +615,13 @@ export default function KnowledgeAdmin() {
                   <p className="doc-summary">{doc.summary}</p>
                   {contentLoading === doc.doc_id && <p className="doc-summary">Loading content…</p>}
                   {contentCache[doc.doc_id] && (
-                    <pre className="doc-content">{contentCache[doc.doc_id]}</pre>
+                    <div className="doc-content-card">
+                      <div className="doc-content-header">
+                        <span>Content</span>
+                        {contentLoading === doc.doc_id && <small>Loading…</small>}
+                      </div>
+                      <pre className="doc-content">{contentCache[doc.doc_id]}</pre>
+                    </div>
                   )}
                   <div className="doc-meta">
                     <span>{doc.chunk_count} chunks</span>
@@ -632,11 +645,14 @@ export default function KnowledgeAdmin() {
       </section>
 
       {editingDoc && (
-        <div className="modal-backdrop">
-          <div className="modal">
+        <div className="modal-backdrop apple-blur">
+          <div className="modal apple-card">
             <header className="modal-header">
-              <h3>Edit document</h3>
-              <button type="button" onClick={closeEdit} className="ghost">
+              <div>
+                <p className="eyebrow">Document</p>
+                <h3>Edit document</h3>
+              </div>
+              <button type="button" onClick={closeEdit} className="ghost circle">
                 ×
               </button>
             </header>
@@ -666,7 +682,7 @@ export default function KnowledgeAdmin() {
                 <label>
                   Content
                   <textarea
-                    rows={8}
+                    rows={10}
                     value={editContent}
                     onChange={(e) => setEditContent(e.target.value)}
                     placeholder="Edit document content…"
