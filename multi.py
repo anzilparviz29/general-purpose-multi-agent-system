@@ -3487,17 +3487,6 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         self._send(200, response)
                         return
                     doc_id = (params.get("doc_id") or [""])[0].strip()
-                    if parsed.path == "/knowledge/content":
-                        if not doc_id:
-                            self._send(400, {"success": False, "error": "doc_id is required"})
-                            return
-                        try:
-                            text = store.get_document_text(doc_id)
-                        except SemanticSearchError as exc:
-                            self._send(400, {"success": False, "error": str(exc)})
-                            return
-                        self._send(200, {"success": True, "doc_id": doc_id, "text": text})
-                        return
                     if doc_id:
                         doc = store.get_document(doc_id)
                         if not doc:
@@ -3506,6 +3495,18 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         self._send(200, {"success": True, "doc": doc})
                         return
                     self._send(200, {"success": True, "documents": store.list_documents(), "stats": store.stats()})
+                    return
+                if parsed.path == "/knowledge/content":
+                    doc_id = (params.get("doc_id") or [""])[0].strip()
+                    if not doc_id:
+                        self._send(400, {"success": False, "error": "doc_id is required"})
+                        return
+                    try:
+                        text = store.get_document_text(doc_id)
+                    except SemanticSearchError as exc:
+                        self._send(400, {"success": False, "error": str(exc)})
+                        return
+                    self._send(200, {"success": True, "doc_id": doc_id, "text": text})
                     return
             if self.path.startswith("/events/live"):
                 import urllib.parse
