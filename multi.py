@@ -3530,8 +3530,19 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             if self.path == "/hooks/servicenow":
                 self._send(200, {"success": True, "events": prepare_webhook_view(200)})
                 return
-            if self.path == "/auto-resolution-stats":
-                stats = compute_auto_resolution_stats()
+            if self.path.startswith("/auto-resolution-stats"):
+                import urllib.parse
+
+                parsed = urllib.parse.urlparse(self.path)
+                params = urllib.parse.parse_qs(parsed.query or "")
+                days_param = (params.get("days") or [""])[0].strip()
+                history_days = 14
+                if days_param:
+                    try:
+                        history_days = max(1, min(180, int(days_param)))
+                    except Exception:
+                        history_days = 14
+                stats = compute_auto_resolution_stats(history_days=history_days)
                 self._send(200, {"success": True, **stats})
                 return
             if self.path == "/metrics":

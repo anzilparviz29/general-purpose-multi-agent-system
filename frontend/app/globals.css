@@ -2710,6 +2710,36 @@ img, video { max-width: 100%; height: auto; display: block; }
   padding: 20px;
   box-shadow: 0 16px 50px -40px rgba(15, 23, 42, 0.9);
 }
+.auto-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.auto-history-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.auto-history-controls label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.auto-history-controls input {
+  width: 80px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 14px;
+  background: #f8fafc;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+}
 .auto-history-chart h3,
 .auto-summary-chart h3 {
   margin: 0 0 8px;

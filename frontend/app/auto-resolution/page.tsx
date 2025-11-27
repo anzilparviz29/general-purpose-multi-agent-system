@@ -36,12 +36,15 @@ export default function AutoResolutionDashboard() {
   const [stats, setStats] = useState<StatsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [historyDays, setHistoryDays] = useState(14);
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${API_BASE}/auto-resolution-stats`, { cache: "no-store" });
+      const response = await fetch(`${API_BASE}/auto-resolution-stats?days=${historyDays}`, {
+        cache: "no-store",
+      });
       if (!response.ok) {
         throw new Error(`Request failed with status ${response.status}`);
       }
@@ -52,14 +55,14 @@ export default function AutoResolutionDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [historyDays]);
 
   useEffect(() => {
     void fetchStats();
   }, [fetchStats]);
 
   const summary = stats?.summary;
-  const historyRaw = useMemo(() => (stats?.history ?? []).slice(-14), [stats]);
+  const historyRaw = useMemo(() => stats?.history ?? [], [stats]);
   const hasData = historyRaw.some(
     (d) => (d.auto_resolution || 0) + (d.auto_assign || 0) > 0
   );
@@ -105,17 +108,27 @@ export default function AutoResolutionDashboard() {
   return (
     <div className="auto-page-shell auto-dashboard-page">
       <div className="auto-page-content">
-        <div className="auto-topbar">
-          <div className="auto-topbar-brand">
-            <span className="auto-brand-mark">ACME</span>
-            <span className="auto-brand-text">Automation Pulse</span>
-          </div>
-          <div className="auto-topbar-actions">
-            <button type="button" className="auto-topbar-btn">Custom Rules</button>
-            <button type="button" className="auto-topbar-btn">Stats</button>
-            <button type="button" className="auto-topbar-btn" onClick={() => fetchStats()} disabled={loading}>
-              Refresh Stats
-            </button>
+          <div className="auto-topbar">
+            <div className="auto-topbar-brand">
+              <span className="auto-brand-mark">ACME</span>
+              <span className="auto-brand-text">Automation Pulse</span>
+            </div>
+            <div className="auto-topbar-actions">
+              <label className="auto-topbar-input">
+                <span>History (days)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={historyDays}
+                  onChange={(e) => setHistoryDays(Math.max(1, Math.min(180, Number(e.target.value) || 1)))}
+                />
+              </label>
+              <button type="button" className="auto-topbar-btn">Custom Rules</button>
+              <button type="button" className="auto-topbar-btn">Stats</button>
+              <button type="button" className="auto-topbar-btn" onClick={() => fetchStats()} disabled={loading}>
+                Refresh Stats
+              </button>
             <button type="button" className="auto-topbar-btn">Logout</button>
           </div>
         </div>
@@ -157,8 +170,25 @@ export default function AutoResolutionDashboard() {
 
           <section className="auto-charts-grid">
             <div className="auto-history-chart">
-              <h3>Historical Trend</h3>
-              <p>Daily ticket breakouts over the last two weeks (UTC).</p>
+              <div className="auto-history-header">
+                <div>
+                  <h3>Historical Trend</h3>
+                  <p>Daily ticket breakouts over the last {historyDays} days (UTC).</p>
+                </div>
+                <div className="auto-history-controls" aria-label="History range">
+                  <label htmlFor="historyDays">History (days)</label>
+                  <input
+                    id="historyDays"
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={historyDays}
+                    onChange={(e) =>
+                      setHistoryDays(Math.max(1, Math.min(180, Number(e.target.value) || 1)))
+                    }
+                  />
+                </div>
+              </div>
               <div className="auto-history-bars">
                 {chartData.map((day) => {
                   const key = day.date;
