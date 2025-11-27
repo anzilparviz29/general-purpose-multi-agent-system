@@ -753,6 +753,91 @@ export default function KnowledgeAdmin() {
           </div>
         </div>
       )}
+
+      <style jsx>{`
+        .modal-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(15, 23, 42, 0.4);
+          backdrop-filter: blur(10px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 2000;
+          padding: 24px;
+        }
+        .modal.apple-card {
+          background: #fff;
+          border-radius: 24px;
+          box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+          width: min(960px, 92vw);
+          max-height: 90vh;
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+        }
+        .modal-header,
+        .modal-footer {
+          padding: 20px 24px;
+          border-bottom: 1px solid #e5e7eb;
+        }
+        .modal-footer {
+          border-top: 1px solid #e5e7eb;
+          border-bottom: 0;
+          display: flex;
+          justify-content: flex-end;
+          gap: 12px;
+        }
+        .modal-body {
+          padding: 20px 24px;
+          overflow: auto;
+          gap: 16px;
+          display: flex;
+          flex-direction: column;
+        }
+        .modal-body label {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          font-weight: 600;
+          color: #0f172a;
+        }
+        .modal-body input,
+        .modal-body textarea {
+          border: 1px solid #d1d5db;
+          border-radius: 10px;
+          padding: 10px 12px;
+          font-size: 14px;
+          background: #f8fafc;
+        }
+        .modal-body textarea {
+          resize: vertical;
+        }
+        .doc-content-card {
+          background: #f8fafc;
+          border: 1px solid #e5e7eb;
+          border-radius: 16px;
+          padding: 12px 14px;
+          overflow: auto;
+        }
+        .doc-content {
+          background: #0b162d;
+          color: #e2e8f0;
+          border-radius: 12px;
+          padding: 12px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+          max-height: 320px;
+          overflow: auto;
+          white-space: pre-wrap;
+        }
+        .ghost.circle {
+          width: 36px;
+          height: 36px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+        }
+      `}</style>
     </div>
   );
 }
