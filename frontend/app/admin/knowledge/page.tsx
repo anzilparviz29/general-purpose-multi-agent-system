@@ -128,13 +128,6 @@ export default function KnowledgeAdmin() {
     }
   }, [adminToken, fetchDocs]);
 
-  // Load full content when a card is expanded
-  useEffect(() => {
-    if (expandedDocId && !contentCache[expandedDocId]) {
-      fetchContent(expandedDocId).catch(() => {});
-    }
-  }, [expandedDocId, contentCache, fetchContent]);
-
   const fetchContent = useCallback(
     async (docId: string) => {
       if (!adminToken.trim()) {
@@ -178,7 +171,14 @@ export default function KnowledgeAdmin() {
     setEditUploader(doc.uploader || "");
     setEditSource(doc.source_filename || "");
     setEditContent(isText ? contentCache[doc.doc_id] || "" : "");
-  }, []);
+  }, [contentCache, fetchContent]);
+
+  // Load full content when a card is expanded
+  useEffect(() => {
+    if (expandedDocId && !contentCache[expandedDocId]) {
+      fetchContent(expandedDocId).catch(() => {});
+    }
+  }, [expandedDocId, contentCache, fetchContent]);
 
   const closeEdit = useCallback(() => {
     setEditingDoc(null);
@@ -240,7 +240,19 @@ export default function KnowledgeAdmin() {
     } finally {
       setSavingEdit(false);
     }
-  }, [API_BASE, authHeaders, closeEdit, editDescription, editSource, editTags, editTitle, editUploader, editingDoc, parseTags]);
+  }, [
+    API_BASE,
+    authHeaders,
+    closeEdit,
+    editContent,
+    editDescription,
+    editSource,
+    editTags,
+    editTitle,
+    editUploader,
+    editingDoc,
+    parseTags,
+  ]);
 
   const handleFileInput = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0];
