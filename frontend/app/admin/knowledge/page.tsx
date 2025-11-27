@@ -617,6 +617,7 @@ export default function KnowledgeAdmin() {
                   onClick={() => {
                     setViewingDoc(doc);
                     setExpandedDocId(doc.doc_id);
+                    fetchContent(doc.doc_id).catch(() => {});
                   }}
                 >
                   View
@@ -715,17 +716,27 @@ export default function KnowledgeAdmin() {
               {viewingDoc.description && <p className="doc-description">{viewingDoc.description}</p>}
               <p className="doc-summary">{viewingDoc.summary}</p>
               {contentLoading === viewingDoc.doc_id && <p className="doc-summary">Loading content…</p>}
-              {contentCache[viewingDoc.doc_id] ? (
+              {!contentLoading && contentCache[viewingDoc.doc_id] ? (
                 <div className="doc-content-card">
                   <div className="doc-content-header">
                     <span>Content</span>
                   </div>
                   <pre className="doc-content">{contentCache[viewingDoc.doc_id]}</pre>
                 </div>
-              ) : (
-                <p className="doc-summary">Content not available yet.</p>
+              ) : null}
+              {!contentLoading && !contentCache[viewingDoc.doc_id] && (
+                <div className="doc-content-card muted">
+                  <p>Content not available yet.</p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => fetchContent(viewingDoc.doc_id)}
+                  >
+                    Retry loading
+                  </button>
+                </div>
               )}
-              <div className="doc-meta">
+            <div className="doc-meta">
                 <span>{viewingDoc.chunk_count} chunks</span>
                 {viewingDoc.uploader && <span>By {viewingDoc.uploader}</span>}
                 {viewingDoc.last_updated && (
