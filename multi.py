@@ -827,7 +827,7 @@ class Agent:
             if not policy or not policy.get("required"):
                 return None
 
-            approver = policy.get("approver") or "Sandeepan Datta"
+            approver = policy.get("approver") or "Sandipan Dutta"
             decision_field = policy.get("decision_field") or "u_agent_execution_decision"
             incident_number = policy.get("incident_number") or policy.get("number")
             sys_id = policy.get("sys_id") or policy.get("incident_sys_id")
@@ -2113,8 +2113,8 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                 if "mysql" not in lowered or "approval" not in lowered:
                     continue
                 approver = None
-                if "sandeepan" in lowered:
-                    approver = "Sandeepan Datta"
+                if "sandipan" in lowered:
+                    approver = "Sandipan Dutta"
                 else:
                     name_match = re.search(
                         r"(?:approval|approve)\s+(?:by|from|requires)\s+([A-Za-z][\w]+\s+[A-Za-z][\w]+)",
