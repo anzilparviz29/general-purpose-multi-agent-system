@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type HistoryEntry = {
   date: string;
@@ -36,7 +36,23 @@ export default function AutoResolutionDashboard() {
   const [stats, setStats] = useState<StatsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [historyDays, setHistoryDays] = useState(14);
+  const RANGE_OPTIONS = [
+    { label: "1D", days: 1 },
+    { label: "5D", days: 5 },
+    { label: "1M", days: 30 },
+    { label: "6M", days: 180 },
+    { label: "YTD", days: 365 },
+    { label: "1Y", days: 365 },
+    { label: "5Y", days: 365 * 5 },
+    { label: "All", days: 365 * 5 },
+  ];
+
+  const [historyDays, setHistoryDays] = useState(RANGE_OPTIONS[1].days);
+  const [selectedRange, setSelectedRange] = useState(RANGE_OPTIONS[1].label);
+  const [showMarker, setShowMarker] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const barsRef = useRef<HTMLDivElement | null>(null);
+  const markerTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
@@ -97,6 +113,7 @@ export default function AutoResolutionDashboard() {
     1,
     ...chartData.map((day) => (day.auto_resolution || 0) + (day.auto_assign || 0))
   );
+  const activeDay = chartData[activeIndex] ?? null;
   const resolutionPct = summary?.auto_resolution_pct ?? 0;
   const assignPct = summary?.auto_assign_pct ?? 0;
 
@@ -104,6 +121,45 @@ export default function AutoResolutionDashboard() {
     const resolutionStop = Math.max(0, Math.min(100, resolutionPct));
     return `conic-gradient(var(--auto-resolution) 0 ${resolutionStop}%, var(--auto-assign) ${resolutionStop}% 100%)`;
   }, [resolutionPct]);
+
+  useEffect(() => {
+    if (!showMarker && markerTimerRef.current) {
+      clearTimeout(markerTimerRef.current);
+      markerTimerRef.current = null;
+    }
+  }, [showMarker]);
+
+  useEffect(() => {
+    // Hide marker when changing range until the user interacts again.
+    setShowMarker(false);
+  }, [historyDays]);
+
+  useEffect(() => {
+    // Keep the marker on the latest day when data changes.
+    if (chartData.length) {
+      setActiveIndex(Math.max(0, chartData.length - 1));
+    }
+  }, [chartData.length]);
+
+  useEffect(() => {
+    return () => {
+      if (markerTimerRef.current) {
+        clearTimeout(markerTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleScrub = useCallback(
+    (clientX: number) => {
+      if (!barsRef.current || chartData.length === 0) return;
+      const rect = barsRef.current.getBoundingClientRect();
+      const x = Math.min(Math.max(clientX - rect.left, 0), rect.width);
+      const columnWidth = rect.width / chartData.length;
+      const index = Math.min(chartData.length - 1, Math.floor(x / columnWidth));
+      setActiveIndex(index);
+    },
+    [chartData.length]
+  );
 
   return (
     <div className="auto-page-shell auto-dashboard-page">
@@ -114,16 +170,6 @@ export default function AutoResolutionDashboard() {
               <span className="auto-brand-text">Automation Pulse</span>
             </div>
             <div className="auto-topbar-actions">
-              <label className="auto-topbar-input">
-                <span>History (days)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={historyDays}
-                  onChange={(e) => setHistoryDays(Math.max(1, Math.min(180, Number(e.target.value) || 1)))}
-                />
-              </label>
               <button type="button" className="auto-topbar-btn">Custom Rules</button>
               <button type="button" className="auto-topbar-btn">Stats</button>
               <button type="button" className="auto-topbar-btn" onClick={() => fetchStats()} disabled={loading}>
@@ -175,43 +221,119 @@ export default function AutoResolutionDashboard() {
                   <h3>Historical Trend</h3>
                   <p>Daily ticket breakouts over the last {historyDays} days (UTC).</p>
                 </div>
-                <div className="auto-history-controls" aria-label="History range">
-                  <label htmlFor="historyDays">History (days)</label>
-                  <input
-                    id="historyDays"
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={historyDays}
-                    onChange={(e) =>
-                      setHistoryDays(Math.max(1, Math.min(180, Number(e.target.value) || 1)))
-                    }
-                  />
+                <div className="auto-history-filters" aria-label="History range">
+                  {RANGE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      className={`auto-range-pill ${selectedRange === opt.label ? "is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedRange(opt.label);
+                        setHistoryDays(opt.days);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
               <div className="auto-history-bars">
-                {chartData.map((day) => {
-                  const key = day.date;
-                  const resolutionHeight = (day.auto_resolution / maxValue) * 100;
-                  const assignHeight = (day.auto_assign / maxValue) * 100;
-                  return (
-                    <div className="auto-history-bar" key={key}>
-                      <div className="auto-history-bar-stack">
-                        <div
-                          className="auto-history-segment resolution"
-                          style={{ height: `${resolutionHeight}%` }}
-                          title={`Auto Resolution: ${day.auto_resolution}`}
-                        />
-                        <div
-                          className="auto-history-segment assign"
-                          style={{ height: `${assignHeight}%` }}
-                          title={`Auto Assign: ${day.auto_assign}`}
-                        />
+                <div
+                  className="auto-history-bars-stage"
+                  ref={barsRef}
+                  onMouseMove={(e) => showMarker && handleScrub(e.clientX)}
+                  onTouchMove={(e) => showMarker && handleScrub(e.touches[0]?.clientX ?? 0)}
+                  onMouseLeave={() => {
+                    if (!showMarker) return;
+                    setActiveIndex(chartData.length ? Math.max(0, chartData.length - 1) : 0);
+                  }}
+                  onClick={(e) => {
+                    setShowMarker(true);
+                    handleScrub(e.clientX);
+                    if (markerTimerRef.current) clearTimeout(markerTimerRef.current);
+                    markerTimerRef.current = setTimeout(() => setShowMarker(false), 2000);
+                  }}
+                  onTouchStart={(e) => {
+                    setShowMarker(true);
+                    handleScrub(e.touches[0]?.clientX ?? 0);
+                    if (markerTimerRef.current) clearTimeout(markerTimerRef.current);
+                    markerTimerRef.current = setTimeout(() => setShowMarker(false), 5000);
+                  }}
+                >
+                  {chartData.map((day, index) => {
+                    const key = day.date;
+                    const resolutionHeight = (day.auto_resolution / maxValue) * 100;
+                    const assignHeight = (day.auto_assign / maxValue) * 100;
+                    return (
+                      <div
+                        className={`auto-history-bar ${index === activeIndex ? "is-active" : ""}`}
+                        key={key}
+                        tabIndex={0}
+                        onFocus={() => setActiveIndex(index)}
+                        onMouseEnter={() => setActiveIndex(index)}
+                      >
+                        <div className="auto-history-bar-stack">
+                          <div
+                            className="auto-history-segment resolution"
+                            style={{ height: `${resolutionHeight}%` }}
+                            title={`Auto Resolution: ${day.auto_resolution}`}
+                          />
+                          <div
+                            className="auto-history-segment assign"
+                            style={{ height: `${assignHeight}%` }}
+                            title={`Auto Assign: ${day.auto_assign}`}
+                          />
+                        </div>
+                        <span>{formatDateLabel(day.date)}</span>
                       </div>
-                      <span>{formatDateLabel(day.date)}</span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                  {showMarker && activeDay && (
+                    <>
+                      <div
+                        className="auto-history-scrubber"
+                        style={{
+                          left: `${((activeIndex + 0.5) / chartData.length) * 100}%`,
+                        }}
+                      />
+                      <div
+                        className="auto-history-tooltip"
+                        style={{
+                          left: `${((activeIndex + 0.5) / chartData.length) * 100}%`,
+                        }}
+                        role="status"
+                      >
+                        <div className="auto-tooltip-date">
+                          {new Date(
+                            activeDay.date.includes("T") ? activeDay.date : `${activeDay.date}T00:00:00Z`
+                          ).toLocaleDateString(undefined, {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </div>
+                        <div className="auto-tooltip-grid">
+                          <div>
+                            <span className="auto-tooltip-dot resolution" />
+                            <strong>{activeDay.auto_resolution ?? 0}</strong>
+                            <small>Auto Resolution</small>
+                          </div>
+                          <div>
+                            <span className="auto-tooltip-dot assign" />
+                            <strong>{activeDay.auto_assign ?? 0}</strong>
+                            <small>Auto Assign</small>
+                          </div>
+                          <div className="auto-tooltip-total">
+                            <span>Total</span>
+                            <strong>
+                              {(activeDay.auto_resolution ?? 0) + (activeDay.auto_assign ?? 0)}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
               <div className="auto-legend">
                 <span>
