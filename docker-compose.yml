@@ -13,6 +13,23 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
 
+  speed-service:
+    build: .
+    container_name: multi-speed-service
+    restart: unless-stopped
+    command: sh -c "pip install -r requirements.txt && python3 speed_service.py"
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: multi
+      MYSQL_PORT: 3306
+      SPEED_API_PORT: 5019
+    ports:
+      - "5019:5019"
+    depends_on:
+      - mysql
+
 volumes:
   mysql-data:
     name: multi-mysql-data

@@ -1951,6 +1951,7 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     auto_run_enabled = True
     AUTO_RUN_HISTORY_MAX = 200
     auto_run_incidents: Dict[str, float] = {}
+    speed_api_base = (os.getenv("SPEED_API_BASE") or "http://127.0.0.1:5019").rstrip("/")
     loopback_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host or "127.0.0.1"
 
     def sn_headers() -> Optional[Dict[str, str]]:
@@ -3621,6 +3622,25 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     "user_sentiment": {"thumbs_up": thumbs_up, "thumbs_down": thumbs_down},
                 }
                 self._send(200, payload)
+                return
+            if self.path.startswith("/speed"):
+                target = f"{speed_api_base}{self.path}"
+                try:
+                    resp = requests.get(target, timeout=10)
+                except Exception as exc:
+                    self._send(502, {"success": False, "error": f"Speed service unreachable: {exc}"})
+                    return
+                try:
+                    body = resp.json()
+                except Exception:
+                    body = resp.text
+                if resp.status_code != 200:
+                    self._send(resp.status_code, {"success": False, "error": "Speed service error", "body": body})
+                    return
+                if isinstance(body, dict):
+                    self._send(200, body)
+                else:
+                    self._send(200, {"success": True, "data": body})
                 return
             if self.path == "/recent":
                 base = (os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST") or "").rstrip("/")
