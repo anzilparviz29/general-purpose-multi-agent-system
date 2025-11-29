@@ -1009,6 +1009,9 @@ export default function Home() {
           <Link href="/" className="nav-link active">
             Multi-Agent
           </Link>
+          <Link href="/injector" className="nav-link">
+            Issue Injector
+          </Link>
           <Link href="/prompts" className="nav-link">
             Agent Prompts
           </Link>

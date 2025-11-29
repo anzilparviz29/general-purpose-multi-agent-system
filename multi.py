@@ -56,6 +56,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+import requests
 from semantic_store import (
     SemanticSearchError,
     SemanticStore,
@@ -1979,6 +1980,71 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             return payload
         return None
 
+    def ingest_servicenow_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+        entry = {
+            "received_at": time.time(),
+            "source": "local",
+            "payload": payload,
+            "record": payload.get("result") if isinstance(payload, dict) else None,
+        }
+        webhook_events.append(entry)
+        if auto_run_enabled:
+            record = extract_record(entry) or {}
+            prompt_data: Optional[Tuple[str, Dict[str, Any]]] = None
+            context_key = ""
+            auto_label = "servicenow_transformer"
+            prompt_data = build_transformer_prompt(record)
+            if prompt_data:
+                context_key = "transformer"
+            else:
+                mysql_prompt = build_mysql_prompt(record)
+                if mysql_prompt:
+                    prompt_data = mysql_prompt
+                    context_key = "mysql"
+                    auto_label = "servicenow_mysql"
+                else:
+                    pg_prompt = build_postgres_prompt(record)
+                    if pg_prompt:
+                        prompt_data = pg_prompt
+                        context_key = "postgres"
+                        auto_label = "servicenow_postgres"
+            if prompt_data and context_key:
+                question, derived_fields = prompt_data
+                entry[f"{context_key}_details"] = derived_fields
+                auto_client_id: Optional[str] = None
+                incident_key = ""
+                number = record.get("number")
+                if isinstance(number, str) and number.strip():
+                    incident_key = number.strip()
+                else:
+                    sys_id = record.get("sys_id")
+                    if isinstance(sys_id, str) and sys_id.strip():
+                        incident_key = sys_id.strip()
+                decision_raw = pick_value(record, "u_agent_execution_decision") or derived_fields.get(
+                    "approval_decision"
+                )
+                allow_repeat = bool(decision_raw) or context_key == "mysql"
+                if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}", allow_repeat=allow_repeat):
+                    context_payload: Optional[Dict[str, Any]] = {
+                        context_key: derived_fields,
+                        "source_incident": incident_key
+                        or derived_fields.get("incident_number")
+                        or "untracked",
+                        "servicenow_record": record,
+                    }
+                    if context_key == "mysql":
+                        approval_policy = build_mysql_approval_policy(record)
+                        if approval_policy:
+                            context_payload["mysql_approval"] = approval_policy
+                    auto_client_id = trigger_auto_run(
+                        question,
+                        context_payload,
+                        auto_trigger_label=auto_label,
+                    )
+                if auto_client_id:
+                    entry["auto_run_client_id"] = auto_client_id
+        return entry
+
     def refresh_servicenow_records(event_slice: List[Dict[str, Any]]) -> None:
         if not event_slice or not servicenow_instance:
             return
@@ -3096,71 +3162,63 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     except json.JSONDecodeError:
                         self._send(400, {"success": False, "error": "Invalid JSON payload"})
                         return
-                    entry = {
-                        "received_at": time.time(),
-                        "source": self.client_address[0],
-                        "payload": payload,
-                        "record": payload.get("result") if isinstance(payload, dict) else None,
-                    }
-                    webhook_events.append(entry)
-                    if auto_run_enabled:
-                        record = extract_record(entry) or {}
-                        prompt_data: Optional[Tuple[str, Dict[str, Any]]] = None
-                        context_key = ""
-                        auto_label = "servicenow_transformer"
-                        prompt_data = build_transformer_prompt(record)
-                        if prompt_data:
-                            context_key = "transformer"
-                        else:
-                            mysql_prompt = build_mysql_prompt(record)
-                            if mysql_prompt:
-                                prompt_data = mysql_prompt
-                                context_key = "mysql"
-                                auto_label = "servicenow_mysql"
-                            else:
-                                pg_prompt = build_postgres_prompt(record)
-                                if pg_prompt:
-                                    prompt_data = pg_prompt
-                                    context_key = "postgres"
-                                    auto_label = "servicenow_postgres"
-                        if prompt_data and context_key:
-                            question, derived_fields = prompt_data
-                            entry[f"{context_key}_details"] = derived_fields
-                            auto_client_id: Optional[str] = None
-                            incident_key = ""
-                            number = record.get("number")
-                            if isinstance(number, str) and number.strip():
-                                incident_key = number.strip()
-                            else:
-                                sys_id = record.get("sys_id")
-                                if isinstance(sys_id, str) and sys_id.strip():
-                                    incident_key = sys_id.strip()
-                            decision_raw = pick_value(record, "u_agent_execution_decision") or derived_fields.get(
-                                "approval_decision"
-                            )
-                            # Always allow repeat runs for MySQL incidents so approval updates (or retries)
-                            # can trigger execution once the decision flips to "approve".
-                            allow_repeat = bool(decision_raw) or context_key == "mysql"
-                            if mark_auto_trigger(incident_key or f"entry-{len(webhook_events)}", allow_repeat=allow_repeat):
-                                context_payload: Optional[Dict[str, Any]] = {
-                                    context_key: derived_fields,
-                                    "source_incident": incident_key
-                                    or derived_fields.get("incident_number")
-                                    or "untracked",
-                                    "servicenow_record": record,
-                                }
-                                if context_key == "mysql":
-                                    approval_policy = build_mysql_approval_policy(record)
-                                    if approval_policy:
-                                        context_payload["mysql_approval"] = approval_policy
-                                auto_client_id = trigger_auto_run(
-                                    question,
-                                    context_payload,
-                                    auto_trigger_label=auto_label,
-                                )
-                            if auto_client_id:
-                                entry["auto_run_client_id"] = auto_client_id
+                    ingest_servicenow_payload(payload)
                     self._send(202, {"success": True})
+                    return
+                if self.path == "/hooks/servicenow/create":
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    record = payload.get("result") if isinstance(payload, dict) else payload
+                    if not isinstance(record, dict):
+                        self._send(400, {"success": False, "error": "Payload must be an object with incident fields"})
+                        return
+                    headers = sn_headers()
+                    if not servicenow_instance or not headers:
+                        self._send(
+                            501,
+                            {
+                                "success": False,
+                                "error": "ServiceNow credentials or instance URL missing.",
+                            },
+                        )
+                        return
+                    try:
+                        resp = requests.post(
+                            f"{servicenow_instance}/api/now/table/incident",
+                            json=record,
+                            headers={**headers, "Content-Type": "application/json"},
+                            timeout=20,
+                        )
+                    except Exception as exc:
+                        print(f"[SERVICENOW] create request failed: {exc}")
+                        self._send(502, {"success": False, "error": f"ServiceNow request failed: {exc}"})
+                        return
+                    if resp.status_code not in (200, 201):
+                        try:
+                            body = resp.json()
+                        except Exception:
+                            body = {"error": resp.text}
+                        print(
+                            f"[SERVICENOW] create rejected status={resp.status_code} "
+                            f"body={body}"
+                        )
+                        self._send(
+                            resp.status_code,
+                            {"success": False, "error": "ServiceNow rejected request", "body": body},
+                        )
+                        return
+                    try:
+                        data = resp.json() if resp.content else {}
+                    except Exception:
+                        data = {}
+                    created = data.get("result") or data or {}
+                    ingest_servicenow_payload({"result": created})
+                    self._send(201, {"success": True, "result": created})
                     return
                 if self.path == "/auto-run":
                     length = int(self.headers.get("Content-Length", "0"))

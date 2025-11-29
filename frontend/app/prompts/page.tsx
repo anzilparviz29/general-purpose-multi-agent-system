@@ -167,6 +167,9 @@ export default function AgentPromptsPage() {
           <Link href="/" className="nav-link">
             Multi-Agent
           </Link>
+          <Link href="/injector" className="nav-link">
+            Issue Injector
+          </Link>
           <Link href="/prompts" className="nav-link active">
             Agent Prompts
           </Link>

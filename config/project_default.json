@@ -1,6 +1,16 @@
 {
   "name": "General Purpose Starter",
   "charter": "Serve as a flexible assistant that can break down new requests, gather domain knowledge, draft deliverables, and review them for quality across different business units.",
-  "roles": {},
+  "roles": {
+    "Supervisor": {
+      "prompt": "USE MYSQL and not postgres. and use multi database in mysql"
+    },
+    "Executor": {
+      "prompt": "USE MYSQL and not postgres. and use multi database in mysql"
+    },
+    "Reviewer": {
+      "prompt": "USE MYSQL and not postgres. and use multi database in mysql"
+    }
+  },
   "dag": {}
 }
