@@ -23,12 +23,12 @@
       "content_type": "text/plain",
       "tags": [],
       "chunk_count": 1,
-      "created_at": 1764410347.71262,
-      "last_updated": 1764410347.71262,
+      "created_at": 1764412945.921647,
+      "last_updated": 1764412945.921647,
       "summary": "Supervisor sees telemetry/logs → asks Researcher for structured incident fields.\nResearcher outputs JSON fields (no prose).\nSynthesizer converts to a ServiceNow incident payload.\nExecutor calls servicenow.create_record (incident table). Capture number/sys_id in shared state.\nExecutor continues with MySQL MCP actions if requested.\nReviewer audits grounding and success; if failure, surface ServiceNow error.\n\nUSE MYSQL ...",
       "description": null,
       "uploader": null,
-      "bytes": 471,
+      "bytes": 634,
       "metadata": {}
     }
   ],
@@ -78,15 +78,15 @@
       "tokens": 150
     },
     {
-      "chunk_id": "d033718195fb4dca949b36b03f8497d2",
+      "chunk_id": "fcb96f67e87c4afe9934fcb3860efc6f",
       "doc_id": "e8d1830b92244e969b9eb9a3e84ab139",
       "chunk_index": 0,
-      "text": "Supervisor sees telemetry/logs → asks Researcher for structured incident fields.\nResearcher outputs JSON fields (no prose).\nSynthesizer converts to a ServiceNow incident payload.\nExecutor calls servicenow.create_record (incident table). Capture number/sys_id in shared state.\nExecutor continues with MySQL MCP actions if requested.\nReviewer audits grounding and success; if failure, surface ServiceNow error.\n\nUSE MYSQL and not postgres. and use multi database in mysql",
-      "vector_id": 1615795836497658550,
-      "created_at": 1764410347.71262,
+      "text": "Supervisor sees telemetry/logs → asks Researcher for structured incident fields.\nResearcher outputs JSON fields (no prose).\nSynthesizer converts to a ServiceNow incident payload.\nExecutor calls servicenow.create_record (incident table). Capture number/sys_id in shared state.\nExecutor continues with MySQL MCP actions if requested.\nReviewer audits grounding and success; if failure, surface ServiceNow error.\n\nUSE MYSQL and not postgres. and use Database named multi;\n\nUse this below credentials for servicenow \n\nSERVICENOW_INSTANCE_URL=\"https://dev312370.service-now.com/\"\nSERVICENOW_USERNAME=admin\nSERVICENOW_PASSWORD=wQaY3wv$B/1V",
+      "vector_id": 2585975835671450112,
+      "created_at": 1764412945.921647,
       "metadata": {},
-      "chars": 469,
-      "tokens": 117
+      "chars": 632,
+      "tokens": 158
     }
   ]
 }
