@@ -334,7 +334,7 @@ export default function IssueInjector() {
             {autoRunEnabled ? "Auto-run ON" : "Auto-run OFF"}
           </span>
           <div className="nav-meta">
-            <span>Webhook -> Agents -> SQL + ServiceNow</span>
+            <span>Webhook -&gt; Agents -&gt; SQL + ServiceNow</span>
             {autoRunError && <span className="text-warn">{autoRunError}</span>}
           </div>
         </div>
@@ -346,7 +346,7 @@ export default function IssueInjector() {
             <p className="inject-eyebrow">Live Demo</p>
             <h1>Inject synthetic incidents with telemetry, logs, and SQL asks.</h1>
             <p>
-              Fire dummy events into the ServiceNow webhook, let the Supervisor -> Researcher -> Synthesizer -> Executor ->
+              Fire dummy events into the ServiceNow webhook, let the Supervisor -&gt; Researcher -&gt; Synthesizer -&gt; Executor -&gt;
               Reviewer pipeline auto-run, write into MySQL, and update the incident.
             </p>
             <div className="inject-presets" aria-label="Issue presets">
