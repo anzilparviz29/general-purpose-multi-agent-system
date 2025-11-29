@@ -4,14 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "concurrently \"npm run dev:ui\" \"npm run dev:api\"",
-    "dev:ui": "next dev -H 0.0.0.0 -p 5016",
+    "dev:ui": "next dev -H 0.0.0.0 -p 5018",
     
 
 
     "build": "next build",
     "start": "concurrently -k \"npm run start:ui\" \"npm run start:api\"",
-    "start:ui": "next start -H 0.0.0.0 -p 5016",
-    "start:api": "cd .. && python3 multi.py --server --port 8008",
+    "start:ui": "next start -H 0.0.0.0 -p 5018",
+    "start:api": "cd .. && python3 multi.py --server --port 8009",
     "lint": "next lint"
   },
   "dependencies": {

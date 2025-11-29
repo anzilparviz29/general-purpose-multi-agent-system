@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // Internal API base the proxy will call from the server side
 const INTERNAL_API_BASE = (
-  process.env.INTERNAL_API_BASE?.trim() || "http://127.0.0.1:8008"
+  process.env.INTERNAL_API_BASE?.trim() || "http://127.0.0.1:8009"
 ).replace(/\/$/, "");
 
 const HOP_BY_HOP = new Set([
@@ -71,4 +71,3 @@ export async function DELETE(req: NextRequest, ctx: { params: { slug?: string[] 
 export async function OPTIONS(req: NextRequest, ctx: { params: { slug?: string[] } }) {
   return proxy(req, ctx.params.slug);
 }
-
