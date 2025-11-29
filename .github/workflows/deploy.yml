@@ -23,7 +23,7 @@ jobs:
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil2/.ssh/id_ed25519
          
-          echo "Checking processes on port 8008.."
+          echo "Checking processes on port 8008."
           sudo lsof -i :8008 || true
 
           echo "Killing any process on port 8008.."
@@ -48,10 +48,10 @@ jobs:
 
           if pm2 list | grep -q "general-multi-ai-system"; then
             echo "App already exists in PM2, restarting.."
-            pm2 restart general-multi-ai-system
+            pm2 restart hackathon
           else
             echo "App not found in PM2, starting."
-            pm2 start npm --name "general-multi-ai-system" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
+            pm2 start npm --name "hackathon" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
           fi
 
           # Save PM2 process list to survive reboot
