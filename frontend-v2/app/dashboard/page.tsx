@@ -195,74 +195,73 @@ export default function DashboardPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                First Reported
+                Critical Alerts
               </CardTitle>
+              <Badge variant="destructive" className="h-6">
+                Live
+              </Badge>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">3</div>
+              <p className="text-muted-foreground flex items-center text-xs">
+                <Activity className="mr-1 h-3 w-3 text-red-500" />
+                <span className="text-red-500">Immediate Action Required</span>
+              </p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                2 vehicles, 1 manufacturing plant
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">
+                Predicted Failures
+              </CardTitle>
+              <TrendingDown className="h-4 w-4 text-orange-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">12</div>
+              <p className="text-muted-foreground flex items-center text-xs">
+                <TrendingDown className="mr-1 h-3 w-3 text-orange-500" />
+                <span className="text-orange-500">Next 7 days</span>
+              </p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Preventive actions scheduled
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">System Uptime</CardTitle>
               <TrendingUp className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">$1,250.00</div>
+              <div className="text-2xl font-bold">99.8%</div>
               <p className="text-muted-foreground flex items-center text-xs">
                 <TrendingUp className="mr-1 h-3 w-3 text-green-500" />
-                <span className="text-green-500">+20.1%</span>
+                <span className="text-green-500">+2.1%</span>
                 <span className="ml-1">vs last month</span>
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Trending up this month
+                Zero unplanned downtime
               </p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                New Customers
+                Carbon Efficiency
               </CardTitle>
-              <Users className="text-muted-foreground h-4 w-4" />
+              <Activity className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">1,234</div>
-              <p className="text-muted-foreground flex items-center text-xs">
-                <TrendingDown className="mr-1 h-3 w-3 text-red-500" />
-                <span className="text-red-500">-20%</span>
-                <span className="ml-1">vs last period</span>
-              </p>
-              <p className="text-muted-foreground mt-1 text-xs">
-                Down 20% this period
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Active Users</CardTitle>
-              <Activity className="text-muted-foreground h-4 w-4" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">1,678</div>
+              <div className="text-2xl font-bold">-18%</div>
               <p className="text-muted-foreground flex items-center text-xs">
                 <TrendingUp className="mr-1 h-3 w-3 text-green-500" />
-                <span className="text-green-500">+12.8%</span>
-                <span className="ml-1">increase</span>
+                <span className="text-green-500">Emissions reduced</span>
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Strong user retention
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">
-                Growth Rate
-              </CardTitle>
-              <TrendingUp className="h-4 w-4 text-green-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">4.5%</div>
-              <p className="text-muted-foreground flex items-center text-xs">
-                <TrendingUp className="mr-1 h-3 w-3 text-green-500" />
-                <span className="text-green-500">+48.2%</span>
-                <span className="ml-1">improvement</span>
-              </p>
-              <p className="text-muted-foreground mt-1 text-xs">
-                Steady performance increase
+                Optimized maintenance scheduling
               </p>
             </CardContent>
           </Card>
@@ -414,77 +413,130 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
           <Card className="col-span-4">
             <CardHeader>
-              <CardTitle>Outline</CardTitle>
-              <div className="flex gap-2 pt-2">
-                <Button variant="ghost" size="sm">
-                  Past Performance{" "}
-                  <Badge variant="secondary" className="ml-2">
-                    3
-                  </Badge>
-                </Button>
-                <Button variant="ghost" size="sm">
-                  Key Personnel{" "}
-                  <Badge variant="secondary" className="ml-2">
-                    2
-                  </Badge>
-                </Button>
-                <Button variant="ghost" size="sm">
-                  Focus Documents
-                </Button>
-              </div>
+              <CardTitle>Active Maintenance Actions</CardTitle>
+              <CardDescription>
+                Autonomous AI agents managing real-time maintenance workflows
+              </CardDescription>
             </CardHeader>
-            <CardContent className="pl-2">
-              <div className="text-muted-foreground text-sm">
-                Document outline content will appear here
+            <CardContent>
+              <div className="space-y-4">
+                {[
+                  {
+                    vehicle: "Vehicle #A-2847",
+                    component: "Brake System",
+                    status: "In Progress",
+                    agent: "Service Bot 3",
+                    rul: "42 hrs",
+                    variant: "default" as const,
+                  },
+                  {
+                    vehicle: "Plant #M-101",
+                    component: "Conveyor Motor",
+                    status: "Scheduled",
+                    agent: "Manufacturing Brain",
+                    rul: "5 days",
+                    variant: "secondary" as const,
+                  },
+                  {
+                    vehicle: "Vehicle #B-1523",
+                    component: "Transmission",
+                    status: "Critical",
+                    agent: "Service Bot 7",
+                    rul: "8 hrs",
+                    variant: "destructive" as const,
+                  },
+                  {
+                    vehicle: "Plant #M-204",
+                    component: "Cooling System",
+                    status: "Monitoring",
+                    agent: "Energy Agent",
+                    rul: "12 days",
+                    variant: "outline" as const,
+                  },
+                ].map((action, i) => (
+                  <div key={i} className="flex items-center justify-between">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium leading-none">
+                        {action.vehicle}
+                      </p>
+                      <p className="text-muted-foreground text-sm">
+                        {action.component} • RUL: {action.rul}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground text-xs">
+                        {action.agent}
+                      </span>
+                      <Badge variant={action.variant}>{action.status}</Badge>
+                    </div>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
           <Card className="col-span-3">
             <CardHeader>
-              <CardTitle>Recent Sales</CardTitle>
+              <CardTitle>Multi-Agent Collaboration</CardTitle>
               <CardDescription>
-                You made 265 sales this month.
+                AI agents coordinating optimal actions
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-8">
+              <div className="space-y-6">
                 {[
                   {
-                    name: "Olivia Martin",
-                    email: "olivia.martin@email.com",
-                    amount: "+$1,999.00",
+                    name: "Production Agent",
+                    activity: "Optimizing line uptime",
+                    status: "Active",
+                    confidence: 94,
                   },
                   {
-                    name: "Jackson Lee",
-                    email: "jackson.lee@email.com",
-                    amount: "+$39.00",
+                    name: "Energy Agent",
+                    activity: "Low-carbon window scheduling",
+                    status: "Active",
+                    confidence: 87,
                   },
                   {
-                    name: "Isabella Nguyen",
-                    email: "isabella.nguyen@email.com",
-                    amount: "+$299.00",
+                    name: "Service Agent",
+                    activity: "Bot dispatch coordination",
+                    status: "Active",
+                    confidence: 91,
                   },
                   {
-                    name: "William Kim",
-                    email: "will@email.com",
-                    amount: "+$99.00",
+                    name: "Compliance Agent",
+                    activity: "Audit trail logging",
+                    status: "Monitoring",
+                    confidence: 99,
                   },
-                  {
-                    name: "Sofia Davis",
-                    email: "sofia.davis@email.com",
-                    amount: "+$39.00",
-                  },
-                ].map((sale, i) => (
-                  <div key={i} className="flex items-center">
-                    <div className="ml-4 space-y-1">
-                      <p className="text-sm font-medium leading-none">
-                        {sale.name}
-                      </p>
-                      <p className="text-muted-foreground text-sm">
-                        {sale.email}
-                      </p>
+                ].map((agent, i) => (
+                  <div key={i} className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium leading-none">
+                          {agent.name}
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                          {agent.activity}
+                        </p>
+                      </div>
+                      <Badge 
+                        variant={agent.status === "Active" ? "default" : "secondary"}
+                        className="text-xs"
+                      >
+                        {agent.status}
+                      </Badge>
                     </div>
-                    <div className="ml-auto font-medium">{sale.amount}</div>
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 flex-1 rounded-full bg-muted">
+                        <div
+                          className="h-2 rounded-full bg-primary"
+                          style={{ width: `${agent.confidence}%` }}
+                        />
+                      </div>
+                      <span className="text-muted-foreground text-xs">
+                        {agent.confidence}%
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
