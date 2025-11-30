@@ -310,14 +310,20 @@ export default function RoboticArmDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Servo Motor Status</CardTitle>
-              <CardDescription>Detailed status for all 6 servo motors</CardDescription>
+              <CardDescription>Detailed status for all 6 servo motors - click to view details</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 {arm.servos.map((servo, index) => (
                   <div key={index}>
                     {index > 0 && <Separator className="my-4" />}
-                    <div className="grid gap-4 md:grid-cols-2">
+                    <div 
+                      className="grid gap-4 md:grid-cols-2 cursor-pointer rounded-lg p-3 -m-3 transition-all hover:bg-accent"
+                      onClick={() => {
+                        const servoId = servo.joint.split(' ')[0] // Extract J1, J2, etc.
+                        router.push(`/dashboard/robotic-arms/${armId}/servo/${servoId}`)
+                      }}
+                    >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <h4 className="font-semibold">{servo.joint}</h4>

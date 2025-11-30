@@ -1,9 +1,13 @@
+"use client"
+
+import { useRouter } from "next/navigation"
 import { Factory, TrendingUp, Activity, AlertTriangle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 
 export default function ProductionLinesPage() {
+  const router = useRouter()
   const productionLines = [
     {
       id: "line-a",
@@ -138,7 +142,11 @@ export default function ProductionLinesPage() {
 
       <div className="grid gap-4">
         {productionLines.map((line) => (
-          <Card key={line.id}>
+          <Card 
+            key={line.id}
+            className="cursor-pointer transition-all hover:shadow-lg hover:border-primary/50"
+            onClick={() => router.push(`/dashboard/production-lines/${line.id}`)}
+          >
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="space-y-1">
