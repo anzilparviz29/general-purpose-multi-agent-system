@@ -1,10 +1,13 @@
-import { Bot, Thermometer, Activity, Clock, AlertTriangle, CheckCircle } from "lucide-react"
+"use client"
+
+import { useRouter } from "next/navigation"
+import { Bot, Thermometer, Activity, Clock, AlertCircle, CheckCircle, AlertTriangle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export default function RoboticArmsPage() {
+  const router = useRouter()
   const roboticArms = [
     {
       id: "RA-01",
@@ -158,17 +161,14 @@ export default function RoboticArmsPage() {
     return "bg-red-500"
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Robotic Arms</h1>
-          <p className="text-muted-foreground">
-            Monitor and manage all robotic arms across production lines
-          </p>
-        </div>
-      </div>
+  const totalArms = roboticArms.length
+  const operationalArms = roboticArms.filter(arm => arm.status === "Healthy" || arm.status === "Scheduled").length
+  const criticalAlerts = roboticArms.filter(arm => arm.status === "Critical").length
+  const avgTemperature = Math.round(roboticArms.reduce((sum, arm) => sum + arm.temperature, 0) / roboticArms.length)
 
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -176,7 +176,7 @@ export default function RoboticArmsPage() {
             <Bot className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">24</div>
+            <div className="text-2xl font-bold">{totalArms}</div>
             <p className="text-muted-foreground text-xs">Across 4 production lines</p>
           </CardContent>
         </Card>
@@ -186,8 +186,10 @@ export default function RoboticArmsPage() {
             <CheckCircle className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">22</div>
-            <p className="text-muted-foreground text-xs">91.7% uptime</p>
+            <div className="text-2xl font-bold">{operationalArms}</div>
+            <p className="text-muted-foreground text-xs">
+              {Math.round((operationalArms / totalArms) * 100)}% uptime
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -196,8 +198,10 @@ export default function RoboticArmsPage() {
             <AlertTriangle className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">1</div>
-            <p className="text-muted-foreground text-xs">Requires immediate attention</p>
+            <div className="text-2xl font-bold">{criticalAlerts}</div>
+            <p className="text-muted-foreground text-xs">
+              {criticalAlerts > 0 ? "Requires immediate attention" : "All systems normal"}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -206,121 +210,111 @@ export default function RoboticArmsPage() {
             <Thermometer className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">48°C</div>
+            <div className="text-2xl font-bold">{avgTemperature}°C</div>
             <p className="text-muted-foreground text-xs">Within normal range</p>
           </CardContent>
         </Card>
       </div>
 
-      <div className="grid gap-4">
+      {/* Robotic Arms Grid */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {roboticArms.map((arm) => (
-          <Card key={arm.id}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <CardTitle className="flex items-center gap-2">
-                    <Bot className="h-5 w-5" />
+        <Card 
+          key={arm.id} 
+          className="flex flex-col cursor-pointer transition-all hover:shadow-lg hover:border-primary/50"
+          onClick={() => router.push(`/dashboard/robotic-arms/${arm.id}`)}
+        >
+          <CardHeader className="pb-3">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+                  <Bot className="h-5 w-5 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <CardTitle className="text-base truncate">
                     {arm.name} ({arm.id})
                   </CardTitle>
-                  <CardDescription>{arm.line}</CardDescription>
+                  <CardDescription className="text-xs mt-0.5">{arm.line}</CardDescription>
                 </div>
-                <Badge variant={getStatusVariant(arm.status)}>{arm.status}</Badge>
               </div>
-            </CardHeader>
-            <CardContent>
-              <Tabs defaultValue="overview" className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
-                  <TabsTrigger value="overview">Overview</TabsTrigger>
-                  <TabsTrigger value="servos">Servo Motors</TabsTrigger>
-                  <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
-                </TabsList>
-                <TabsContent value="overview" className="space-y-4">
-                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground text-sm">Health</span>
-                        <span className="text-sm font-medium">{arm.health}%</span>
-                      </div>
-                      <Progress value={arm.health} className={getHealthColor(arm.health)} />
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Thermometer className="text-muted-foreground h-4 w-4" />
-                        <span className="text-sm font-medium">Temperature</span>
-                      </div>
-                      <p className="text-2xl font-bold">{arm.temperature}°C</p>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Activity className="text-muted-foreground h-4 w-4" />
-                        <span className="text-sm font-medium">Vibration</span>
-                      </div>
-                      <p className="text-2xl font-bold">{arm.vibration} mm/s</p>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Clock className="text-muted-foreground h-4 w-4" />
-                        <span className="text-sm font-medium">Cycles</span>
-                      </div>
-                      <p className="text-2xl font-bold">{arm.cycles.toLocaleString()}</p>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground text-sm">Efficiency</span>
-                      <span className="text-sm font-medium">{arm.efficiency}%</span>
-                    </div>
-                    <Progress value={arm.efficiency} />
-                  </div>
-                </TabsContent>
-                <TabsContent value="servos" className="space-y-4">
-                  <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                    {arm.servos.map((servo) => (
-                      <div
-                        key={servo.joint}
-                        className="flex items-center justify-between rounded-lg border p-3"
-                      >
-                        <div className="space-y-1">
-                          <p className="text-sm font-medium">{servo.joint}</p>
-                          <p className="text-muted-foreground text-xs">
-                            {servo.temp}°C
-                          </p>
-                        </div>
-                        <Badge variant={getStatusVariant(servo.status)} className="text-xs">
-                          {servo.status}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                </TabsContent>
-                <TabsContent value="maintenance" className="space-y-4">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium">Last Maintenance</p>
-                      <p className="text-muted-foreground text-sm">
-                        {new Date(arm.lastMaintenance).toLocaleDateString("en-US", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium">Next Scheduled</p>
-                      <p className="text-muted-foreground text-sm">
-                        {new Date(arm.nextMaintenance).toLocaleDateString("en-US", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </p>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-        ))}
+              <Badge 
+                variant={arm.status === "Critical" ? "destructive" : arm.status === "Degrading" ? "default" : "outline"}
+                className={`shrink-0 ${arm.status === "Degrading" ? "bg-yellow-500 text-white hover:bg-yellow-600" : ""}`}
+              >
+                {arm.status}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="flex-1 space-y-4">
+            {/* Health Progress */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium">Health</span>
+                <span className="font-semibold">{arm.health}%</span>
+              </div>
+              <Progress 
+                value={arm.health} 
+                className={`h-2 ${
+                  arm.health >= 85 ? "[&>*]:bg-green-500" : 
+                  arm.health >= 70 ? "[&>*]:bg-yellow-500" : 
+                  arm.health >= 50 ? "[&>*]:bg-orange-500" : 
+                  "[&>*]:bg-red-500"
+                }`}
+              />
+            </div>
+
+            {/* Key Metrics Grid */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <Thermometer className="h-3.5 w-3.5" />
+                  <span className="text-[10px] font-medium">Temperature</span>
+                </div>
+                <p className="text-xl font-bold">{arm.temperature}°C</p>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <Activity className="h-3.5 w-3.5" />
+                  <span className="text-[10px] font-medium">Vibration</span>
+                </div>
+                <p className="text-xl font-bold">{arm.vibration} mm/s</p>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span className="text-[10px] font-medium">Cycles</span>
+                </div>
+                <p className="text-xl font-bold">{arm.cycles.toLocaleString()}</p>
+              </div>
+            </div>
+
+            {/* Efficiency Progress */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium">Efficiency</span>
+                <span className="font-semibold">{arm.efficiency}%</span>
+              </div>
+              <Progress value={arm.efficiency} className="h-2" />
+            </div>
+
+            {/* Critical Servo Alert */}
+            {arm.servos.some(s => s.status === "Critical" || s.status === "Warning") && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1">
+                  <p className="text-xs font-medium text-destructive">
+                    {arm.servos.filter(s => s.status === "Critical").length} Critical Servo{arm.servos.filter(s => s.status === "Critical").length !== 1 ? "s" : ""}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {arm.servos.filter(s => s.status === "Critical" || s.status === "Warning")
+                      .map(s => s.joint).join(", ")}
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ))}
       </div>
     </div>
   )
