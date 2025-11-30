@@ -195,35 +195,35 @@ export default function DashboardPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                Critical Alerts
+                Active Robotic Arms
               </CardTitle>
-              <Badge variant="destructive" className="h-6">
+              <Badge variant="default" className="h-6">
                 Live
               </Badge>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">3</div>
+              <div className="text-2xl font-bold">24/28</div>
               <p className="text-muted-foreground flex items-center text-xs">
-                <Activity className="mr-1 h-3 w-3 text-red-500" />
-                <span className="text-red-500">Immediate Action Required</span>
+                <Activity className="mr-1 h-3 w-3 text-green-500" />
+                <span className="text-green-500">85.7% Operational</span>
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                2 vehicles, 1 manufacturing plant
+                4 arms in maintenance mode
               </p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                Predicted Failures
+                Servo Motor Alerts
               </CardTitle>
               <TrendingDown className="h-4 w-4 text-orange-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">12</div>
+              <div className="text-2xl font-bold">5</div>
               <p className="text-muted-foreground flex items-center text-xs">
                 <TrendingDown className="mr-1 h-3 w-3 text-orange-500" />
-                <span className="text-orange-500">Next 7 days</span>
+                <span className="text-orange-500">Anomaly Detected</span>
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
                 Preventive actions scheduled
@@ -232,36 +232,36 @@ export default function DashboardPage() {
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">System Uptime</CardTitle>
+              <CardTitle className="text-sm font-medium">Production Line Uptime</CardTitle>
               <TrendingUp className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">99.8%</div>
+              <div className="text-2xl font-bold">99.2%</div>
               <p className="text-muted-foreground flex items-center text-xs">
                 <TrendingUp className="mr-1 h-3 w-3 text-green-500" />
-                <span className="text-green-500">+2.1%</span>
+                <span className="text-green-500">+1.8%</span>
                 <span className="ml-1">vs last month</span>
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Zero unplanned downtime
+                Zero unplanned line stoppage
               </p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                Carbon Efficiency
+                Energy Efficiency
               </CardTitle>
               <Activity className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">-18%</div>
+              <div className="text-2xl font-bold">-22%</div>
               <p className="text-muted-foreground flex items-center text-xs">
                 <TrendingUp className="mr-1 h-3 w-3 text-green-500" />
-                <span className="text-green-500">Emissions reduced</span>
+                <span className="text-green-500">Power consumption</span>
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Optimized maintenance scheduling
+                Optimized servo motor operations
               </p>
             </CardContent>
           </Card>
@@ -413,60 +413,57 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
           <Card className="col-span-4">
             <CardHeader>
-              <CardTitle>Active Maintenance Actions</CardTitle>
+              <CardTitle>Robotic Arm Monitoring</CardTitle>
               <CardDescription>
-                Autonomous AI agents managing real-time maintenance workflows
+                Real-time servo motor telemetry and predictive maintenance
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 {[
                   {
-                    vehicle: "Vehicle #A-2847",
-                    component: "Brake System",
-                    status: "In Progress",
-                    agent: "Service Bot 3",
-                    rul: "42 hrs",
+                    arm: "Arm #RA-03",
+                    component: "Servo Motor J3",
+                    status: "Critical",
+                    temp: "82°C",
+                    rul: "6 hrs",
+                    variant: "destructive" as const,
+                  },
+                  {
+                    arm: "Arm #RA-07",
+                    component: "Servo Motor J1",
+                    status: "Degrading",
+                    temp: "68°C",
+                    rul: "2 days",
                     variant: "default" as const,
                   },
                   {
-                    vehicle: "Plant #M-101",
-                    component: "Conveyor Motor",
+                    arm: "Arm #RA-12",
+                    component: "End Effector",
                     status: "Scheduled",
-                    agent: "Manufacturing Brain",
+                    temp: "45°C",
                     rul: "5 days",
                     variant: "secondary" as const,
                   },
                   {
-                    vehicle: "Vehicle #B-1523",
-                    component: "Transmission",
-                    status: "Critical",
-                    agent: "Service Bot 7",
-                    rul: "8 hrs",
-                    variant: "destructive" as const,
-                  },
-                  {
-                    vehicle: "Plant #M-204",
-                    component: "Cooling System",
-                    status: "Monitoring",
-                    agent: "Energy Agent",
-                    rul: "12 days",
+                    arm: "Arm #RA-15",
+                    component: "Servo Motor J5",
+                    status: "Healthy",
+                    temp: "42°C",
+                    rul: "28 days",
                     variant: "outline" as const,
                   },
                 ].map((action, i) => (
                   <div key={i} className="flex items-center justify-between">
                     <div className="space-y-1">
                       <p className="text-sm font-medium leading-none">
-                        {action.vehicle}
+                        {action.arm}
                       </p>
                       <p className="text-muted-foreground text-sm">
-                        {action.component} • RUL: {action.rul}
+                        {action.component} • {action.temp} • RUL: {action.rul}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground text-xs">
-                        {action.agent}
-                      </span>
                       <Badge variant={action.variant}>{action.status}</Badge>
                     </div>
                   </div>
@@ -476,65 +473,65 @@ export default function DashboardPage() {
           </Card>
           <Card className="col-span-3">
             <CardHeader>
-              <CardTitle>Multi-Agent Collaboration</CardTitle>
+              <CardTitle>Production Line Status</CardTitle>
               <CardDescription>
-                AI agents coordinating optimal actions
+                Live servo motor performance metrics
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-6">
                 {[
                   {
-                    name: "Production Agent",
-                    activity: "Optimizing line uptime",
+                    name: "Line A - Assembly",
+                    activity: "6 robotic arms operational",
                     status: "Active",
-                    confidence: 94,
+                    efficiency: 96,
                   },
                   {
-                    name: "Energy Agent",
-                    activity: "Low-carbon window scheduling",
+                    name: "Line B - Welding",
+                    activity: "4 robotic arms operational",
                     status: "Active",
-                    confidence: 87,
+                    efficiency: 88,
                   },
                   {
-                    name: "Service Agent",
-                    activity: "Bot dispatch coordination",
+                    name: "Line C - Packaging",
+                    activity: "8 robotic arms operational",
                     status: "Active",
-                    confidence: 91,
+                    efficiency: 92,
                   },
                   {
-                    name: "Compliance Agent",
-                    activity: "Audit trail logging",
-                    status: "Monitoring",
-                    confidence: 99,
+                    name: "Line D - Quality Check",
+                    activity: "6 robotic arms operational",
+                    status: "Maintenance",
+                    efficiency: 75,
                   },
-                ].map((agent, i) => (
+                ].map((line, i) => (
                   <div key={i} className="space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <p className="text-sm font-medium leading-none">
-                          {agent.name}
+                          {line.name}
                         </p>
                         <p className="text-muted-foreground text-xs">
-                          {agent.activity}
+                          {line.activity}
                         </p>
                       </div>
                       <Badge 
-                        variant={agent.status === "Active" ? "default" : "secondary"}
+                        variant={line.status === "Active" ? "default" : "secondary"}
                         className="text-xs"
                       >
-                        {agent.status}
+                        {line.status}
                       </Badge>
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="h-2 flex-1 rounded-full bg-muted">
                         <div
                           className="h-2 rounded-full bg-primary"
-                          style={{ width: `${agent.confidence}%` }}
+                          style={{ width: `${line.efficiency}%` }}
                         />
                       </div>
                       <span className="text-muted-foreground text-xs">
-                        {agent.confidence}%
+                        {line.efficiency}%
                       </span>
                     </div>
                   </div>
@@ -546,9 +543,9 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Recent Transactions</CardTitle>
+              <CardTitle>Recent Maintenance Activities</CardTitle>
               <CardDescription>
-                View all recent transactions in your account
+                Latest servo motor maintenance and inspection logs
               </CardDescription>
             </div>
             <Button variant="outline" size="sm">
@@ -560,72 +557,72 @@ export default function DashboardPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Transaction ID</TableHead>
+                  <TableHead>Activity ID</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Customer</TableHead>
+                  <TableHead>Equipment</TableHead>
                   <TableHead>Date</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="text-right">Downtime</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {[
                   {
-                    id: "TXN001",
+                    id: "MA-2025-087",
                     status: "Completed",
-                    customer: "John Doe",
-                    date: "2024-11-30",
-                    amount: "$250.00",
+                    equipment: "RA-12 Servo Motor J2",
+                    date: "2025-11-30",
+                    downtime: "2.5 hrs",
                   },
                   {
-                    id: "TXN002",
-                    status: "Pending",
-                    customer: "Jane Smith",
-                    date: "2024-11-29",
-                    amount: "$150.00",
+                    id: "MA-2025-086",
+                    status: "In Progress",
+                    equipment: "RA-07 Servo Motor J1",
+                    date: "2025-11-30",
+                    downtime: "4.0 hrs",
                   },
                   {
-                    id: "TXN003",
-                    status: "Failed",
-                    customer: "Bob Johnson",
-                    date: "2024-11-28",
-                    amount: "$350.00",
+                    id: "MA-2025-085",
+                    status: "Critical",
+                    equipment: "RA-03 Servo Motor J3",
+                    date: "2025-11-29",
+                    downtime: "6.0 hrs",
                   },
                   {
-                    id: "TXN004",
+                    id: "MA-2025-084",
                     status: "Completed",
-                    customer: "Alice Brown",
-                    date: "2024-11-27",
-                    amount: "$450.00",
+                    equipment: "RA-21 End Effector",
+                    date: "2025-11-28",
+                    downtime: "1.5 hrs",
                   },
                   {
-                    id: "TXN005",
+                    id: "MA-2025-083",
                     status: "Completed",
-                    customer: "Charlie Wilson",
-                    date: "2024-11-26",
-                    amount: "$550.00",
+                    equipment: "RA-15 Servo Motor J5",
+                    date: "2025-11-27",
+                    downtime: "3.0 hrs",
                   },
-                ].map((transaction) => (
-                  <TableRow key={transaction.id}>
+                ].map((activity) => (
+                  <TableRow key={activity.id}>
                     <TableCell className="font-medium">
-                      {transaction.id}
+                      {activity.id}
                     </TableCell>
                     <TableCell>
                       <Badge
                         variant={
-                          transaction.status === "Completed"
+                          activity.status === "Completed"
                             ? "default"
-                            : transaction.status === "Pending"
+                            : activity.status === "In Progress"
                               ? "secondary"
                               : "destructive"
                         }
                       >
-                        {transaction.status}
+                        {activity.status}
                       </Badge>
                     </TableCell>
-                    <TableCell>{transaction.customer}</TableCell>
-                    <TableCell>{transaction.date}</TableCell>
+                    <TableCell>{activity.equipment}</TableCell>
+                    <TableCell>{activity.date}</TableCell>
                     <TableCell className="text-right">
-                      {transaction.amount}
+                      {activity.downtime}
                     </TableCell>
                   </TableRow>
                 ))}
