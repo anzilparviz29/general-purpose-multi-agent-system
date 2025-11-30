@@ -2,13 +2,14 @@
 
 import {
   LayoutDashboard,
-  Users,
   Settings,
   BarChart3,
-  FileText,
-  Inbox,
-  Calendar,
-  Bell,
+  Bot,
+  Activity,
+  Factory,
+  Wrench,
+  AlertTriangle,
+  TrendingUp,
 } from "lucide-react"
 import Link from "next/link"
 
@@ -34,34 +35,39 @@ const mainMenuItems = [
     icon: LayoutDashboard,
   },
   {
+    title: "Robotic Arms",
+    url: "/dashboard/robotic-arms",
+    icon: Bot,
+  },
+  {
+    title: "Production Lines",
+    url: "/dashboard/production-lines",
+    icon: Factory,
+  },
+  {
+    title: "Performance",
+    url: "/dashboard/performance",
+    icon: TrendingUp,
+  },
+  {
+    title: "Maintenance",
+    url: "/dashboard/maintenance",
+    icon: Wrench,
+  },
+  {
     title: "Analytics",
     url: "/dashboard/analytics",
     icon: BarChart3,
   },
   {
-    title: "Users",
-    url: "/dashboard/users",
-    icon: Users,
+    title: "Alerts",
+    url: "/dashboard/alerts",
+    icon: AlertTriangle,
   },
   {
-    title: "Reports",
-    url: "/dashboard/reports",
-    icon: FileText,
-  },
-  {
-    title: "Inbox",
-    url: "/dashboard/inbox",
-    icon: Inbox,
-  },
-  {
-    title: "Calendar",
-    url: "/dashboard/calendar",
-    icon: Calendar,
-  },
-  {
-    title: "Notifications",
-    url: "/dashboard/notifications",
-    icon: Bell,
+    title: "Telemetry",
+    url: "/dashboard/telemetry",
+    icon: Activity,
   },
 ]
 
@@ -86,10 +92,10 @@ export function AppSidebar() {
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-semibold">
-                    Multi-Agent System
+                    Agent X
                   </span>
                   <span className="text-muted-foreground truncate text-xs">
-                    Dashboard
+                    Predictive Maintenance
                   </span>
                 </div>
               </Link>
@@ -143,9 +149,9 @@ export function AppSidebar() {
                   <AvatarFallback>AD</AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">Admin User</span>
+                  <span className="truncate font-semibold">Production Manager</span>
                   <span className="text-muted-foreground truncate text-xs">
-                    admin@example.com
+                    manager@agentx.com
                   </span>
                 </div>
               </Link>
