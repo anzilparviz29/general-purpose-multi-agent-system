@@ -1,5 +1,5 @@
 """
-General-Purpose Multi‑Agent System (Orchestrator + DAG) for Azure OpenAI & Qwen
+General-Purpose Multi-Agent System (Orchestrator + DAG) for Azure OpenAI & Qwen
 -------------------------------------------------------------------------------
 Single-file, dependency-light reference implementation. Prefers Azure OpenAI and
 falls back to Ollama or a deterministic **mock** mode when network models are
