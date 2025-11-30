@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "/api/orchestrator";
+// Use the internal orchestrator base to avoid relative URL recursion.
+const INTERNAL_API_BASE = (
+  process.env.INTERNAL_API_BASE?.trim() || "http://127.0.0.1:8009"
+).replace(/\/$/, "");
 
 export async function GET() {
   try {
-    const response = await fetch(`${API_BASE}/speed`, { cache: "no-store" });
+    const response = await fetch(`${INTERNAL_API_BASE}/speed`, { cache: "no-store" });
     if (!response.ok) {
       const body = await safeJson(response);
       return NextResponse.json(
@@ -18,7 +20,13 @@ export async function GET() {
       );
     }
     const data = await response.json();
-    return NextResponse.json({ success: true, ...data });
+    if (typeof data === "object" && data && "speed" in data) {
+      return new NextResponse(String((data as { speed?: unknown }).speed ?? ""), {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+    return new NextResponse("", { status: 204 });
   } catch (err) {
     return NextResponse.json(
       { success: false, error: err instanceof Error ? err.message : "Failed to reach speed service" },
