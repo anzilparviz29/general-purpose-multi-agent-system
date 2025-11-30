@@ -41,18 +41,4 @@ jobs:
           npm ci || npm install
           npm run build
 
-          # Restart PM2 in production (Next.js + Python API via start scrip
         
-         
-
-
-          if pm2 list | grep -q "general-multi-ai-system"; then
-            echo "App already exists in PM2, restarting.."
-            pm2 restart hackathon
-          else
-            echo "App not found in PM2, starting."
-            pm2 start npm --name "hackathon" --cwd "$GITHUB_WORKSPACE/frontend" -- run start
-          fi
-
-          # Save PM2 process list to survive reboot
-          pm2 save

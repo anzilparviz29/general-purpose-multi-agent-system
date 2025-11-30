@@ -3218,7 +3218,9 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     except Exception:
                         data = {}
                     created = data.get("result") or data or {}
-                    ingest_servicenow_payload({"result": created})
+                    # Do NOT inject a local webhook event here to avoid duplicate incidents
+                    # when ServiceNow also posts back via outbound webhooks. Rely on the
+                    # real ServiceNow webhook (if configured) to trigger auto-runs.
                     self._send(201, {"success": True, "result": created})
                     return
                 if self.path == "/auto-run":
