@@ -18,6 +18,35 @@ export default function Home() {
   const benefitsRef = useRef(null)
 
   useEffect(() => {
+    // Smooth scroll for navigation links
+    const handleSmoothScroll = (e: Event) => {
+      const target = e.target as HTMLAnchorElement
+      const href = target.getAttribute('href')
+      
+      if (href && href.startsWith('#')) {
+        e.preventDefault()
+        const element = document.querySelector(href)
+        if (element) {
+          element.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start'
+          })
+        }
+      }
+    }
+
+    const navLinks = document.querySelectorAll('a[href^="#"]')
+    navLinks.forEach(link => {
+      link.addEventListener('click', handleSmoothScroll)
+    })
+
+    // Cleanup function for smooth scroll
+    const cleanup = () => {
+      navLinks.forEach(link => {
+        link.removeEventListener('click', handleSmoothScroll)
+      })
+    }
+
     // Helper function to split text into characters
     const splitTextIntoChars = (element: HTMLElement) => {
       const text = element.textContent || ""
@@ -196,22 +225,23 @@ export default function Home() {
       })
 
       // Features cards animation - scale zoom effect
-      gsap.from(".feature-card", {
-        scrollTrigger: {
-          trigger: featuresRef.current,
-          start: "top 75%",
-          toggleActions: "play none none reverse"
-        },
-        scale: 0.85,
-        autoAlpha: 0,
-        y: 60,
-        duration: 1,
-        stagger: {
-          amount: 0.6,
-          from: "start"
-        },
-        ease: "power4.out"
-      })
+      // Temporarily disabled to debug visibility issue
+      // gsap.from(".feature-card", {
+      //   scrollTrigger: {
+      //     trigger: featuresRef.current,
+      //     start: "top 75%",
+      //     toggleActions: "play none none none"
+      //   },
+      //   scale: 0.85,
+      //   opacity: 0,
+      //   y: 60,
+      //   duration: 1,
+      //   stagger: {
+      //     amount: 0.6,
+      //     from: "start"
+      //   },
+      //   ease: "power4.out"
+      // })
 
       // Benefits section animations
       gsap.from(".benefit-item", {
@@ -257,7 +287,10 @@ export default function Home() {
       })
     }, heroRef)
 
-    return () => ctx.revert()
+    return () => {
+      ctx.revert()
+      cleanup()
+    }
   }, [])
   return (
     <div ref={heroRef} className="flex min-h-screen flex-col bg-black text-white">
@@ -266,8 +299,8 @@ export default function Home() {
         <div className="container mx-auto flex h-20 items-center justify-between px-6">
           <Link href="/" className="flex items-center space-x-3 group">
             <div className="relative">
-              <Bot className="h-8 w-8 text-emerald-500 transition-transform group-hover:scale-110" />
-              <div className="absolute inset-0 bg-emerald-500/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
+              <Bot className="h-8 w-8 text-white transition-transform group-hover:scale-110" />
+              <div className="absolute inset-0 bg-white/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
             <span className="font-bold text-2xl">Agent X</span>
           </Link>
@@ -284,7 +317,7 @@ export default function Home() {
             </Link>
           </nav>
 
-          <Button asChild className="bg-emerald-500 hover:bg-emerald-600 text-black font-semibold">
+          <Button asChild className="bg-white hover:bg-gray-200 text-black font-semibold">
             <Link href="/dashboard">
               Dashboard <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
@@ -293,10 +326,10 @@ export default function Home() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
+      <section id="hero" className="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
         {/* Dramatic gradient background */}
-        <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/20 via-black to-black" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,rgba(16,185,129,0.15),transparent_50%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-gray-900/20 via-black to-black" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,rgba(255,255,255,0.1),transparent_50%)]" />
         
         {/* Animated grid overlay */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.03)_1px,transparent_1px)] bg-[size:100px_100px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000,transparent)]" />
@@ -307,14 +340,14 @@ export default function Home() {
             <div className="space-y-6">
               <h1 className="hero-title text-6xl sm:text-7xl md:text-8xl lg:text-9xl font-black tracking-tighter leading-none">
                 <span className="hero-title-line-1 block text-white">Predict</span>
-                <span className="hero-title-line-2 block bg-gradient-to-r from-emerald-400 via-emerald-500 to-teal-400 bg-clip-text text-transparent">
+                <span className="hero-title-line-2 block bg-gradient-to-r from-white via-gray-100 to-gray-300 bg-clip-text text-transparent">
                   Anything
                 </span>
               </h1>
               
-              <div className="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 backdrop-blur-sm">
-                <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-sm font-medium text-emerald-400">AI-Powered Predictive Maintenance</span>
+              <div className="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border border-white/30 bg-white/10 backdrop-blur-sm">
+                <div className="h-2 w-2 rounded-full bg-white animate-pulse" />
+                <span className="text-sm font-medium text-gray-100">AI-Powered Predictive Maintenance</span>
               </div>
             </div>
             
@@ -324,12 +357,12 @@ export default function Home() {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-6 justify-center items-center pt-4">
-              <Button size="lg" asChild className="hero-button text-lg px-8 py-6 bg-emerald-500 hover:bg-emerald-600 text-black font-bold rounded-full transition-all hover:scale-105">
+              <Button size="lg" asChild className="hero-button text-lg px-8 py-6 bg-white hover:bg-gray-200 text-black font-bold rounded-full transition-all hover:scale-105">
                 <Link href="/dashboard">
                   Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
                 </Link>
               </Button>
-              <Button size="lg" variant="ghost" asChild className="hero-button text-lg px-8 py-6 text-white hover:text-emerald-400 font-semibold rounded-full border border-white/20 hover:border-emerald-500/50 transition-all">
+              <Button size="lg" variant="ghost" asChild className="hero-button text-lg px-8 py-6 text-white hover:text-gray-300 font-semibold rounded-full border border-white/20 hover:border-white/50 transition-all">
                 <Link href="#features">Explore Features</Link>
               </Button>
             </div>
@@ -337,15 +370,15 @@ export default function Home() {
             {/* Stats with minimal design */}
             <div ref={statsRef} className="grid grid-cols-3 gap-12 pt-20 max-w-3xl mx-auto">
               <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-emerald-400">70%</p>
+                <p className="text-5xl font-black text-white">70%</p>
                 <p className="text-sm text-gray-500 uppercase tracking-wider">Downtime Reduced</p>
               </div>
               <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-emerald-400">40%</p>
+                <p className="text-5xl font-black text-white">40%</p>
                 <p className="text-sm text-gray-500 uppercase tracking-wider">Efficiency Boost</p>
               </div>
               <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-emerald-400">95%</p>
+                <p className="text-5xl font-black text-white">95%</p>
                 <p className="text-sm text-gray-500 uppercase tracking-wider">Accuracy</p>
               </div>
             </div>
@@ -359,18 +392,18 @@ export default function Home() {
           <div className="mx-auto max-w-4xl text-center mb-24">
             <h2 className="section-title text-5xl sm:text-6xl font-black tracking-tighter mb-6">
               <span className="text-white">Powerful</span>
-              <span className="block bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">Features</span>
+              <span className="block bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">Features</span>
             </h2>
             <p className="text-xl text-gray-400 font-light">
               Everything you need to maintain peak performance across your production lines
             </p>
           </div>
 
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-7xl mx-auto">
-            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-7xl mx-auto w-full">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group opacity-100 visible">
               <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
-                  <Bot className="h-7 w-7 text-emerald-400" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 mb-6 group-hover:bg-white/20 transition-colors">
+                  <Bot className="h-7 w-7 text-white" />
                 </div>
                 <CardTitle className="text-2xl font-bold text-white mb-3">AI Predictions</CardTitle>
                 <CardDescription className="text-gray-400 text-base leading-relaxed">
@@ -379,10 +412,10 @@ export default function Home() {
               </CardHeader>
             </Card>
 
-            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group opacity-100 visible">
               <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
-                  <TrendingUp className="h-7 w-7 text-emerald-400" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 mb-6 group-hover:bg-white/20 transition-colors">
+                  <TrendingUp className="h-7 w-7 text-white" />
                 </div>
                 <CardTitle className="text-2xl font-bold text-white mb-3">Real-Time Monitoring</CardTitle>
                 <CardDescription className="text-gray-400 text-base leading-relaxed">
@@ -391,10 +424,10 @@ export default function Home() {
               </CardHeader>
             </Card>
 
-            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group opacity-100 visible">
               <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
-                  <Shield className="h-7 w-7 text-emerald-400" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 mb-6 group-hover:bg-white/20 transition-colors">
+                  <Shield className="h-7 w-7 text-white" />
                 </div>
                 <CardTitle className="text-2xl font-bold text-white mb-3">Automated Alerts</CardTitle>
                 <CardDescription className="text-gray-400 text-base leading-relaxed">
@@ -403,10 +436,10 @@ export default function Home() {
               </CardHeader>
             </Card>
 
-            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group opacity-100 visible">
               <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
-                  <BarChart3 className="h-7 w-7 text-emerald-400" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 mb-6 group-hover:bg-white/20 transition-colors">
+                  <BarChart3 className="h-7 w-7 text-white" />
                 </div>
                 <CardTitle className="text-2xl font-bold text-white mb-3">Performance Analytics</CardTitle>
                 <CardDescription className="text-gray-400 text-base leading-relaxed">
@@ -415,10 +448,10 @@ export default function Home() {
               </CardHeader>
             </Card>
 
-            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group opacity-100 visible">
               <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
-                  <Clock className="h-7 w-7 text-emerald-400" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 mb-6 group-hover:bg-white/20 transition-colors">
+                  <Clock className="h-7 w-7 text-white" />
                 </div>
                 <CardTitle className="text-2xl font-bold text-white mb-3">Maintenance Scheduling</CardTitle>
                 <CardDescription className="text-gray-400 text-base leading-relaxed">
@@ -427,10 +460,10 @@ export default function Home() {
               </CardHeader>
             </Card>
 
-            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group opacity-100 visible">
               <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
-                  <Zap className="h-7 w-7 text-emerald-400" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 mb-6 group-hover:bg-white/20 transition-colors">
+                  <Zap className="h-7 w-7 text-white" />
                 </div>
                 <CardTitle className="text-2xl font-bold text-white mb-3">Energy Optimization</CardTitle>
                 <CardDescription className="text-gray-400 text-base leading-relaxed">
@@ -449,13 +482,13 @@ export default function Home() {
             <div className="space-y-10">
               <h2 className="section-title text-5xl font-black tracking-tighter">
                 <span className="text-white">Why Choose</span>
-                <span className="block bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">Agent X?</span>
+                <span className="block bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">Agent X?</span>
               </h2>
               
               <div className="space-y-8">
                 <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 border border-white/30">
+                    <CheckCircle className="h-6 w-6 text-white" />
                   </div>
                   <div>
                     <h3 className="font-bold text-xl text-white mb-2">Reduce Unplanned Downtime</h3>
@@ -466,8 +499,8 @@ export default function Home() {
                 </div>
 
                 <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 border border-white/30">
+                    <CheckCircle className="h-6 w-6 text-white" />
                   </div>
                   <div>
                     <h3 className="font-bold text-xl text-white mb-2">Increase Production Efficiency</h3>
@@ -478,8 +511,8 @@ export default function Home() {
                 </div>
 
                 <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 border border-white/30">
+                    <CheckCircle className="h-6 w-6 text-white" />
                   </div>
                   <div>
                     <h3 className="font-bold text-xl text-white mb-2">Lower Maintenance Costs</h3>
@@ -490,8 +523,8 @@ export default function Home() {
                 </div>
 
                 <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 border border-white/30">
+                    <CheckCircle className="h-6 w-6 text-white" />
                   </div>
                   <div>
                     <h3 className="font-bold text-xl text-white mb-2">Enterprise-Grade Security</h3>
@@ -506,18 +539,18 @@ export default function Home() {
             <Card className="benefit-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 rounded-2xl backdrop-blur-sm">
               <CardHeader className="p-8 border-b border-white/10">
                 <CardTitle className="flex items-center gap-3 text-2xl font-bold text-white">
-                  <div className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse shadow-lg shadow-emerald-500/50" />
+                  <div className="h-3 w-3 rounded-full bg-white animate-pulse shadow-lg shadow-white/50" />
                   Live Production Status
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-8 space-y-6">
                 <div className="flex items-center justify-between py-4 border-b border-white/5">
                   <span className="text-base font-medium text-white">Line A - Operational</span>
-                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">100%</Badge>
+                  <Badge className="bg-white/20 text-white border border-white/30 font-bold">100%</Badge>
                 </div>
                 <div className="flex items-center justify-between py-4 border-b border-white/5">
                   <span className="text-base font-medium text-white">Line B - Operational</span>
-                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">98%</Badge>
+                  <Badge className="bg-white/20 text-white border border-white/30 font-bold">98%</Badge>
                 </div>
                 <div className="flex items-center justify-between py-4 border-b border-white/5">
                   <span className="text-base font-medium text-white">Line C - Maintenance Soon</span>
@@ -525,7 +558,7 @@ export default function Home() {
                 </div>
                 <div className="flex items-center justify-between py-4">
                   <span className="text-base font-medium text-white">Line D - Operational</span>
-                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">95%</Badge>
+                  <Badge className="bg-white/20 text-white border border-white/30 font-bold">95%</Badge>
                 </div>
               </CardContent>
             </Card>
@@ -534,18 +567,18 @@ export default function Home() {
       </section>
 
       {/* CTA Section */}
-      <section id="metrics" className="py-32 bg-gradient-to-b from-black via-emerald-950/20 to-black border-t border-white/5 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(16,185,129,0.1),transparent_70%)]" />
+      <section id="metrics" className="py-32 bg-gradient-to-b from-black via-gray-900/20 to-black border-t border-white/5 relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.05),transparent_70%)]" />
         <div className="container mx-auto px-6 relative z-10">
           <div className="mx-auto max-w-3xl text-center space-y-10">
             <h2 className="text-5xl sm:text-6xl font-black tracking-tighter">
               <span className="text-white">Ready to</span>
-              <span className="block bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">Transform?</span>
+              <span className="block bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">Transform?</span>
             </h2>
             <p className="text-xl text-gray-400 font-light leading-relaxed">
               Join hundreds of manufacturers already using Agent X to prevent downtime and optimize operations.
             </p>
-            <Button size="lg" asChild className="text-lg px-10 py-7 bg-emerald-500 hover:bg-emerald-600 text-black font-bold rounded-full transition-all hover:scale-105 shadow-2xl shadow-emerald-500/25">
+            <Button size="lg" asChild className="text-lg px-10 py-7 bg-white hover:bg-gray-200 text-black font-bold rounded-full transition-all hover:scale-105 shadow-2xl shadow-white/25">
               <Link href="/dashboard">
                 Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
@@ -560,7 +593,7 @@ export default function Home() {
           <div className="grid gap-12 md:grid-cols-4 max-w-7xl mx-auto">
             <div className="space-y-6">
               <div className="flex items-center space-x-3">
-                <Bot className="h-8 w-8 text-emerald-500" />
+                <Bot className="h-8 w-8 text-white" />
                 <span className="font-bold text-2xl text-white">Agent X</span>
               </div>
               <p className="text-sm text-gray-500 leading-relaxed">
@@ -571,27 +604,27 @@ export default function Home() {
             <div>
               <h3 className="font-bold text-white mb-6">Product</h3>
               <ul className="space-y-3 text-sm text-gray-500">
-                <li><Link href="#features" className="hover:text-emerald-400 transition-colors">Features</Link></li>
-                <li><Link href="#benefits" className="hover:text-emerald-400 transition-colors">Benefits</Link></li>
-                <li><Link href="#pricing" className="hover:text-emerald-400 transition-colors">Pricing</Link></li>
+                <li><Link href="#features" className="hover:text-white transition-colors">Features</Link></li>
+                <li><Link href="#benefits" className="hover:text-white transition-colors">Benefits</Link></li>
+                <li><Link href="#pricing" className="hover:text-white transition-colors">Pricing</Link></li>
               </ul>
             </div>
             
             <div>
               <h3 className="font-bold text-white mb-6">Company</h3>
               <ul className="space-y-3 text-sm text-gray-500">
-                <li><Link href="#about" className="hover:text-emerald-400 transition-colors">About</Link></li>
-                <li><Link href="#blog" className="hover:text-emerald-400 transition-colors">Blog</Link></li>
-                <li><Link href="#careers" className="hover:text-emerald-400 transition-colors">Careers</Link></li>
+                <li><Link href="#about" className="hover:text-white transition-colors">About</Link></li>
+                <li><Link href="#blog" className="hover:text-white transition-colors">Blog</Link></li>
+                <li><Link href="#careers" className="hover:text-white transition-colors">Careers</Link></li>
               </ul>
             </div>
             
             <div>
               <h3 className="font-bold text-white mb-6">Legal</h3>
               <ul className="space-y-3 text-sm text-gray-500">
-                <li><Link href="#privacy" className="hover:text-emerald-400 transition-colors">Privacy</Link></li>
-                <li><Link href="#terms" className="hover:text-emerald-400 transition-colors">Terms</Link></li>
-                <li><Link href="#security" className="hover:text-emerald-400 transition-colors">Security</Link></li>
+                <li><Link href="#privacy" className="hover:text-white transition-colors">Privacy</Link></li>
+                <li><Link href="#terms" className="hover:text-white transition-colors">Terms</Link></li>
+                <li><Link href="#security" className="hover:text-white transition-colors">Security</Link></li>
               </ul>
             </div>
           </div>
