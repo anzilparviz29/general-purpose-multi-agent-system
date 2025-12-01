@@ -82,6 +82,33 @@ export default function Home() {
             },
             ease: "back.out(1.7)"
           })
+          
+          // Add spinning effect to specific letters in "Predict" - single spin
+          // Spin letters at index 0 (P), 2 (e), 5 (c)
+          if (chars1[0]) {
+            gsap.to(chars1[0], {
+              rotationY: 360,
+              duration: 0.8,
+              ease: "power2.inOut",
+              delay: 1.2
+            })
+          }
+          if (chars1[2]) {
+            gsap.to(chars1[2], {
+              rotation: 360,
+              duration: 0.9,
+              ease: "power2.inOut",
+              delay: 1.4
+            })
+          }
+          if (chars1[5]) {
+            gsap.to(chars1[5], {
+              rotationY: 360,
+              duration: 0.85,
+              ease: "power2.inOut",
+              delay: 1.6
+            })
+          }
         }
         
         if (chars2.length > 0) {
@@ -98,6 +125,33 @@ export default function Home() {
             },
             ease: "back.out(1.7)"
           }, chars1.length > 0 ? "-=0.6" : 0) // Overlap timing
+          
+          // Add spinning effect to specific letters in "Anything" - single spin
+          // Spin letters at index 0 (A), 3 (t), 6 (n)
+          if (chars2[0]) {
+            gsap.to(chars2[0], {
+              rotationY: 360,
+              duration: 0.8,
+              ease: "power2.inOut",
+              delay: 1.8
+            })
+          }
+          if (chars2[3]) {
+            gsap.to(chars2[3], {
+              rotation: 360,
+              duration: 0.9,
+              ease: "power2.inOut",
+              delay: 2
+            })
+          }
+          if (chars2[6]) {
+            gsap.to(chars2[6], {
+              rotationY: 360,
+              duration: 0.85,
+              ease: "power2.inOut",
+              delay: 2.2
+            })
+          }
         }
         
         // Badge appears with subtle scale
