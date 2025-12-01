@@ -1,65 +1,552 @@
-import Image from "next/image";
+"use client"
+
+import { useRef, useEffect } from "react"
+import Link from "next/link"
+import { ArrowRight, Bot, TrendingUp, Zap, Shield, Clock, BarChart3, CheckCircle } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import gsap from "gsap"
+import { ScrollTrigger } from "gsap/ScrollTrigger"
+
+gsap.registerPlugin(ScrollTrigger)
 
 export default function Home() {
+  const heroRef = useRef(null)
+  const statsRef = useRef(null)
+  const featuresRef = useRef(null)
+  const benefitsRef = useRef(null)
+
+  useEffect(() => {
+    // Helper function to split text into characters
+    const splitTextIntoChars = (element: HTMLElement) => {
+      const text = element.textContent || ""
+      
+      // Store original classes and styles
+      const originalClasses = element.className
+      const computedStyle = window.getComputedStyle(element)
+      
+      element.innerHTML = ""
+      element.style.display = "block"
+      
+      return text.split("").map((char) => {
+        const span = document.createElement("span")
+        span.textContent = char === " " ? "\u00A0" : char
+        span.style.display = "inline-block"
+        span.style.willChange = "transform, opacity"
+        
+        // Preserve gradient for line 2
+        if (originalClasses.includes('bg-gradient')) {
+          span.className = originalClasses
+        }
+        
+        element.appendChild(span)
+        return span
+      })
+    }
+
+    // Hero animations - GSAP website style with character animations
+    const ctx = gsap.context(() => {
+      // Add small delay to ensure DOM is ready
+      setTimeout(() => {
+        const line1 = document.querySelector(".hero-title-line-1")
+        const line2 = document.querySelector(".hero-title-line-2")
+        
+        let chars1: HTMLElement[] = []
+        let chars2: HTMLElement[] = []
+        
+        if (line1 instanceof HTMLElement && line1.textContent?.trim()) {
+          chars1 = splitTextIntoChars(line1)
+        }
+        if (line2 instanceof HTMLElement && line2.textContent?.trim()) {
+          chars2 = splitTextIntoChars(line2)
+        }
+        
+        if (chars1.length === 0 && chars2.length === 0) return
+
+        // Create main timeline for hero sequence
+        const heroTl = gsap.timeline({ defaults: { ease: "power4.out" } })
+
+        // Animate hero title characters with stagger - GSAP signature effect
+        if (chars1.length > 0) {
+          heroTl.from(chars1, {
+            scale: 0,
+            autoAlpha: 0,
+            y: 100,
+            rotationX: -90,
+            transformOrigin: "0% 50% -50",
+            duration: 1,
+            stagger: {
+              amount: 0.5,
+              from: "start"
+            },
+            ease: "back.out(1.7)"
+          })
+        }
+        
+        if (chars2.length > 0) {
+          heroTl.from(chars2, {
+            scale: 0,
+            autoAlpha: 0,
+            y: 100,
+            rotationX: -90,
+            transformOrigin: "0% 50% -50",
+            duration: 1,
+            stagger: {
+              amount: 0.6,
+              from: "start"
+            },
+            ease: "back.out(1.7)"
+          }, chars1.length > 0 ? "-=0.6" : 0) // Overlap timing
+        }
+        
+        // Badge appears with subtle scale
+        heroTl.from(".hero-badge", {
+          scale: 0.9,
+          autoAlpha: 0,
+          duration: 0.6,
+          ease: "back.out(1.7)"
+        }, "-=0.6")
+
+        // Description fades in smoothly
+        heroTl.from(".hero-description", {
+          autoAlpha: 0,
+          y: 30,
+          duration: 0.8,
+          ease: "power3.out"
+        }, "-=0.3")
+
+        // Buttons appear with scale
+        heroTl.from(".hero-button", {
+          scale: 0.95,
+          autoAlpha: 0,
+          duration: 0.6,
+          stagger: 0.1,
+          ease: "back.out(1.7)"
+        }, "-=0.4")
+      }, 100) // Small delay to ensure DOM is ready
+
+      // Stats animation with scale
+      gsap.from(".stat-item", {
+        scrollTrigger: {
+          trigger: statsRef.current,
+          start: "top 80%",
+          toggleActions: "play none none reverse"
+        },
+        scale: 0.8,
+        autoAlpha: 0,
+        y: 50,
+        duration: 1,
+        stagger: 0.15,
+        ease: "back.out(1.4)"
+      })
+
+      // Features cards animation - scale zoom effect
+      gsap.from(".feature-card", {
+        scrollTrigger: {
+          trigger: featuresRef.current,
+          start: "top 75%",
+          toggleActions: "play none none reverse"
+        },
+        scale: 0.85,
+        autoAlpha: 0,
+        y: 60,
+        duration: 1,
+        stagger: {
+          amount: 0.6,
+          from: "start"
+        },
+        ease: "power4.out"
+      })
+
+      // Benefits section animations
+      gsap.from(".benefit-item", {
+        scrollTrigger: {
+          trigger: benefitsRef.current,
+          start: "top 75%",
+          toggleActions: "play none none reverse"
+        },
+        autoAlpha: 0,
+        x: -50,
+        duration: 1,
+        stagger: 0.15,
+        ease: "power3.out"
+      })
+
+      gsap.from(".benefit-card", {
+        scrollTrigger: {
+          trigger: benefitsRef.current,
+          start: "top 75%",
+          toggleActions: "play none none reverse"
+        },
+        scale: 0.9,
+        autoAlpha: 0,
+        x: 50,
+        duration: 1.2,
+        ease: "power4.out"
+      })
+
+      // Section titles with scale effect
+      gsap.utils.toArray(".section-title").forEach((title: any) => {
+        gsap.from(title, {
+          scrollTrigger: {
+            trigger: title,
+            start: "top 85%",
+            toggleActions: "play none none reverse"
+          },
+          scale: 0.9,
+          autoAlpha: 0,
+          y: 40,
+          duration: 1,
+          ease: "power4.out"
+        })
+      })
+    }, heroRef)
+
+    return () => ctx.revert()
+  }, [])
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div ref={heroRef} className="flex min-h-screen flex-col bg-black text-white">
+      {/* Navigation */}
+      <header className="fixed top-0 left-0 right-0 z-50 border-b border-white/10 bg-black/80 backdrop-blur-xl">
+        <div className="container mx-auto flex h-20 items-center justify-between px-6">
+          <Link href="/" className="flex items-center space-x-3 group">
+            <div className="relative">
+              <Bot className="h-8 w-8 text-emerald-500 transition-transform group-hover:scale-110" />
+              <div className="absolute inset-0 bg-emerald-500/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <span className="font-bold text-2xl">Agent X</span>
+          </Link>
+          
+          <nav className="hidden md:flex gap-10">
+            <Link href="#features" className="text-sm font-medium text-gray-400 hover:text-white transition-colors">
+              Features
+            </Link>
+            <Link href="#benefits" className="text-sm font-medium text-gray-400 hover:text-white transition-colors">
+              Benefits
+            </Link>
+            <Link href="#metrics" className="text-sm font-medium text-gray-400 hover:text-white transition-colors">
+              Metrics
+            </Link>
+          </nav>
+
+          <Button asChild className="bg-emerald-500 hover:bg-emerald-600 text-black font-semibold">
+            <Link href="/dashboard">
+              Dashboard <ArrowRight className="ml-2 h-4 w-4" />
+            </Link>
+          </Button>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </header>
+
+      {/* Hero Section */}
+      <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
+        {/* Dramatic gradient background */}
+        <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/20 via-black to-black" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,rgba(16,185,129,0.15),transparent_50%)]" />
+        
+        {/* Animated grid overlay */}
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.03)_1px,transparent_1px)] bg-[size:100px_100px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000,transparent)]" />
+        
+        <div className="container mx-auto px-6 relative z-10">
+          <div className="mx-auto max-w-6xl text-center space-y-12">
+            {/* Main heading with GSAP-style typography */}
+            <div className="space-y-6">
+              <h1 className="hero-title text-6xl sm:text-7xl md:text-8xl lg:text-9xl font-black tracking-tighter leading-none">
+                <span className="hero-title-line-1 block text-white">Predict</span>
+                <span className="hero-title-line-2 block bg-gradient-to-r from-emerald-400 via-emerald-500 to-teal-400 bg-clip-text text-transparent">
+                  Anything
+                </span>
+              </h1>
+              
+              <div className="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 backdrop-blur-sm">
+                <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-sm font-medium text-emerald-400">AI-Powered Predictive Maintenance</span>
+              </div>
+            </div>
+            
+            <p className="hero-description mx-auto max-w-3xl text-xl sm:text-2xl text-gray-400 font-light leading-relaxed">
+              Agent X allows you to effortlessly predict equipment failures before they happen.
+              Delivering silky-smooth operations and unmatched reliability so you can focus on production.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-6 justify-center items-center pt-4">
+              <Button size="lg" asChild className="hero-button text-lg px-8 py-6 bg-emerald-500 hover:bg-emerald-600 text-black font-bold rounded-full transition-all hover:scale-105">
+                <Link href="/dashboard">
+                  Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
+                </Link>
+              </Button>
+              <Button size="lg" variant="ghost" asChild className="hero-button text-lg px-8 py-6 text-white hover:text-emerald-400 font-semibold rounded-full border border-white/20 hover:border-emerald-500/50 transition-all">
+                <Link href="#features">Explore Features</Link>
+              </Button>
+            </div>
+
+            {/* Stats with minimal design */}
+            <div ref={statsRef} className="grid grid-cols-3 gap-12 pt-20 max-w-3xl mx-auto">
+              <div className="stat-item space-y-3">
+                <p className="text-5xl font-black text-emerald-400">70%</p>
+                <p className="text-sm text-gray-500 uppercase tracking-wider">Downtime Reduced</p>
+              </div>
+              <div className="stat-item space-y-3">
+                <p className="text-5xl font-black text-emerald-400">40%</p>
+                <p className="text-sm text-gray-500 uppercase tracking-wider">Efficiency Boost</p>
+              </div>
+              <div className="stat-item space-y-3">
+                <p className="text-5xl font-black text-emerald-400">95%</p>
+                <p className="text-sm text-gray-500 uppercase tracking-wider">Accuracy</p>
+              </div>
+            </div>
+          </div>
         </div>
-      </main>
+      </section>
+
+      {/* Features Section */}
+      <section id="features" className="py-32 bg-black border-t border-white/5" ref={featuresRef}>
+        <div className="container mx-auto px-6">
+          <div className="mx-auto max-w-4xl text-center mb-24">
+            <h2 className="section-title text-5xl sm:text-6xl font-black tracking-tighter mb-6">
+              <span className="text-white">Powerful</span>
+              <span className="block bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">Features</span>
+            </h2>
+            <p className="text-xl text-gray-400 font-light">
+              Everything you need to maintain peak performance across your production lines
+            </p>
+          </div>
+
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-7xl mx-auto">
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+              <CardHeader className="p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
+                  <Bot className="h-7 w-7 text-emerald-400" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-white mb-3">AI Predictions</CardTitle>
+                <CardDescription className="text-gray-400 text-base leading-relaxed">
+                  Machine learning models predict failures 14 days in advance with 95% accuracy
+                </CardDescription>
+              </CardHeader>
+            </Card>
+
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+              <CardHeader className="p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
+                  <TrendingUp className="h-7 w-7 text-emerald-400" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-white mb-3">Real-Time Monitoring</CardTitle>
+                <CardDescription className="text-gray-400 text-base leading-relaxed">
+                  Track temperature, vibration, load, and performance metrics across all robotic arms
+                </CardDescription>
+              </CardHeader>
+            </Card>
+
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+              <CardHeader className="p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
+                  <Shield className="h-7 w-7 text-emerald-400" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-white mb-3">Automated Alerts</CardTitle>
+                <CardDescription className="text-gray-400 text-base leading-relaxed">
+                  Get instant notifications when anomalies are detected before they become failures
+                </CardDescription>
+              </CardHeader>
+            </Card>
+
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+              <CardHeader className="p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
+                  <BarChart3 className="h-7 w-7 text-emerald-400" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-white mb-3">Performance Analytics</CardTitle>
+                <CardDescription className="text-gray-400 text-base leading-relaxed">
+                  Comprehensive dashboards with efficiency metrics and historical trend analysis
+                </CardDescription>
+              </CardHeader>
+            </Card>
+
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+              <CardHeader className="p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
+                  <Clock className="h-7 w-7 text-emerald-400" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-white mb-3">Maintenance Scheduling</CardTitle>
+                <CardDescription className="text-gray-400 text-base leading-relaxed">
+                  Optimize maintenance windows based on predicted wear and production schedules
+                </CardDescription>
+              </CardHeader>
+            </Card>
+
+            <Card className="feature-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 hover:border-emerald-500/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
+              <CardHeader className="p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 mb-6 group-hover:bg-emerald-500/20 transition-colors">
+                  <Zap className="h-7 w-7 text-emerald-400" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-white mb-3">Energy Optimization</CardTitle>
+                <CardDescription className="text-gray-400 text-base leading-relaxed">
+                  Reduce energy consumption by identifying inefficient operation patterns
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* Benefits Section */}
+      <section id="benefits" className="py-32 bg-black border-t border-white/5" ref={benefitsRef}>
+        <div className="container mx-auto px-6">
+          <div className="grid gap-16 lg:grid-cols-2 items-center max-w-7xl mx-auto">
+            <div className="space-y-10">
+              <h2 className="section-title text-5xl font-black tracking-tighter">
+                <span className="text-white">Why Choose</span>
+                <span className="block bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">Agent X?</span>
+              </h2>
+              
+              <div className="space-y-8">
+                <div className="benefit-item flex gap-5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
+                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-xl text-white mb-2">Reduce Unplanned Downtime</h3>
+                    <p className="text-gray-400 leading-relaxed">
+                      Predict failures up to 14 days in advance and schedule maintenance proactively
+                    </p>
+                  </div>
+                </div>
+
+                <div className="benefit-item flex gap-5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
+                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-xl text-white mb-2">Increase Production Efficiency</h3>
+                    <p className="text-gray-400 leading-relaxed">
+                      Optimize performance with real-time insights and automated adjustments
+                    </p>
+                  </div>
+                </div>
+
+                <div className="benefit-item flex gap-5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
+                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-xl text-white mb-2">Lower Maintenance Costs</h3>
+                    <p className="text-gray-400 leading-relaxed">
+                      Extend equipment lifespan and reduce emergency repairs with predictive maintenance
+                    </p>
+                  </div>
+                </div>
+
+                <div className="benefit-item flex gap-5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30">
+                    <CheckCircle className="h-6 w-6 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-xl text-white mb-2">Enterprise-Grade Security</h3>
+                    <p className="text-gray-400 leading-relaxed">
+                      Bank-level encryption and compliance with industry standards
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <Card className="benefit-card bg-gradient-to-br from-white/5 to-white/0 border border-white/10 rounded-2xl backdrop-blur-sm">
+              <CardHeader className="p-8 border-b border-white/10">
+                <CardTitle className="flex items-center gap-3 text-2xl font-bold text-white">
+                  <div className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse shadow-lg shadow-emerald-500/50" />
+                  Live Production Status
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-8 space-y-6">
+                <div className="flex items-center justify-between py-4 border-b border-white/5">
+                  <span className="text-base font-medium text-white">Line A - Operational</span>
+                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">100%</Badge>
+                </div>
+                <div className="flex items-center justify-between py-4 border-b border-white/5">
+                  <span className="text-base font-medium text-white">Line B - Operational</span>
+                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">98%</Badge>
+                </div>
+                <div className="flex items-center justify-between py-4 border-b border-white/5">
+                  <span className="text-base font-medium text-white">Line C - Maintenance Soon</span>
+                  <Badge className="bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 font-bold">87%</Badge>
+                </div>
+                <div className="flex items-center justify-between py-4">
+                  <span className="text-base font-medium text-white">Line D - Operational</span>
+                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">95%</Badge>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section id="metrics" className="py-32 bg-gradient-to-b from-black via-emerald-950/20 to-black border-t border-white/5 relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(16,185,129,0.1),transparent_70%)]" />
+        <div className="container mx-auto px-6 relative z-10">
+          <div className="mx-auto max-w-3xl text-center space-y-10">
+            <h2 className="text-5xl sm:text-6xl font-black tracking-tighter">
+              <span className="text-white">Ready to</span>
+              <span className="block bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">Transform?</span>
+            </h2>
+            <p className="text-xl text-gray-400 font-light leading-relaxed">
+              Join hundreds of manufacturers already using Agent X to prevent downtime and optimize operations.
+            </p>
+            <Button size="lg" asChild className="text-lg px-10 py-7 bg-emerald-500 hover:bg-emerald-600 text-black font-bold rounded-full transition-all hover:scale-105 shadow-2xl shadow-emerald-500/25">
+              <Link href="/dashboard">
+                Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-white/5 py-16 bg-black">
+        <div className="container mx-auto px-6">
+          <div className="grid gap-12 md:grid-cols-4 max-w-7xl mx-auto">
+            <div className="space-y-6">
+              <div className="flex items-center space-x-3">
+                <Bot className="h-8 w-8 text-emerald-500" />
+                <span className="font-bold text-2xl text-white">Agent X</span>
+              </div>
+              <p className="text-sm text-gray-500 leading-relaxed">
+                AI-powered predictive maintenance for modern manufacturing.
+              </p>
+            </div>
+            
+            <div>
+              <h3 className="font-bold text-white mb-6">Product</h3>
+              <ul className="space-y-3 text-sm text-gray-500">
+                <li><Link href="#features" className="hover:text-emerald-400 transition-colors">Features</Link></li>
+                <li><Link href="#benefits" className="hover:text-emerald-400 transition-colors">Benefits</Link></li>
+                <li><Link href="#pricing" className="hover:text-emerald-400 transition-colors">Pricing</Link></li>
+              </ul>
+            </div>
+            
+            <div>
+              <h3 className="font-bold text-white mb-6">Company</h3>
+              <ul className="space-y-3 text-sm text-gray-500">
+                <li><Link href="#about" className="hover:text-emerald-400 transition-colors">About</Link></li>
+                <li><Link href="#blog" className="hover:text-emerald-400 transition-colors">Blog</Link></li>
+                <li><Link href="#careers" className="hover:text-emerald-400 transition-colors">Careers</Link></li>
+              </ul>
+            </div>
+            
+            <div>
+              <h3 className="font-bold text-white mb-6">Legal</h3>
+              <ul className="space-y-3 text-sm text-gray-500">
+                <li><Link href="#privacy" className="hover:text-emerald-400 transition-colors">Privacy</Link></li>
+                <li><Link href="#terms" className="hover:text-emerald-400 transition-colors">Terms</Link></li>
+                <li><Link href="#security" className="hover:text-emerald-400 transition-colors">Security</Link></li>
+              </ul>
+            </div>
+          </div>
+          
+          <div className="mt-16 pt-8 border-t border-white/5 text-center text-sm text-gray-600">
+            <p>© 2025 Agent X. All rights reserved.</p>
+          </div>
+        </div>
+      </footer>
     </div>
-  );
+  )
 }
