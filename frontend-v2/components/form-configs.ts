@@ -241,3 +241,96 @@ export const sensorFormConfig: DynamicFormDialogConfig = {
     },
   ],
 }
+
+// Production Line Form Configuration
+export const productionLineFormConfig: DynamicFormDialogConfig = {
+  title: "Add New Production Line",
+  description: "Create a new production line in your manufacturing facility",
+  icon: Plus,
+  defaultTriggerLabel: "Add Production Line",
+  submitLabel: "Create Production Line",
+  fields: [
+    {
+      name: "lineId",
+      label: "Line ID",
+      type: "text",
+      placeholder: "e.g., line-e",
+      required: true,
+    },
+    {
+      name: "lineName",
+      label: "Line Name",
+      type: "text",
+      placeholder: "e.g., Line E - Testing",
+      required: true,
+    },
+    {
+      name: "lineType",
+      label: "Line Type",
+      type: "select",
+      required: true,
+      options: [
+        { value: "Assembly", label: "Assembly" },
+        { value: "Welding", label: "Welding" },
+        { value: "Packaging", label: "Packaging" },
+        { value: "Quality Check", label: "Quality Check" },
+        { value: "Testing", label: "Testing" },
+        { value: "Painting", label: "Painting" },
+        { value: "Machining", label: "Machining" },
+      ],
+    },
+    {
+      name: "location",
+      label: "Location",
+      type: "text",
+      placeholder: "e.g., Building B, Floor 1",
+      required: true,
+    },
+    {
+      name: "targetOutput",
+      label: "Target Output (units/day)",
+      type: "number",
+      placeholder: "e.g., 500",
+      required: true,
+    },
+    {
+      name: "numberOfStations",
+      label: "Number of Stations",
+      type: "number",
+      placeholder: "e.g., 6",
+      required: false,
+    },
+    {
+      name: "shiftSchedule",
+      label: "Shift Schedule",
+      type: "select",
+      required: false,
+      options: [
+        { value: "1-shift", label: "1 Shift (8 hours)" },
+        { value: "2-shift", label: "2 Shifts (16 hours)" },
+        { value: "3-shift", label: "3 Shifts (24 hours)" },
+      ],
+    },
+    {
+      name: "supervisor",
+      label: "Line Supervisor",
+      type: "text",
+      placeholder: "e.g., John Smith",
+      required: false,
+    },
+    {
+      name: "commissionDate",
+      label: "Commission Date",
+      type: "date",
+      required: false,
+    },
+    {
+      name: "specifications",
+      label: "Specifications / Notes",
+      type: "textarea",
+      placeholder: "Enter line specifications, equipment details, or any additional notes...",
+      required: false,
+      rows: 4,
+    },
+  ],
+}

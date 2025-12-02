@@ -5,9 +5,21 @@ import { Factory, TrendingUp, Activity, AlertTriangle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
+import { productionLineFormConfig } from "@/components/form-configs"
 
 export default function ProductionLinesPage() {
   const router = useRouter()
+  
+  const handleAddProductionLine = async (formData: Record<string, string>) => {
+    console.log("Adding new production line:", formData)
+    // In real app, make API call to create production line
+    // await fetch('/api/production-lines', {
+    //   method: 'POST',
+    //   body: JSON.stringify(formData)
+    // })
+  }
+  
   const productionLines = [
     {
       id: "line-a",
@@ -95,6 +107,10 @@ export default function ProductionLinesPage() {
             Monitor real-time production line performance and efficiency
           </p>
         </div>
+        <DynamicFormDialog 
+          config={productionLineFormConfig} 
+          onSubmit={handleAddProductionLine}
+        />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

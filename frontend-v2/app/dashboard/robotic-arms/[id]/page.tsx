@@ -8,11 +8,22 @@ import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
+import { servoMotorFormConfig } from "@/components/form-configs"
 
 export default function RoboticArmDetailPage() {
   const params = useParams()
   const router = useRouter()
   const armId = params.id as string
+
+  const handleAddServoMotor = async (formData: Record<string, string>) => {
+    console.log("Adding servo motor to arm:", armId, formData)
+    // In real app, make API call to add servo motor
+    // await fetch(`/api/robotic-arms/${armId}/servos`, {
+    //   method: 'POST',
+    //   body: JSON.stringify(formData)
+    // })
+  }
 
   // Mock data - in real app, fetch based on armId
   const roboticArms = [
@@ -127,12 +138,18 @@ export default function RoboticArmDetailPage() {
             <p className="text-muted-foreground mt-1">{arm.line} • {arm.location}</p>
           </div>
         </div>
-        <Badge 
-          variant={arm.status === "Critical" ? "destructive" : arm.status === "Degrading" ? "default" : "outline"}
-          className={`text-base px-4 py-2 ${arm.status === "Degrading" ? "bg-yellow-500 text-white hover:bg-yellow-600" : ""}`}
-        >
-          {arm.status}
-        </Badge>
+        <div className="flex items-center gap-3">
+          <DynamicFormDialog 
+            config={servoMotorFormConfig} 
+            onSubmit={handleAddServoMotor}
+          />
+          <Badge 
+            variant={arm.status === "Critical" ? "destructive" : arm.status === "Degrading" ? "default" : "outline"}
+            className={`text-base px-4 py-2 ${arm.status === "Degrading" ? "bg-yellow-500 text-white hover:bg-yellow-600" : ""}`}
+          >
+            {arm.status}
+          </Badge>
+        </div>
       </div>
 
       {/* Key Metrics Cards */}
