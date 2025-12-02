@@ -5,9 +5,18 @@ import { Bot, Thermometer, Activity, Clock, AlertCircle, CheckCircle, AlertTrian
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { AddRoboticArmDialog, type RoboticArmFormData } from "@/components/add-robotic-arm-dialog"
 
 export default function RoboticArmsPage() {
   const router = useRouter()
+  
+  const handleAddRoboticArm = (armData: RoboticArmFormData) => {
+    // Handle the new robotic arm data
+    // In a real application, this would make an API call
+    console.log("New robotic arm added:", armData)
+    // You could also update local state, trigger a refetch, etc.
+  }
+  
   const roboticArms = [
     {
       id: "RA-01",
@@ -168,6 +177,15 @@ export default function RoboticArmsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Header with Add Button */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Robotic Arms</h1>
+          <p className="text-muted-foreground">Monitor and manage all robotic arms across production lines</p>
+        </div>
+        <AddRoboticArmDialog onAdd={handleAddRoboticArm} />
+      </div>
+
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
