@@ -1953,6 +1953,19 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
     auto_run_incidents: Dict[str, float] = {}
     speed_api_base = (os.getenv("SPEED_API_BASE") or "http://127.0.0.1:5019").rstrip("/")
     loopback_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host or "127.0.0.1"
+    firebase_url = (
+        os.getenv("FIREBASE_DHT11_URL")
+        or os.getenv("FIREBASE_RTDB_URL")
+        or os.getenv("FIREBASE_SENSOR_URL")
+        or ""
+    ).strip()
+    firebase_threshold = float(os.getenv("FIREBASE_TEMP_THRESHOLD", "38"))
+    firebase_poll_seconds = float(os.getenv("FIREBASE_POLL_SECONDS", "10"))
+    firebase_cooldown_seconds = float(os.getenv("FIREBASE_ISSUE_COOLDOWN_SECONDS", "180"))
+    firebase_system_id = os.getenv("FIREBASE_SYSTEM_ID", "Motor-01").strip() or "Motor-01"
+    firebase_fallback_vibration = float(os.getenv("FIREBASE_FALLBACK_VIBRATION", "9.2"))
+    firebase_fallback_movement = os.getenv("FIREBASE_FALLBACK_MOVEMENT", "stalled").strip() or "stalled"
+    last_firebase_trigger: float = 0.0
 
     def sn_headers() -> Optional[Dict[str, str]]:
         if not servicenow_instance:
@@ -2113,6 +2126,68 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
         slice_view = webhook_events[-limit:]
         refresh_servicenow_records(slice_view)
         return slice_view
+
+    def poll_firebase_loop() -> None:
+        nonlocal last_firebase_trigger
+        if not firebase_url:
+            print("[FIREBASE] Skipping Firebase poller (FIREBASE_DHT11_URL not set).")
+            return
+        print(
+            "[FIREBASE] Polling Realtime Database at "
+            f"{firebase_url} every {firebase_poll_seconds}s (threshold {firebase_threshold}C, cooldown {firebase_cooldown_seconds}s)"
+        )
+        while True:
+            try:
+                resp = requests.get(firebase_url, timeout=5)
+                if resp.status_code != 200:
+                    raise RuntimeError(f"status {resp.status_code}")
+                data = resp.json() if resp.content else {}
+                temp = None
+                hum = None
+                if isinstance(data, dict):
+                    if isinstance(data.get("temperature"), (int, float)):
+                        temp = float(data["temperature"])
+                    if isinstance(data.get("humidity"), (int, float)):
+                        hum = float(data["humidity"])
+                if temp is None:
+                    time.sleep(firebase_poll_seconds)
+                    continue
+                now = time.time()
+                if temp >= firebase_threshold:
+                    cooldown_left = (last_firebase_trigger + firebase_cooldown_seconds) - now
+                    if cooldown_left > 0:
+                        print(
+                            f"[FIREBASE] Temp {temp:.1f}C above threshold; cooldown {cooldown_left:.0f}s remaining."
+                        )
+                        time.sleep(firebase_poll_seconds)
+                        continue
+                    logs = [
+                        "Motor-01 thermal derate required",
+                        f"[telemetry] temp={temp:.1f}C vibration={firebase_fallback_vibration}mm/s movement={firebase_fallback_movement}",
+                        "[anomaly] heat rising; similar to last week's failure",
+                        "[safety] auto-throttle before shutdown",
+                        "Use the desk-procedures temperature bands to compute the new speed and update MySQL accordingly. Verify after update. Use table servo_settings",
+                    ]
+                    incident_number = f"SIM-FB{int(now)}"
+                    record = {
+                        "number": incident_number,
+                        "short_description": f"{firebase_system_id} thermal derate required",
+                        "description": "\n".join(logs),
+                        "u_system_id": firebase_system_id,
+                        "u_temperature_c": temp,
+                        "u_vibration": firebase_fallback_vibration,
+                        "u_movement": 0 if firebase_fallback_movement == "stalled" else 1,
+                        "u_prediction": "Auto-derate requested due to temperature crossing threshold.",
+                        "category": "predictive_maintenance",
+                    }
+                    ingest_servicenow_payload({"result": record})
+                    last_firebase_trigger = now
+                    print(f"[FIREBASE] Injected incident {incident_number} for temp {temp:.1f}C")
+                time.sleep(firebase_poll_seconds)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[FIREBASE] Poll error: {exc}")
+                time.sleep(firebase_poll_seconds)
+    threading.Thread(target=poll_firebase_loop, daemon=True).start()
 
     def pick_value(record: Dict[str, Any], *keys: str) -> Optional[str]:
         for key in keys:
