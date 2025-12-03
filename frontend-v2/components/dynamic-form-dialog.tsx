@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { LucideIcon } from "lucide-react"
 import {
   Dialog,
@@ -51,19 +51,43 @@ export interface DynamicFormDialogConfig {
 export interface DynamicFormDialogProps {
   config: DynamicFormDialogConfig
   onSubmit?: (formData: Record<string, string>) => void | Promise<void>
+  open?: boolean // Controlled open state
+  onOpenChange?: (open: boolean) => void // Controlled open state handler
+  initialValues?: Record<string, string> // Initial form values for editing
 }
 
-export function DynamicFormDialog({ config, onSubmit }: DynamicFormDialogProps) {
-  const [open, setOpen] = useState(false)
+export function DynamicFormDialog({ 
+  config, 
+  onSubmit, 
+  open: controlledOpen, 
+  onOpenChange, 
+  initialValues 
+}: DynamicFormDialogProps) {
+  const [internalOpen, setInternalOpen] = useState(false)
   const [formData, setFormData] = useState<Record<string, string>>(() => {
-    // Initialize form data with empty strings
+    // Initialize form data with initial values or empty strings
     const initialData: Record<string, string> = {}
     config.fields.forEach(field => {
-      initialData[field.name] = ""
+      initialData[field.name] = initialValues?.[field.name] || ""
     })
     return initialData
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Use controlled open state if provided, otherwise use internal state
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen
+  const setOpen = onOpenChange || setInternalOpen
+
+  // Update form data when initialValues change or dialog opens
+  useEffect(() => {
+    if (open && initialValues) {
+      const updatedData: Record<string, string> = {}
+      config.fields.forEach(field => {
+        updatedData[field.name] = initialValues[field.name] || ""
+      })
+      setFormData(updatedData)
+    }
+  }, [open, initialValues, config.fields])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

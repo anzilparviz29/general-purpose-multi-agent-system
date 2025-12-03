@@ -1,153 +1,212 @@
 "use client"
 
-import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, Bot, Thermometer, Activity, Clock, Calendar, AlertTriangle, TrendingUp, Wrench, CheckCircle } from "lucide-react"
+import { useEffect, useState, useCallback } from "react"
+import { useRouter } from "next/navigation"
+import { ArrowLeft, TrendingUp, Thermometer, Activity, Clock, Wrench, AlertTriangle, Info } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
+import { roboticArmService } from "@/lib/api/robotic-arm.service"
+import { RoboticArm } from "@/lib/types/robotic-arm"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { servoMotorFormConfig } from "@/components/form-configs"
 
-export default function RoboticArmDetailPage() {
-  const params = useParams()
-  const router = useRouter()
-  const armId = params.id as string
+interface PageProps {
+  params: Promise<{ id: string }>
+}
 
-  const handleAddServoMotor = async (formData: Record<string, string>) => {
-    console.log("Adding servo motor to arm:", armId, formData)
-    // In real app, make API call to add servo motor
-    // await fetch(`/api/robotic-arms/${armId}/servos`, {
-    //   method: 'POST',
-    //   body: JSON.stringify(formData)
-    // })
+// Mock servo motor data
+const mockServoMotors = [
+  { joint: "J1 - Base Rotation", temp: 41, status: "Healthy", position: 45.2, load: 68, cycles: 45231 },
+  { joint: "J2 - Shoulder", temp: 43, status: "Healthy", position: 32.8, load: 72, cycles: 45231 },
+  { joint: "J3 - Elbow", temp: 42, status: "Healthy", position: 28.5, load: 65, cycles: 45231 },
+  { joint: "J4 - Wrist Roll", temp: 40, status: "Healthy", position: 90.0, load: 45, cycles: 45231 },
+  { joint: "J5 - Wrist Pitch", temp: 42, status: "Healthy", position: 15.3, load: 50, cycles: 45231 },
+  { joint: "J6 - Wrist Yaw", temp: 39, status: "Healthy", position: 0.0, load: 38, cycles: 45231 },
+]
+
+const mockMaintenanceHistory = [
+  { date: "2025-11-15", type: "Preventive", description: "Routine inspection and lubrication", technician: "John Smith", duration: "2 hours" },
+  { date: "2025-10-10", type: "Corrective", description: "Replaced J2 bearing", technician: "Sarah Johnson", duration: "4 hours" },
+  { date: "2025-09-15", type: "Preventive", description: "Routine inspection and lubrication", technician: "John Smith", duration: "2 hours" },
+  { date: "2025-08-20", type: "Preventive", description: "Software update and calibration", technician: "Mike Davis", duration: "3 hours" },
+]
+
+export default function RoboticArmDetailPage({ params }: PageProps) {
+  const router = useRouter()
+  const [roboticArm, setRoboticArm] = useState<RoboticArm | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [armId, setArmId] = useState<string>("")
+  const [isServoDialogOpen, setIsServoDialogOpen] = useState(false)
+
+  // Fetch robotic arm data
+  const fetchRoboticArm = useCallback(async (id: string) => {
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const response = await roboticArmService.getById(id)
+
+      if (response.success && response.data) {
+        setRoboticArm(response.data)
+      } else if (response.error) {
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message[0]
+          : response.error.message
+        setError(errorMsg)
+        console.error("Failed to fetch robotic arm:", response.error)
+      }
+    } catch (err) {
+      setError("Failed to connect to the server. Please check if the backend is running.")
+      console.error("Error fetching robotic arm:", err)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  // Load params and fetch data
+  useEffect(() => {
+    async function loadParams() {
+      const resolvedParams = await params
+      setArmId(resolvedParams.id)
+      fetchRoboticArm(resolvedParams.id)
+    }
+    loadParams()
+  }, [params, fetchRoboticArm])
+
+  // Calculate health and efficiency based on operational data
+  const calculateHealth = (arm: RoboticArm) => {
+    const maxHours = 10000
+    return Math.max(0, Math.round(100 - (arm.operationalHours / maxHours) * 20))
   }
 
-  // Mock data - in real app, fetch based on armId
-  const roboticArms = [
-    {
-      id: "RA-01",
-      name: "Assembly Arm Alpha",
-      status: "Healthy",
-      health: 98,
-      temperature: 42,
-      vibration: 0.5,
-      cycles: 45231,
-      efficiency: 96,
-      line: "Line A - Assembly",
-      location: "Building A, Floor 2, Station 3",
-      manufacturer: "ACME Robotics",
-      model: "AR-5000X",
-      serialNumber: "SN-2023-001-RA01",
-      installDate: "2023-01-15",
-      lastMaintenance: "2025-11-15",
-      nextMaintenance: "2025-12-15",
-      operatingHours: 8760,
-      powerConsumption: 3.2,
-      servos: [
-        { joint: "J1 - Base Rotation", temp: 41, status: "Healthy", position: 45.2, load: 68, cycles: 45231 },
-        { joint: "J2 - Shoulder", temp: 43, status: "Healthy", position: 32.8, load: 72, cycles: 45231 },
-        { joint: "J3 - Elbow", temp: 42, status: "Healthy", position: 28.5, load: 65, cycles: 45231 },
-        { joint: "J4 - Wrist Roll", temp: 40, status: "Healthy", position: 90.0, load: 45, cycles: 45231 },
-        { joint: "J5 - Wrist Pitch", temp: 42, status: "Healthy", position: 15.3, load: 50, cycles: 45231 },
-        { joint: "J6 - Wrist Yaw", temp: 39, status: "Healthy", position: 0.0, load: 38, cycles: 45231 },
-      ],
-      maintenanceHistory: [
-        { date: "2025-11-15", type: "Preventive", description: "Routine inspection and lubrication", technician: "John Smith", duration: "2 hours" },
-        { date: "2025-10-10", type: "Corrective", description: "Replaced J2 bearing", technician: "Sarah Johnson", duration: "4 hours" },
-        { date: "2025-09-15", type: "Preventive", description: "Routine inspection and lubrication", technician: "John Smith", duration: "2 hours" },
-        { date: "2025-08-20", type: "Preventive", description: "Software update and calibration", technician: "Mike Davis", duration: "3 hours" },
-      ],
-      alerts: [
-        { date: "2025-11-28", severity: "Info", message: "Scheduled maintenance due in 17 days", resolved: false },
-      ],
-    },
-    {
-      id: "RA-03",
-      name: "Assembly Arm Charlie",
-      status: "Critical",
-      health: 45,
-      temperature: 82,
-      vibration: 3.2,
-      cycles: 52140,
-      efficiency: 62,
-      line: "Line A - Assembly",
-      location: "Building A, Floor 2, Station 5",
-      manufacturer: "ACME Robotics",
-      model: "AR-5000X",
-      serialNumber: "SN-2023-003-RA03",
-      installDate: "2023-01-20",
-      lastMaintenance: "2025-10-20",
-      nextMaintenance: "2025-11-30",
-      operatingHours: 9120,
-      powerConsumption: 4.1,
-      servos: [
-        { joint: "J1 - Base Rotation", temp: 78, status: "Warning", position: 52.3, load: 85, cycles: 52140 },
-        { joint: "J2 - Shoulder", temp: 81, status: "Warning", position: 41.2, load: 88, cycles: 52140 },
-        { joint: "J3 - Elbow", temp: 82, status: "Critical", position: 35.7, load: 92, cycles: 52140 },
-        { joint: "J4 - Wrist Roll", temp: 79, status: "Warning", position: 105.5, load: 78, cycles: 52140 },
-        { joint: "J5 - Wrist Pitch", temp: 77, status: "Warning", position: 22.8, load: 82, cycles: 52140 },
-        { joint: "J6 - Wrist Yaw", temp: 80, status: "Warning", position: 15.2, load: 75, cycles: 52140 },
-      ],
-      maintenanceHistory: [
-        { date: "2025-10-20", type: "Preventive", description: "Routine inspection", technician: "John Smith", duration: "2 hours" },
-        { date: "2025-09-15", type: "Corrective", description: "Replaced cooling fan", technician: "Sarah Johnson", duration: "3 hours" },
-        { date: "2025-08-10", type: "Preventive", description: "Routine inspection and lubrication", technician: "Mike Davis", duration: "2 hours" },
-      ],
-      alerts: [
-        { date: "2025-11-30", severity: "Critical", message: "J3 Elbow temperature exceeding safe limits (82°C)", resolved: false },
-        { date: "2025-11-30", severity: "Warning", message: "Maintenance overdue by 1 day", resolved: false },
-        { date: "2025-11-29", severity: "Warning", message: "Multiple servos showing elevated temperatures", resolved: false },
-      ],
-    },
-  ]
+  const calculateEfficiency = (arm: RoboticArm) => {
+    // Mock efficiency based on status and hours
+    if (arm.status === 'ERROR') return 62
+    if (arm.status === 'MAINTENANCE') return 75
+    if (arm.status === 'OFFLINE') return 0
+    return 96
+  }
 
-  const arm = roboticArms.find(a => a.id === armId)
+  // Mock temperature based on power consumption
+  const getMockTemperature = (powerConsumption: number) => {
+    return Math.round(35 + (powerConsumption / 100))
+  }
 
-  if (!arm) {
+  // Mock vibration
+  const getMockVibration = () => {
+    return 0.5
+  }
+
+  // Customize servo motor form configuration with custom trigger button
+  const customServoConfig = {
+    ...servoMotorFormConfig,
+    trigger: (
+      <Button size="lg" className="gap-2 rounded">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
+        </svg>
+        Add Servo Motor
+      </Button>
+    ),
+  }
+
+  // Handle servo motor form submission
+  const handleServoSubmit = async (formData: Record<string, string>) => {
+    try {
+      // In a real application, you would send this data to the backend
+      console.log("Servo motor data:", {
+        motorId: formData.motorId,
+        motorName: formData.motorName,
+        roboticArmId: formData.roboticArmId || armId,
+        jointPosition: formData.jointPosition,
+        model: formData.model,
+        manufacturer: formData.manufacturer,
+        ratedPower: formData.ratedPower ? parseFloat(formData.ratedPower) : undefined,
+        ratedTorque: formData.ratedTorque ? parseFloat(formData.ratedTorque) : undefined,
+        maxSpeed: formData.maxSpeed ? parseInt(formData.maxSpeed) : undefined,
+        serialNumber: formData.serialNumber,
+        installationDate: formData.installationDate,
+        notes: formData.notes,
+      })
+
+      // Simulate API call
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    } catch (err) {
+      console.error("Error submitting servo motor:", err)
+      throw err // Re-throw to let DynamicFormDialog handle it
+    }
+  }
+
+  if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Card className="w-96">
-          <CardHeader>
-            <CardTitle>Robotic Arm Not Found</CardTitle>
-            <CardDescription>The requested robotic arm could not be found.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => router.push("/dashboard/robotic-arms")} className="w-full">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Robotic Arms
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="flex flex-col gap-6 p-6">
+        <div className="h-8 w-64 bg-muted animate-pulse rounded" />
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-32 bg-muted animate-pulse rounded" />
+          ))}
+        </div>
       </div>
     )
   }
+
+  if (error || !roboticArm) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <h1 className="text-2xl font-bold">Robotic Arm Not Found</h1>
+        <p className="text-muted-foreground">{error || "The requested robotic arm could not be found."}</p>
+        <Button onClick={() => router.back()}>Go Back</Button>
+      </div>
+    )
+  }
+
+  const health = calculateHealth(roboticArm)
+  const efficiency = calculateEfficiency(roboticArm)
+  const temperature = getMockTemperature(roboticArm.powerConsumption)
+  const vibration = getMockVibration()
 
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.push("/dashboard/robotic-arms")}>
+          <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{arm.name}</h1>
-            <p className="text-muted-foreground mt-1">{arm.line} • {arm.location}</p>
+            <h1 className="text-3xl font-bold tracking-tight">{roboticArm.name}</h1>
+            <p className="text-sm text-muted-foreground">
+              Line A - Assembly • {roboticArm.location}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <DynamicFormDialog 
-            config={servoMotorFormConfig} 
-            onSubmit={handleAddServoMotor}
+          <DynamicFormDialog
+            config={customServoConfig}
+            onSubmit={handleServoSubmit}
+            open={isServoDialogOpen}
+            onOpenChange={setIsServoDialogOpen}
           />
           <Badge 
-            variant={arm.status === "Critical" ? "destructive" : arm.status === "Degrading" ? "default" : "outline"}
-            className={`text-base px-4 py-2 ${arm.status === "Degrading" ? "bg-yellow-500 text-white hover:bg-yellow-600" : ""}`}
+            variant={health >= 85 ? "outline" : health >= 70 ? "secondary" : "destructive"}
+            className="text-sm px-3 py-1.5"
           >
-            {arm.status}
+            {health >= 85 ? "Healthy" : health >= 50 ? "Degrading" : "Critical"}
           </Badge>
         </div>
       </div>
@@ -156,17 +215,16 @@ export default function RoboticArmDetailPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Health Score</CardTitle>
-            <TrendingUp className="text-muted-foreground h-4 w-4" />
+            <CardTitle className="text-sm font-medium text-muted-foreground">Health Score</CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{arm.health}%</div>
+            <div className="text-2xl font-bold">{health}%</div>
             <Progress 
-              value={arm.health} 
+              value={health} 
               className={`mt-2 h-2 ${
-                arm.health >= 85 ? "[&>*]:bg-green-500" : 
-                arm.health >= 70 ? "[&>*]:bg-yellow-500" : 
-                arm.health >= 50 ? "[&>*]:bg-orange-500" : 
+                health >= 85 ? "[&>*]:bg-green-500" : 
+                health >= 70 ? "[&>*]:bg-yellow-500" : 
                 "[&>*]:bg-red-500"
               }`}
             />
@@ -174,36 +232,34 @@ export default function RoboticArmDetailPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Temperature</CardTitle>
-            <Thermometer className="text-muted-foreground h-4 w-4" />
+            <CardTitle className="text-sm font-medium text-muted-foreground">Temperature</CardTitle>
+            <Thermometer className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{arm.temperature}°C</div>
-            <p className="text-muted-foreground text-xs mt-2">
-              {arm.temperature > 75 ? "Above normal" : "Within range"}
+            <div className="text-2xl font-bold">{temperature}°C</div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {temperature > 75 ? "Above normal" : "Within range"}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Vibration</CardTitle>
-            <Activity className="text-muted-foreground h-4 w-4" />
+            <CardTitle className="text-sm font-medium text-muted-foreground">Vibration</CardTitle>
+            <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{arm.vibration} mm/s</div>
-            <p className="text-muted-foreground text-xs mt-2">
-              {arm.vibration > 2 ? "Elevated" : "Normal"}
-            </p>
+            <div className="text-2xl font-bold">{vibration} mm/s</div>
+            <p className="text-xs text-muted-foreground mt-1">Normal</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Efficiency</CardTitle>
-            <Clock className="text-muted-foreground h-4 w-4" />
+            <CardTitle className="text-sm font-medium text-muted-foreground">Efficiency</CardTitle>
+            <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{arm.efficiency}%</div>
-            <Progress value={arm.efficiency} className="mt-2 h-2" />
+            <div className="text-2xl font-bold">{efficiency}%</div>
+            <Progress value={efficiency} className="mt-2 h-2" />
           </CardContent>
         </Card>
       </div>
@@ -217,7 +273,7 @@ export default function RoboticArmDetailPage() {
           <TabsTrigger value="alerts">Alerts</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-4">
+        <TabsContent value="overview" className="space-y-4 mt-6">
           <div className="grid gap-4 md:grid-cols-2">
             {/* System Information */}
             <Card>
@@ -225,24 +281,24 @@ export default function RoboticArmDetailPage() {
                 <CardTitle>System Information</CardTitle>
                 <CardDescription>Technical specifications and details</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-3">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Model</p>
-                    <p className="font-medium">{arm.model}</p>
+                    <p className="font-medium">{roboticArm.model}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Manufacturer</p>
-                    <p className="font-medium">{arm.manufacturer}</p>
+                    <p className="font-medium">{roboticArm.manufacturer}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Serial Number</p>
-                    <p className="font-medium">{arm.serialNumber}</p>
+                    <p className="font-medium">{roboticArm.serialNumber}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Install Date</p>
                     <p className="font-medium">
-                      {new Date(arm.installDate).toLocaleDateString("en-US", {
+                      {new Date(roboticArm.installationDate).toLocaleDateString("en-US", {
                         year: "numeric",
                         month: "short",
                         day: "numeric",
@@ -250,23 +306,22 @@ export default function RoboticArmDetailPage() {
                     </p>
                   </div>
                 </div>
-                <Separator />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="border-t pt-3 grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Operating Hours</p>
-                    <p className="font-medium">{arm.operatingHours.toLocaleString()} hrs</p>
+                    <p className="font-medium">{roboticArm.operationalHours.toLocaleString()} hrs</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Power Consumption</p>
-                    <p className="font-medium">{arm.powerConsumption} kW</p>
+                    <p className="font-medium">{roboticArm.powerConsumption / 1000} kW</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Total Cycles</p>
-                    <p className="font-medium">{arm.cycles.toLocaleString()}</p>
+                    <p className="font-medium">{mockServoMotors[0].cycles.toLocaleString()}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">Location</p>
-                    <p className="font-medium text-sm">{arm.location}</p>
+                    <p className="font-medium text-sm">{roboticArm.location}</p>
                   </div>
                 </div>
               </CardContent>
@@ -282,14 +337,13 @@ export default function RoboticArmDetailPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Health Score</span>
-                    <span className="font-semibold">{arm.health}%</span>
+                    <span className="font-semibold">{health}%</span>
                   </div>
                   <Progress 
-                    value={arm.health} 
+                    value={health} 
                     className={`h-2 ${
-                      arm.health >= 85 ? "[&>*]:bg-green-500" : 
-                      arm.health >= 70 ? "[&>*]:bg-yellow-500" : 
-                      arm.health >= 50 ? "[&>*]:bg-orange-500" : 
+                      health >= 85 ? "[&>*]:bg-green-500" : 
+                      health >= 70 ? "[&>*]:bg-yellow-500" : 
                       "[&>*]:bg-red-500"
                     }`}
                   />
@@ -297,25 +351,24 @@ export default function RoboticArmDetailPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Efficiency</span>
-                    <span className="font-semibold">{arm.efficiency}%</span>
+                    <span className="font-semibold">{efficiency}%</span>
                   </div>
-                  <Progress value={arm.efficiency} className="h-2" />
+                  <Progress value={efficiency} className="h-2" />
                 </div>
-                <Separator />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="border-t pt-4 grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Thermometer className="h-4 w-4 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">Temperature</p>
                     </div>
-                    <p className="text-2xl font-bold">{arm.temperature}°C</p>
+                    <p className="text-2xl font-bold">{temperature}°C</p>
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Activity className="h-4 w-4 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">Vibration</p>
                     </div>
-                    <p className="text-2xl font-bold">{arm.vibration} mm/s</p>
+                    <p className="text-2xl font-bold">{vibration} mm/s</p>
                   </div>
                 </div>
               </CardContent>
@@ -323,39 +376,24 @@ export default function RoboticArmDetailPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="servos" className="space-y-4">
+        <TabsContent value="servos" className="space-y-4 mt-6">
           <Card>
             <CardHeader>
               <CardTitle>Servo Motor Status</CardTitle>
-              <CardDescription>Detailed status for all 6 servo motors - click to view details</CardDescription>
+              <CardDescription>
+                Detailed status for all 6 servo motors - click to view details
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {arm.servos.map((servo, index) => (
+                {mockServoMotors.map((servo, index) => (
                   <div key={index}>
-                    {index > 0 && <Separator className="my-4" />}
-                    <div 
-                      className="grid gap-4 md:grid-cols-2 cursor-pointer rounded-lg p-3 -m-3 transition-all hover:bg-accent"
-                      onClick={() => {
-                        const servoId = servo.joint.split(' ')[0] // Extract J1, J2, etc.
-                        router.push(`/dashboard/robotic-arms/${armId}/servo/${servoId}`)
-                      }}
-                    >
+                    {index > 0 && <div className="border-t my-4" />}
+                    <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <h4 className="font-semibold">{servo.joint}</h4>
-                          <Badge 
-                            variant={
-                              servo.status === "Critical" ? "destructive" : 
-                              servo.status === "Warning" || servo.status === "Degrading" ? "default" : 
-                              "outline"
-                            }
-                            className={
-                              servo.status === "Warning" || servo.status === "Degrading" 
-                                ? "bg-yellow-500 text-white hover:bg-yellow-600" 
-                                : ""
-                            }
-                          >
+                          <Badge variant="outline" className="bg-green-500/10 text-green-700 border-green-500/20">
                             {servo.status}
                           </Badge>
                         </div>
@@ -391,50 +429,36 @@ export default function RoboticArmDetailPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="maintenance" className="space-y-4">
+        <TabsContent value="maintenance" className="space-y-4 mt-6">
           <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Last Maintenance</CardTitle>
-                <Calendar className="text-muted-foreground h-4 w-4" />
+                <CardTitle className="text-sm font-medium text-muted-foreground">Last Maintenance</CardTitle>
+                <Wrench className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">
-                  {new Date(arm.lastMaintenance).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </div>
-                <p className="text-muted-foreground text-xs mt-1">
-                  {Math.floor((new Date().getTime() - new Date(arm.lastMaintenance).getTime()) / (1000 * 60 * 60 * 24))} days ago
-                </p>
+                <div className="text-2xl font-bold">Nov 15</div>
+                <p className="text-xs text-muted-foreground mt-1">18 days ago</p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Next Scheduled</CardTitle>
-                <Wrench className="text-muted-foreground h-4 w-4" />
+                <CardTitle className="text-sm font-medium text-muted-foreground">Next Scheduled</CardTitle>
+                <Wrench className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">
-                  {new Date(arm.nextMaintenance).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </div>
-                <p className="text-muted-foreground text-xs mt-1">
-                  In {Math.ceil((new Date(arm.nextMaintenance).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))} days
-                </p>
+                <div className="text-2xl font-bold">Dec 15</div>
+                <p className="text-xs text-muted-foreground mt-1">In 12 days</p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Maintenance Count</CardTitle>
-                <Wrench className="text-muted-foreground h-4 w-4" />
+                <CardTitle className="text-sm font-medium text-muted-foreground">Maintenance Count</CardTitle>
+                <Wrench className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{arm.maintenanceHistory.length}</div>
-                <p className="text-muted-foreground text-xs mt-1">Total interventions</p>
+                <div className="text-2xl font-bold">{mockMaintenanceHistory.length}</div>
+                <p className="text-xs text-muted-foreground mt-1">Total interventions</p>
               </CardContent>
             </Card>
           </div>
@@ -446,19 +470,19 @@ export default function RoboticArmDetailPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {arm.maintenanceHistory.map((maintenance, index) => (
+                {mockMaintenanceHistory.map((maintenance, index) => (
                   <div key={index}>
-                    {index > 0 && <Separator className="my-4" />}
+                    {index > 0 && <div className="border-t my-4" />}
                     <div className="flex gap-4">
                       <div className="flex flex-col items-center">
                         <div className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                          maintenance.type === "Corrective" ? "bg-destructive/10" : "bg-primary/10"
+                          maintenance.type === "Corrective" ? "bg-red-500/10" : "bg-blue-500/10"
                         }`}>
                           <Wrench className={`h-4 w-4 ${
-                            maintenance.type === "Corrective" ? "text-destructive" : "text-primary"
+                            maintenance.type === "Corrective" ? "text-red-600" : "text-blue-600"
                           }`} />
                         </div>
-                        {index < arm.maintenanceHistory.length - 1 && (
+                        {index < mockMaintenanceHistory.length - 1 && (
                           <div className="w-0.5 flex-1 bg-border mt-2" style={{ minHeight: "40px" }} />
                         )}
                       </div>
@@ -492,63 +516,33 @@ export default function RoboticArmDetailPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="alerts" className="space-y-4">
+        <TabsContent value="alerts" className="space-y-4 mt-6">
           <Card>
             <CardHeader>
               <CardTitle>Active Alerts</CardTitle>
-              <CardDescription>Current alerts and notifications for this robotic arm</CardDescription>
+              <CardDescription>
+                Current alerts and notifications for this robotic arm
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              {arm.alerts.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <CheckCircle className="h-12 w-12 text-green-500 mb-4" />
-                  <p className="font-medium">No Active Alerts</p>
-                  <p className="text-sm text-muted-foreground mt-1">This robotic arm is operating normally</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {arm.alerts.map((alert, index) => (
-                    <div 
-                      key={index}
-                      className={`rounded-lg border p-4 ${
-                        alert.severity === "Critical" ? "border-destructive/30 bg-destructive/5" :
-                        alert.severity === "Warning" ? "border-yellow-500/30 bg-yellow-500/5" :
-                        "border-blue-500/30 bg-blue-500/5"
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <AlertTriangle className={`h-5 w-5 shrink-0 mt-0.5 ${
-                          alert.severity === "Critical" ? "text-destructive" :
-                          alert.severity === "Warning" ? "text-yellow-500" :
-                          "text-blue-500"
-                        }`} />
-                        <div className="flex-1 space-y-1">
-                          <div className="flex items-center justify-between">
-                            <Badge variant={
-                              alert.severity === "Critical" ? "destructive" : 
-                              alert.severity === "Warning" ? "default" : 
-                              "outline"
-                            }
-                            className={alert.severity === "Warning" ? "bg-yellow-500 text-white hover:bg-yellow-600" : ""}
-                            >
-                              {alert.severity}
-                            </Badge>
-                            <span className="text-xs text-muted-foreground">
-                              {new Date(alert.date).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
-                          </div>
-                          <p className="text-sm font-medium mt-2">{alert.message}</p>
-                        </div>
-                      </div>
+              <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4">
+                <div className="flex items-start gap-3">
+                  <Info className="h-5 w-5 shrink-0 mt-0.5 text-blue-500" />
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="outline" className="bg-blue-500/10 text-blue-700 border-blue-500/20">
+                        Info
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        Nov 28, 09:30 AM
+                      </span>
                     </div>
-                  ))}
+                    <p className="text-sm font-medium mt-2">
+                      Scheduled maintenance due in 17 days
+                    </p>
+                  </div>
                 </div>
-              )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

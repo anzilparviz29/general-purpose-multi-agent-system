@@ -2,20 +2,23 @@
 
 import { useRouter } from "next/navigation"
 import { useState, useEffect, useCallback } from "react"
-import { Bot, Thermometer, Activity, Clock, AlertCircle, CheckCircle, AlertTriangle } from "lucide-react"
+import { Bot, Thermometer, Activity, Clock, AlertCircle, CheckCircle, AlertTriangle, Settings } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { roboticArmFormConfig } from "@/components/form-configs"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
-import { RoboticArm, CreateRoboticArmDto, ArmStatus } from "@/lib/types/robotic-arm"
+import { RoboticArm, CreateRoboticArmDto, UpdateRoboticArmDto, ArmStatus } from "@/lib/types/robotic-arm"
 
 export default function RoboticArmsPage() {
   const router = useRouter()
   const [roboticArms, setRoboticArms] = useState<RoboticArm[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [editingArm, setEditingArm] = useState<RoboticArm | null>(null)
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   
   // Fetch robotic arms from backend
   const fetchRoboticArms = useCallback(async () => {
@@ -94,6 +97,87 @@ export default function RoboticArmsPage() {
     } catch (err) {
       console.error("Error creating robotic arm:", err)
       throw err // Re-throw to prevent dialog from closing
+    }
+  }
+
+  const handleEditRoboticArm = async (formData: Record<string, string>) => {
+    if (!editingArm) return
+
+    try {
+      // Convert form data to UpdateRoboticArmDto
+      const dto: UpdateRoboticArmDto = {
+        name: formData.name,
+        model: formData.model,
+        manufacturer: formData.manufacturer,
+        serialNumber: formData.serialNumber,
+        status: formData.status as ArmStatus,
+        location: formData.location,
+        installationDate: formData.installationDate,
+        lastMaintenanceAt: formData.lastMaintenanceAt,
+        operationalHours: parseFloat(formData.operationalHours),
+        maxReach: parseFloat(formData.maxReach),
+        payload: parseFloat(formData.payload),
+        repeatability: parseFloat(formData.repeatability),
+        voltage: parseFloat(formData.voltage),
+        powerConsumption: parseFloat(formData.powerConsumption),
+        ipRating: formData.ipRating,
+        description: formData.description,
+      }
+
+      // Call API to update robotic arm
+      const response = await roboticArmService.update(editingArm.id, dto)
+
+      if (response.success && response.data) {
+        // Success: refresh the list and close dialog
+        await fetchRoboticArms()
+        setIsEditDialogOpen(false)
+        setEditingArm(null)
+        console.log("Robotic arm updated successfully:", response.data)
+      } else if (response.error) {
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message.join(", ")
+          : response.error.message
+        alert(`Failed to update robotic arm: ${errorMsg}`)
+        console.error("Failed to update robotic arm:", response.error)
+        throw new Error(errorMsg)
+      }
+    } catch (err) {
+      console.error("Error updating robotic arm:", err)
+      throw err
+    }
+  }
+
+  const handleEditClick = (arm: RoboticArm, e: React.MouseEvent) => {
+    e.stopPropagation() // Prevent card click navigation
+    setEditingArm(arm)
+    setIsEditDialogOpen(true)
+  }
+
+  const getRoboticArmFormData = (arm: RoboticArm): Record<string, string> => {
+    // Helper to convert Date/string to YYYY-MM-DD format
+    const formatDate = (date: Date | string | null | undefined): string => {
+      if (!date) return ""
+      const dateObj = typeof date === "string" ? new Date(date) : date
+      return dateObj.toISOString().split("T")[0]
+    }
+
+    return {
+      name: arm.name,
+      model: arm.model,
+      manufacturer: arm.manufacturer,
+      serialNumber: arm.serialNumber,
+      status: arm.status,
+      location: arm.location,
+      installationDate: formatDate(arm.installationDate),
+      lastMaintenanceAt: formatDate(arm.lastMaintenanceAt),
+      operationalHours: arm.operationalHours.toString(),
+      maxReach: arm.maxReach.toString(),
+      payload: arm.payload.toString(),
+      repeatability: arm.repeatability.toString(),
+      voltage: arm.voltage.toString(),
+      powerConsumption: arm.powerConsumption.toString(),
+      ipRating: arm.ipRating || "",
+      description: arm.description || "",
     }
   }
 
@@ -238,7 +322,7 @@ export default function RoboticArmsPage() {
             >
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
                       <Bot className="h-5 w-5 text-primary" />
                     </div>
@@ -249,9 +333,19 @@ export default function RoboticArmsPage() {
                       <CardDescription className="text-xs mt-0.5">{arm.location}</CardDescription>
                     </div>
                   </div>
-                  <Badge variant={getStatusVariant(arm.status)} className="shrink-0">
-                    {arm.status}
-                  </Badge>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      onClick={(e) => handleEditClick(arm, e)}
+                    >
+                      <Settings className="h-4 w-4" />
+                    </Button>
+                    <Badge variant={getStatusVariant(arm.status)}>
+                      {arm.status}
+                    </Badge>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="flex-1 space-y-4">
@@ -342,6 +436,22 @@ export default function RoboticArmsPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {/* Edit Dialog */}
+      {editingArm && (
+        <DynamicFormDialog
+          config={{
+            ...roboticArmFormConfig,
+            title: "Edit Robotic Arm",
+            description: `Update details for ${editingArm.name}`,
+            submitLabel: "Update Robotic Arm",
+          }}
+          onSubmit={handleEditRoboticArm}
+          open={isEditDialogOpen}
+          onOpenChange={setIsEditDialogOpen}
+          initialValues={getRoboticArmFormData(editingArm)}
+        />
       )}
     </div>
   )
