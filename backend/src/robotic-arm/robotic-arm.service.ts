@@ -9,7 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateRoboticArmDto } from './dto/create-robotic-arm.dto';
 import { UpdateRoboticArmDto } from './dto/update-robotic-arm.dto';
 import { RoboticArmEntity } from './entities/robotic-arm.entity';
-import { Prisma } from '../generated/prisma';
+import { Prisma } from '@prisma/client';
 
 /**
  * Service layer implementing business logic for Robotic Arm operations

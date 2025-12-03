@@ -1,4 +1,4 @@
-import { ArmStatus as PrismaArmStatus } from '../../generated/prisma';
+import { ArmStatus } from '@prisma/client';
 
 /**
  * Entity class representing a Robotic Arm
@@ -10,7 +10,7 @@ export class RoboticArmEntity {
   model: string;
   manufacturer: string;
   serialNumber: string;
-  status: PrismaArmStatus;
+  status: ArmStatus;
   installationDate: Date;
   lastMaintenanceAt: Date | null;
   operationalHours: number;
