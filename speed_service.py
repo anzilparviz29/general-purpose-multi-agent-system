@@ -18,12 +18,26 @@ def db_config():
     }
 
 
-def get_speed_from_db():
+def get_speed_from_db(servo_id=None):
+    """
+    If servo_id is given -> return speed for that id.
+    If servo_id is None  -> return latest speed (highest id).
+    """
     cfg = db_config()
     conn = mysql.connector.connect(**cfg)
     try:
         cursor = conn.cursor()
-        cursor.execute("SELECT speed FROM servo_settings ORDER BY id DESC LIMIT 1")
+
+        if servo_id is None:
+            # old behaviour: latest row
+            query = "SELECT id, speed FROM servo_settings ORDER BY id DESC LIMIT 1"
+            params = ()
+        else:
+            # new behaviour: specific id
+            query = "SELECT id, speed FROM servo_settings WHERE id = %s LIMIT 1"
+            params = (servo_id,)
+
+        cursor.execute(query, params)
         row = cursor.fetchone()
     finally:
         try:
@@ -31,17 +45,32 @@ def get_speed_from_db():
         except Exception:
             pass
         conn.close()
+
     if not row:
         return None
-    return row[0]
+
+    # row[0] = id, row[1] = speed
+    return {"id": row[0], "speed": row[1]}
 
 
 @app.route("/speed", methods=["GET"])
-def get_speed():
-    speed = get_speed_from_db()
-    if speed is None:
+def get_latest_speed():
+    """Return the latest speed (highest id), same as old behaviour."""
+    data = get_speed_from_db()
+    if data is None:
         return jsonify({"speed": None, "message": "No speed rows found"}), 404
-    return jsonify({"speed": speed})
+    return jsonify(data)
+
+
+@app.route("/speed/<int:servo_id>", methods=["GET"])
+def get_speed_for_servo(servo_id):
+    """Return speed for a specific servo id (1, 2, ...)."""
+    data = get_speed_from_db(servo_id)
+    if data is None:
+        return jsonify(
+            {"speed": None, "id": servo_id, "message": "No row for this id"}
+        ), 404
+    return jsonify(data)
 
 
 @app.route("/health", methods=["GET"])
