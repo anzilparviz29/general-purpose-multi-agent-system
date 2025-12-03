@@ -246,6 +246,15 @@ export const roboticArmService = {
       method: 'GET',
     });
   },
+
+  /**
+   * Delete a robotic arm by ID
+   */
+  async delete(id: string): Promise<ApiResponse<void>> {
+    return apiRequest<void>(`/robotic-arms/${id}`, {
+      method: 'DELETE',
+    });
+  },
 };
 
 /**

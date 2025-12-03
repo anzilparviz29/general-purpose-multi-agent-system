@@ -19,12 +19,12 @@ interface PageProps {
 
 // Mock servo motor data
 const mockServoMotors = [
-  { joint: "J1 - Base Rotation", temp: 41, status: "Healthy", position: 45.2, load: 68, cycles: 45231 },
-  { joint: "J2 - Shoulder", temp: 43, status: "Healthy", position: 32.8, load: 72, cycles: 45231 },
-  { joint: "J3 - Elbow", temp: 42, status: "Healthy", position: 28.5, load: 65, cycles: 45231 },
-  { joint: "J4 - Wrist Roll", temp: 40, status: "Healthy", position: 90.0, load: 45, cycles: 45231 },
-  { joint: "J5 - Wrist Pitch", temp: 42, status: "Healthy", position: 15.3, load: 50, cycles: 45231 },
-  { joint: "J6 - Wrist Yaw", temp: 39, status: "Healthy", position: 0.0, load: 38, cycles: 45231 },
+  { id: "J1", joint: "J1 - Base Rotation", temp: 41, status: "Healthy", position: 45.2, load: 68, cycles: 45231 },
+  { id: "J2", joint: "J2 - Shoulder", temp: 43, status: "Healthy", position: 32.8, load: 72, cycles: 45231 },
+  { id: "J3", joint: "J3 - Elbow", temp: 42, status: "Healthy", position: 28.5, load: 65, cycles: 45231 },
+  { id: "J4", joint: "J4 - Wrist Roll", temp: 40, status: "Healthy", position: 90.0, load: 45, cycles: 45231 },
+  { id: "J5", joint: "J5 - Wrist Pitch", temp: 42, status: "Healthy", position: 15.3, load: 50, cycles: 45231 },
+  { id: "J6", joint: "J6 - Wrist Yaw", temp: 39, status: "Healthy", position: 0.0, load: 38, cycles: 45231 },
 ]
 
 const mockMaintenanceHistory = [
@@ -389,7 +389,10 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                 {mockServoMotors.map((servo, index) => (
                   <div key={index}>
                     {index > 0 && <div className="border-t my-4" />}
-                    <div className="grid gap-4 md:grid-cols-2">
+                    <div 
+                      className="grid gap-4 md:grid-cols-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 py-2 rounded-lg transition-colors"
+                      onClick={() => router.push(`/dashboard/robotic-arms/${armId}/servo/${servo.id}`)}
+                    >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <h4 className="font-semibold">{servo.joint}</h4>

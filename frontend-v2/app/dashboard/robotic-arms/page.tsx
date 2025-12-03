@@ -2,11 +2,18 @@
 
 import { useRouter } from "next/navigation"
 import { useState, useEffect, useCallback } from "react"
-import { Bot, Thermometer, Activity, Clock, AlertCircle, CheckCircle, AlertTriangle, Settings } from "lucide-react"
+import { Bot, Thermometer, Activity, Clock, AlertCircle, CheckCircle, AlertTriangle, Settings, MoreVertical, Eye, Pencil, Trash2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { roboticArmFormConfig } from "@/components/form-configs"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
@@ -151,6 +158,39 @@ export default function RoboticArmsPage() {
     e.stopPropagation() // Prevent card click navigation
     setEditingArm(arm)
     setIsEditDialogOpen(true)
+  }
+
+  const handleViewClick = (armId: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    router.push(`/dashboard/robotic-arms/${armId}`)
+  }
+
+  const handleDeleteClick = async (arm: RoboticArm, e: React.MouseEvent) => {
+    e.stopPropagation()
+    
+    // Confirm deletion
+    if (!confirm(`Are you sure you want to delete "${arm.name}"? This action cannot be undone.`)) {
+      return
+    }
+
+    try {
+      const response = await roboticArmService.delete(arm.id)
+
+      if (response.success) {
+        // Success: refresh the list
+        await fetchRoboticArms()
+        console.log("Robotic arm deleted successfully")
+      } else if (response.error) {
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message.join(", ")
+          : response.error.message
+        alert(`Failed to delete robotic arm: ${errorMsg}`)
+        console.error("Failed to delete robotic arm:", response.error)
+      }
+    } catch (err) {
+      console.error("Error deleting robotic arm:", err)
+      alert("An unexpected error occurred while deleting the robotic arm")
+    }
   }
 
   const getRoboticArmFormData = (arm: RoboticArm): Record<string, string> => {
@@ -334,14 +374,35 @@ export default function RoboticArmsPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={(e) => handleEditClick(arm, e)}
-                    >
-                      <Settings className="h-4 w-4" />
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onClick={(e) => handleViewClick(arm.id, e)}>
+                          <Eye className="mr-2 h-4 w-4" />
+                          <span>View Details</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={(e) => handleEditClick(arm, e)}>
+                          <Pencil className="mr-2 h-4 w-4" />
+                          <span>Edit</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem 
+                          onClick={(e) => handleDeleteClick(arm, e)}
+                          className="text-destructive focus:text-destructive"
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          <span>Delete</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                     <Badge variant={getStatusVariant(arm.status)}>
                       {arm.status}
                     </Badge>
