@@ -1,0 +1,209 @@
+### Robotic Arm API Tests
+### Install REST Client extension in VS Code to use this file
+### Click "Send Request" above each request to test
+
+@baseUrl = http://localhost:3001
+@roboticArmId = replace-with-actual-id
+
+### Health Check (ensure server is running)
+GET {{baseUrl}}/
+
+###
+
+### 1. Create a New Robotic Arm
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "ARM-TEST-001",
+  "model": "FANUC M-20iA",
+  "manufacturer": "FANUC",
+  "serialNumber": "TEST-2024-001",
+  "status": "OFFLINE",
+  "installationDate": "2024-01-15T00:00:00Z",
+  "lastMaintenanceAt": "2024-11-01T10:00:00Z",
+  "operationalHours": 0,
+  "maxReach": 1813,
+  "payload": 20,
+  "repeatability": 0.08,
+  "ipRating": "IP67",
+  "voltage": 220,
+  "powerConsumption": 3500,
+  "location": "Floor 1, Cell A",
+  "description": "Test robotic arm for API verification"
+}
+
+###
+
+### 2. Get All Robotic Arms
+GET {{baseUrl}}/robotic-arms
+
+###
+
+### 3. Get All Online Robotic Arms
+GET {{baseUrl}}/robotic-arms?status=ONLINE
+
+###
+
+### 4. Get All Arms in Floor 1
+GET {{baseUrl}}/robotic-arms?location=Floor 1
+
+###
+
+### 5. Get Robotic Arm by ID (replace roboticArmId variable above)
+GET {{baseUrl}}/robotic-arms/{{roboticArmId}}
+
+###
+
+### 6. Update Robotic Arm Status to ONLINE
+PATCH {{baseUrl}}/robotic-arms/{{roboticArmId}}
+Content-Type: application/json
+
+{
+  "status": "ONLINE",
+  "operationalHours": 100.5
+}
+
+###
+
+### 7. Update to MAINTENANCE Status
+PATCH {{baseUrl}}/robotic-arms/{{roboticArmId}}
+Content-Type: application/json
+
+{
+  "status": "MAINTENANCE",
+  "lastMaintenanceAt": "2025-12-03T14:00:00Z"
+}
+
+###
+
+### 8. Get Arms by Status - MAINTENANCE
+GET {{baseUrl}}/robotic-arms/status/MAINTENANCE
+
+###
+
+### 9. Get Arms by Location Path Parameter
+GET {{baseUrl}}/robotic-arms/location/Floor 1
+
+###
+
+### 10. Create Another Robotic Arm
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "ARM-TEST-002",
+  "model": "KUKA KR 10 R1100",
+  "manufacturer": "KUKA",
+  "serialNumber": "TEST-2024-002",
+  "installationDate": "2024-02-20T00:00:00Z",
+  "maxReach": 1100,
+  "payload": 10,
+  "repeatability": 0.05,
+  "ipRating": "IP65",
+  "voltage": 230,
+  "powerConsumption": 2500,
+  "location": "Floor 1, Cell B",
+  "description": "Second test arm"
+}
+
+###
+
+### VALIDATION TESTS ###
+
+### Test: Missing Required Field (should fail with 400)
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "INCOMPLETE-ARM"
+}
+
+###
+
+### Test: Invalid Serial Number Format (should fail with 400)
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "INVALID-SERIAL-ARM",
+  "model": "Test",
+  "manufacturer": "Test",
+  "serialNumber": "invalid-lowercase-123",
+  "installationDate": "2024-01-15T00:00:00Z",
+  "maxReach": 1000,
+  "payload": 10,
+  "repeatability": 0.05,
+  "voltage": 220,
+  "powerConsumption": 2000,
+  "location": "Test"
+}
+
+###
+
+### Test: Invalid Status Enum (should fail with 400)
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "INVALID-STATUS-ARM",
+  "model": "Test",
+  "manufacturer": "Test",
+  "serialNumber": "INVALID-STATUS-001",
+  "status": "RUNNING",
+  "installationDate": "2024-01-15T00:00:00Z",
+  "maxReach": 1000,
+  "payload": 10,
+  "repeatability": 0.05,
+  "voltage": 220,
+  "powerConsumption": 2000,
+  "location": "Test"
+}
+
+###
+
+### Test: Out of Range Values (should fail with 400)
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "OUT-OF-RANGE-ARM",
+  "model": "Test",
+  "manufacturer": "Test",
+  "serialNumber": "OUT-RANGE-001",
+  "installationDate": "2024-01-15T00:00:00Z",
+  "maxReach": 50000,
+  "payload": 10000,
+  "repeatability": 0.05,
+  "voltage": 220,
+  "powerConsumption": 2000,
+  "location": "Test"
+}
+
+###
+
+### Test: Invalid IP Rating Format (should fail with 400)
+POST {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+{
+  "name": "INVALID-IP-ARM",
+  "model": "Test",
+  "manufacturer": "Test",
+  "serialNumber": "INVALID-IP-001",
+  "installationDate": "2024-01-15T00:00:00Z",
+  "maxReach": 1000,
+  "payload": 10,
+  "repeatability": 0.05,
+  "ipRating": "IP-67-X",
+  "voltage": 220,
+  "powerConsumption": 2000,
+  "location": "Test"
+}
+
+###
+
+### Test: Get Non-existent Arm (should fail with 404)
+GET {{baseUrl}}/robotic-arms/non-existent-id-12345
+
+###
