@@ -22,3 +22,36 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// RoboticArm model for manufacturing facility
+model RoboticArm {
+  id                String          @id @default(cuid())
+  name              String          @unique
+  model             String
+  manufacturer      String
+  serialNumber      String          @unique
+  status            ArmStatus       @default(OFFLINE)
+  installationDate  DateTime
+  lastMaintenanceAt DateTime?
+  operationalHours  Float           @default(0)
+  maxReach          Float           // in millimeters
+  payload           Float           // in kilograms
+  repeatability     Float           // in millimeters
+  ipRating          String?         // e.g., "IP65"
+  voltage           Float           // in volts
+  powerConsumption  Float           // in watts
+  location          String
+  description       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([status])
+  @@index([location])
+}
+
+enum ArmStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+  ERROR
+}
