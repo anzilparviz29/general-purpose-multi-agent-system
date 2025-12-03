@@ -1,6 +1,6 @@
 import os
 import mysql.connector
-from flask import Flask, jsonify
+from flask import Flask, request
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -20,8 +20,8 @@ def db_config():
 
 def get_speed_from_db(servo_id=None):
     """
-    If servo_id is given -> return speed for that id.
-    If servo_id is None  -> return latest speed (highest id).
+    If servo_id is None  -> latest speed (highest id)
+    If servo_id is given -> speed for that specific id
     """
     cfg = db_config()
     conn = mysql.connector.connect(**cfg)
@@ -29,15 +29,17 @@ def get_speed_from_db(servo_id=None):
         cursor = conn.cursor()
 
         if servo_id is None:
-            # old behaviour: latest row
-            query = "SELECT id, speed FROM servo_settings ORDER BY id DESC LIMIT 1"
-            params = ()
+            # old behaviour: last row
+            cursor.execute(
+                "SELECT speed FROM servo_settings ORDER BY id DESC LIMIT 1"
+            )
         else:
-            # new behaviour: specific id
-            query = "SELECT id, speed FROM servo_settings WHERE id = %s LIMIT 1"
-            params = (servo_id,)
+            # NEW: specific row by id
+            cursor.execute(
+                "SELECT speed FROM servo_settings WHERE id = %s LIMIT 1",
+                (servo_id,),
+            )
 
-        cursor.execute(query, params)
         row = cursor.fetchone()
     finally:
         try:
@@ -48,40 +50,32 @@ def get_speed_from_db(servo_id=None):
 
     if not row:
         return None
-
-    # row[0] = id, row[1] = speed
-    return {"id": row[0], "speed": row[1]}
+    return row[0]  # speed column
 
 
 @app.route("/speed", methods=["GET"])
-def get_latest_speed():
-    """Return the latest speed (highest id), same as old behaviour."""
-    data = get_speed_from_db()
-    if data is None:
-        return jsonify({"speed": None, "message": "No speed rows found"}), 404
-    return jsonify(data)
+def get_speed():
+    # read ?id=1 from query string
+    servo_id = request.args.get("id", default=None, type=int)
 
+    speed = get_speed_from_db(servo_id)
 
-@app.route("/speed/<int:servo_id>", methods=["GET"])
-def get_speed_for_servo(servo_id):
-    """Return speed for a specific servo id (1, 2, ...)."""
-    data = get_speed_from_db(servo_id)
-    if data is None:
-        return jsonify(
-            {"speed": None, "id": servo_id, "message": "No row for this id"}
-        ), 404
-    return jsonify(data)
+    if speed is None:
+        # simple text so ESP32 .toInt() doesn’t crash
+        return "0", 404
+
+    # return plain text: "32" or "120"
+    return str(speed), 200
 
 
 @app.route("/health", methods=["GET"])
 def health():
     try:
         _ = get_speed_from_db()
-        return jsonify({"status": "ok"})
+        return {"status": "ok"}
     except Exception as exc:
-        return jsonify({"status": "error", "detail": str(exc)}), 500
+        return {"status": "error", "detail": str(exc)}, 500
 
 
 if __name__ == "__main__":
-    # Default to 5019 to avoid clashing with the Next.js frontend on 5018.
     app.run(host="0.0.0.0", port=int(os.getenv("SPEED_API_PORT", "5019")))
