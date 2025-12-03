@@ -138,7 +138,7 @@ export const servoMotorFormConfig: DynamicFormDialogConfig = {
   fields: [
     {
       name: "motorId",
-      label: "Motor ID",
+      label: "Motor ID (min 3 chars)",
       type: "text",
       placeholder: "e.g., SM-001",
       required: true,

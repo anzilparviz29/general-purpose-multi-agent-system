@@ -243,4 +243,29 @@ export class RoboticArmService {
 
     return roboticArms.map((arm) => new RoboticArmEntity(arm));
   }
+
+  /**
+   * Delete a robotic arm by ID
+   * @param id - Unique identifier of the robotic arm
+   * @throws NotFoundException if robotic arm not found
+   */
+  async remove(id: string): Promise<void> {
+    this.logger.log(`Deleting robotic arm with ID: ${id}`);
+
+    try {
+      await this.prisma.roboticArm.delete({
+        where: { id },
+      });
+
+      this.logger.log(`Successfully deleted robotic arm with ID: ${id}`);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2025') {
+          throw new NotFoundException(`Robotic arm with ID ${id} not found`);
+        }
+      }
+      this.logger.error(`Failed to delete robotic arm: ${error.message}`);
+      throw error;
+    }
+  }
 }

@@ -41,11 +41,56 @@ model RoboticArm {
   powerConsumption  Float           // in watts
   location          String
   description       String?
+  servoMotors       ServoMotor[]    // Relation to servo motors
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
   @@index([status])
   @@index([location])
+}
+
+// ServoMotor model for robotic arm joints
+model ServoMotor {
+  id                String            @id @default(cuid())
+  motorId           String            @unique
+  motorName         String
+  roboticArmId      String
+  roboticArm        RoboticArm        @relation(fields: [roboticArmId], references: [id], onDelete: Cascade)
+  jointPosition     String            // J1, J2, J3, J4, J5, J6
+  model             String
+  manufacturer      String?
+  maxTorque         Float?            // in Nm
+  maxSpeed          Int?              // in RPM
+  ratedVoltage      String?           // e.g., "24V DC"
+  ratedCurrent      String?           // e.g., "3.5A"
+  encoderResolution String?           // e.g., "4096 ppr"
+  gearRatio         String?           // e.g., "100:1"
+  serialNumber      String?
+  installationDate  DateTime?
+  notes             String?
+  telemetryData     TelemetryData[]   // Relation to telemetry data
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([roboticArmId])
+  @@index([jointPosition])
+  @@unique([roboticArmId, jointPosition]) // Ensure one servo per joint per arm
+}
+
+// TelemetryData model for sensor readings
+model TelemetryData {
+  id            String       @id @default(cuid())
+  servoMotorId  String
+  servoMotor    ServoMotor   @relation(fields: [servoMotorId], references: [id], onDelete: Cascade)
+  speed         Float        // in RPM
+  vibration     Float        // in mm/s
+  temperature   Float        // in Celsius
+  timestamp     DateTime     @default(now())
+  createdAt     DateTime     @default(now())
+
+  @@index([servoMotorId])
+  @@index([timestamp])
+  @@index([servoMotorId, timestamp])
 }
 
 enum ArmStatus {

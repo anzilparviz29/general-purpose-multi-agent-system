@@ -118,6 +118,15 @@ async function apiRequest<T>(
       );
     }
 
+    // Check if response is already wrapped with { success, data }
+    if (data && typeof data === 'object' && 'success' in data && 'data' in data) {
+      return {
+        data: data.data as T,
+        success: true,
+      };
+    }
+
+    // Return unwrapped data
     return {
       data: data as T,
       success: true,

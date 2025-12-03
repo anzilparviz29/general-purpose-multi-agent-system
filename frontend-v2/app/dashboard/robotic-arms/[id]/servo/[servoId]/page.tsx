@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { TelemetryTable } from "@/components/telemetry-table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export default function ServoMotorDetailPage() {
   const params = useParams()
@@ -482,6 +484,22 @@ export default function ServoMotorDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Telemetry Data Section */}
+      <div className="col-span-full">
+        <Tabs defaultValue="recent" className="w-full">
+          <TabsList>
+            <TabsTrigger value="recent">Recent Telemetry</TabsTrigger>
+            <TabsTrigger value="all">All Readings</TabsTrigger>
+          </TabsList>
+          <TabsContent value="recent" className="mt-4">
+            <TelemetryTable servoMotorId={servoId} limit={50} />
+          </TabsContent>
+          <TabsContent value="all" className="mt-4">
+            <TelemetryTable servoMotorId={servoId} limit={200} />
+          </TabsContent>
+        </Tabs>
+      </div>
     </div>
   )
 }

@@ -37,6 +37,8 @@ const mockMaintenanceHistory = [
 export default function RoboticArmDetailPage({ params }: PageProps) {
   const router = useRouter()
   const [roboticArm, setRoboticArm] = useState<RoboticArm | null>(null)
+  const [servoMotors, setServoMotors] = useState<any[]>([])
+  const [isLoadingServos, setIsLoadingServos] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [armId, setArmId] = useState<string>("")
@@ -67,15 +69,37 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
     }
   }, [])
 
+  // Fetch servo motors for this robotic arm
+  const fetchServoMotors = useCallback(async (roboticArmId: string) => {
+    setIsLoadingServos(true)
+    try {
+      const { servoMotorService } = await import("@/lib/api/servo-motor.service")
+      const response = await servoMotorService.getAll(roboticArmId)
+      
+      if (response.success && response.data) {
+        setServoMotors(response.data)
+      } else {
+        console.error("Failed to fetch servo motors:", response.error)
+        setServoMotors([]) // Use empty array as fallback
+      }
+    } catch (err) {
+      console.error("Error fetching servo motors:", err)
+      setServoMotors([]) // Use empty array as fallback
+    } finally {
+      setIsLoadingServos(false)
+    }
+  }, [])
+
   // Load params and fetch data
   useEffect(() => {
     async function loadParams() {
       const resolvedParams = await params
       setArmId(resolvedParams.id)
       fetchRoboticArm(resolvedParams.id)
+      fetchServoMotors(resolvedParams.id)
     }
     loadParams()
-  }, [params, fetchRoboticArm])
+  }, [params, fetchRoboticArm, fetchServoMotors])
 
   // Calculate health and efficiency based on operational data
   const calculateHealth = (arm: RoboticArm) => {
@@ -101,9 +125,37 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
     return 0.5
   }
 
-  // Customize servo motor form configuration with custom trigger button
+  // Fetch all robotic arms for the dropdown
+  const [roboticArms, setRoboticArms] = useState<Array<{ value: string; label: string }>>([])
+  
+  useEffect(() => {
+    const fetchRoboticArms = async () => {
+      const { roboticArmService } = await import("@/lib/api/robotic-arm.service")
+      const response = await roboticArmService.getAll()
+      if (response.success && response.data) {
+        const options = response.data.map(arm => ({
+          value: arm.id,
+          label: `${arm.name} (${arm.serialNumber})`,
+        }))
+        setRoboticArms(options)
+      }
+    }
+    fetchRoboticArms()
+  }, [])
+
+  // Customize servo motor form configuration with custom trigger button and dynamic robotic arms
   const customServoConfig = {
     ...servoMotorFormConfig,
+    // Update the roboticArmId field with actual robotic arms from the database
+    fields: servoMotorFormConfig.fields.map(field => {
+      if (field.name === 'roboticArmId') {
+        return {
+          ...field,
+          options: roboticArms.length > 0 ? roboticArms : field.options
+        }
+      }
+      return field
+    }),
     trigger: (
       <Button size="lg" className="gap-2 rounded">
         <svg
@@ -128,24 +180,54 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
   // Handle servo motor form submission
   const handleServoSubmit = async (formData: Record<string, string>) => {
     try {
-      // In a real application, you would send this data to the backend
-      console.log("Servo motor data:", {
-        motorId: formData.motorId,
-        motorName: formData.motorName,
+      console.log('=== FORM DATA RECEIVED ===')
+      console.log(JSON.stringify(formData, null, 2))
+      
+      const { servoMotorService } = await import("@/lib/api/servo-motor.service")
+      
+      // Helper to convert empty strings to undefined
+      const toOptionalString = (value: string | undefined) => 
+        value && value.trim() !== '' ? value.trim() : undefined
+      
+      const toOptionalNumber = (value: string | undefined, parser: (s: string) => number) =>
+        value && value.trim() !== '' ? parser(value) : undefined
+      
+      const servoData = {
+        motorId: formData.motorId?.trim(),
+        motorName: formData.motorName?.trim(),
         roboticArmId: formData.roboticArmId || armId,
         jointPosition: formData.jointPosition,
-        model: formData.model,
-        manufacturer: formData.manufacturer,
-        ratedPower: formData.ratedPower ? parseFloat(formData.ratedPower) : undefined,
-        ratedTorque: formData.ratedTorque ? parseFloat(formData.ratedTorque) : undefined,
-        maxSpeed: formData.maxSpeed ? parseInt(formData.maxSpeed) : undefined,
-        serialNumber: formData.serialNumber,
-        installationDate: formData.installationDate,
-        notes: formData.notes,
-      })
+        model: formData.model?.trim(),
+        manufacturer: toOptionalString(formData.manufacturer),
+        maxTorque: toOptionalNumber(formData.maxTorque, parseFloat),
+        maxSpeed: toOptionalNumber(formData.maxSpeed, parseInt),
+        ratedVoltage: toOptionalString(formData.ratedVoltage),
+        ratedCurrent: toOptionalString(formData.ratedCurrent),
+        encoderResolution: toOptionalString(formData.encoderResolution),
+        gearRatio: toOptionalString(formData.gearRatio),
+        serialNumber: toOptionalString(formData.serialNumber),
+        installationDate: toOptionalString(formData.installationDate),
+        notes: toOptionalString(formData.notes),
+      }
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      console.log('=== SERVO DATA BEFORE API CALL ===')
+      console.log(JSON.stringify(servoData, null, 2))
+
+      const response = await servoMotorService.create(servoData)
+
+      console.log('=== API RESPONSE ===')
+      console.log(JSON.stringify(response, null, 2))
+
+      if (!response.success) {
+        console.error('=== API ERROR ===')
+        console.error(JSON.stringify(response.error, null, 2))
+        throw new Error(response.error?.message || "Failed to create servo motor")
+      }
+
+      // Refresh the servo motor list after successful creation
+      console.log("Servo motor created successfully:", response.data)
+      await fetchServoMotors(armId)
+      
     } catch (err) {
       console.error("Error submitting servo motor:", err)
       throw err // Re-throw to let DynamicFormDialog handle it
@@ -381,53 +463,80 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
             <CardHeader>
               <CardTitle>Servo Motor Status</CardTitle>
               <CardDescription>
-                Detailed status for all 6 servo motors - click to view details
+                {isLoadingServos ? 'Loading servo motors...' : `${servoMotors.length} servo motor(s) registered - click to view details`}
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {mockServoMotors.map((servo, index) => (
-                  <div key={index}>
-                    {index > 0 && <div className="border-t my-4" />}
-                    <div 
-                      className="grid gap-4 md:grid-cols-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 py-2 rounded-lg transition-colors"
-                      onClick={() => router.push(`/dashboard/robotic-arms/${armId}/servo/${servo.id}`)}
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-semibold">{servo.joint}</h4>
-                          <Badge variant="outline" className="bg-green-500/10 text-green-700 border-green-500/20">
-                            {servo.status}
-                          </Badge>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3 text-sm">
-                          <div>
-                            <p className="text-muted-foreground">Temperature</p>
-                            <p className="font-medium text-lg">{servo.temp}°C</p>
+              {isLoadingServos ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent" />
+                    <p className="mt-4 text-sm text-muted-foreground">Loading servo motors...</p>
+                  </div>
+                </div>
+              ) : servoMotors.length === 0 ? (
+                <div className="text-center py-12">
+                  <p className="text-muted-foreground">No servo motors registered yet.</p>
+                  <p className="text-sm text-muted-foreground mt-2">Click "Add Servo Motor" to register a new motor.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {servoMotors.map((servo, index) => (
+                    <div key={servo.id}>
+                      {index > 0 && <div className="border-t my-4" />}
+                      <div 
+                        className="grid gap-4 md:grid-cols-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 py-2 rounded-lg transition-colors"
+                        onClick={() => router.push(`/dashboard/robotic-arms/${armId}/servo/${servo.id}`)}
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-semibold">{servo.motorName} ({servo.jointPosition})</h4>
+                            <Badge variant="outline" className="bg-green-500/10 text-green-700 border-green-500/20">
+                              Active
+                            </Badge>
                           </div>
-                          <div>
-                            <p className="text-muted-foreground">Position</p>
-                            <p className="font-medium text-lg">{servo.position}°</p>
+                          <div className="grid grid-cols-2 gap-3 text-sm">
+                            <div>
+                              <p className="text-muted-foreground">Motor ID</p>
+                              <p className="font-medium">{servo.motorId}</p>
+                            </div>
+                            <div>
+                              <p className="text-muted-foreground">Model</p>
+                              <p className="font-medium">{servo.model}</p>
+                            </div>
                           </div>
+                          {servo.manufacturer && (
+                            <div className="text-sm">
+                              <p className="text-muted-foreground">Manufacturer</p>
+                              <p className="font-medium">{servo.manufacturer}</p>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                      <div className="space-y-3">
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">Load</span>
-                            <span className="font-semibold">{servo.load}%</span>
-                          </div>
-                          <Progress value={servo.load} className="h-2" />
-                        </div>
-                        <div className="text-sm">
-                          <p className="text-muted-foreground">Cycles</p>
-                          <p className="font-medium">{servo.cycles.toLocaleString()}</p>
+                        <div className="space-y-3">
+                          {servo.maxTorque && (
+                            <div className="text-sm">
+                              <p className="text-muted-foreground">Max Torque</p>
+                              <p className="font-medium">{servo.maxTorque} Nm</p>
+                            </div>
+                          )}
+                          {servo.maxSpeed && (
+                            <div className="text-sm">
+                              <p className="text-muted-foreground">Max Speed</p>
+                              <p className="font-medium">{servo.maxSpeed} RPM</p>
+                            </div>
+                          )}
+                          {servo.serialNumber && (
+                            <div className="text-sm">
+                              <p className="text-muted-foreground">Serial Number</p>
+                              <p className="font-medium font-mono text-xs">{servo.serialNumber}</p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

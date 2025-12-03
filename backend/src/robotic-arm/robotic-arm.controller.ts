@@ -6,6 +6,7 @@ import {
   Patch,
   Param,
   Query,
+  Delete,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -43,9 +44,13 @@ export class RoboticArmController {
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() createDto: CreateRoboticArmDto,
-  ): Promise<RoboticArmEntity> {
+  ) {
     this.logger.log(`POST /robotic-arms - Creating robotic arm: ${createDto.name}`);
-    return this.roboticArmService.create(createDto);
+    const roboticArm = await this.roboticArmService.create(createDto);
+    return {
+      success: true,
+      data: roboticArm,
+    };
   }
 
   /**
@@ -62,11 +67,15 @@ export class RoboticArmController {
   async findAll(
     @Query('status') status?: string,
     @Query('location') location?: string,
-  ): Promise<RoboticArmEntity[]> {
+  ) {
     this.logger.log(
       `GET /robotic-arms - Filters: status=${status}, location=${location}`,
     );
-    return this.roboticArmService.findAll(status, location);
+    const roboticArms = await this.roboticArmService.findAll(status, location);
+    return {
+      success: true,
+      data: roboticArms,
+    };
   }
 
   /**
@@ -80,9 +89,13 @@ export class RoboticArmController {
    */
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  async findOne(@Param('id') id: string): Promise<RoboticArmEntity> {
+  async findOne(@Param('id') id: string) {
     this.logger.log(`GET /robotic-arms/${id}`);
-    return this.roboticArmService.findOne(id);
+    const roboticArm = await this.roboticArmService.findOne(id);
+    return {
+      success: true,
+      data: roboticArm,
+    };
   }
 
   /**
@@ -102,9 +115,13 @@ export class RoboticArmController {
   async update(
     @Param('id') id: string,
     @Body() updateDto: UpdateRoboticArmDto,
-  ): Promise<RoboticArmEntity> {
+  ) {
     this.logger.log(`PATCH /robotic-arms/${id}`);
-    return this.roboticArmService.update(id, updateDto);
+    const roboticArm = await this.roboticArmService.update(id, updateDto);
+    return {
+      success: true,
+      data: roboticArm,
+    };
   }
 
   /**
@@ -117,9 +134,13 @@ export class RoboticArmController {
    */
   @Get('status/:status')
   @HttpCode(HttpStatus.OK)
-  async findByStatus(@Param('status') status: string): Promise<RoboticArmEntity[]> {
+  async findByStatus(@Param('status') status: string) {
     this.logger.log(`GET /robotic-arms/status/${status}`);
-    return this.roboticArmService.findByStatus(status);
+    const roboticArms = await this.roboticArmService.findByStatus(status);
+    return {
+      success: true,
+      data: roboticArms,
+    };
   }
 
   /**
@@ -134,8 +155,32 @@ export class RoboticArmController {
   @HttpCode(HttpStatus.OK)
   async findByLocation(
     @Param('location') location: string,
-  ): Promise<RoboticArmEntity[]> {
+  ) {
     this.logger.log(`GET /robotic-arms/location/${location}`);
-    return this.roboticArmService.findByLocation(location);
+    const roboticArms = await this.roboticArmService.findByLocation(location);
+    return {
+      success: true,
+      data: roboticArms,
+    };
+  }
+
+  /**
+   * Delete a robotic arm by ID
+   * DELETE /robotic-arms/:id
+   * 
+   * @param id - Unique identifier of the robotic arm
+   * @returns Success message
+   * @response 200 - Successfully deleted
+   * @response 404 - Robotic arm not found
+   */
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  async remove(@Param('id') id: string) {
+    this.logger.log(`DELETE /robotic-arms/${id}`);
+    await this.roboticArmService.remove(id);
+    return {
+      success: true,
+      message: 'Robotic arm deleted successfully',
+    };
   }
 }
