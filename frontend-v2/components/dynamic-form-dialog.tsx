@@ -80,25 +80,30 @@ export function DynamicFormDialog({
     control,
     handleSubmit,
     reset,
-    formState: { errors, isValid },
+    formState: { errors, isValid, isDirty },
     setValue,
+    trigger,
   } = useForm({
     resolver: validationSchema ? zodResolver(validationSchema) : undefined,
     mode: "onChange", // Validate on change for real-time feedback
+    reValidateMode: "onChange",
     defaultValues: initialValues || {},
   })
 
   // Update form values when initialValues change or dialog opens
   useEffect(() => {
     if (open && initialValues) {
-      Object.entries(initialValues).forEach(([key, value]) => {
-        setValue(key, value)
-      })
+      // Reset form with initial values
+      reset(initialValues)
+      // Trigger validation after a short delay to ensure form is ready
+      setTimeout(() => {
+        trigger()
+      }, 100)
     } else if (!open) {
       // Reset form when dialog closes
       reset()
     }
-  }, [open, initialValues, setValue, reset])
+  }, [open, initialValues, reset, trigger])
 
   const onFormSubmit = async (formData: Record<string, unknown>) => {
     if (onSubmit) {
@@ -233,7 +238,7 @@ export function DynamicFormDialog({
             })}
           </div>
 
-          <DialogFooter className="gap-2">
+          <DialogFooter className="gap-2 mt-6">
             <Button
               type="button"
               variant="outline"
@@ -242,7 +247,10 @@ export function DynamicFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={(!isValid && !!validationSchema) || isSubmitting}>
+            <Button 
+              type="submit" 
+              disabled={isSubmitting || (validationSchema && !isValid && isDirty)}
+            >
               {isSubmitting ? "Submitting..." : (config.submitLabel || "Submit")}
             </Button>
           </DialogFooter>

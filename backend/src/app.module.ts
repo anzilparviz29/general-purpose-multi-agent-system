@@ -5,9 +5,16 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RoboticArmModule } from './robotic-arm/robotic-arm.module';
 import { ServoMotorModule } from './servo-motor/servo-motor.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
+import { ProductionLineModule } from './production-line/production-line.module';
 
 @Module({
-  imports: [PrismaModule, RoboticArmModule, ServoMotorModule, TelemetryModule],
+  imports: [
+    PrismaModule, 
+    RoboticArmModule, 
+    ServoMotorModule, 
+    TelemetryModule,
+    ProductionLineModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

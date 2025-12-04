@@ -1,0 +1,254 @@
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateProductionLineDto } from './dto/create-production-line.dto';
+import { UpdateProductionLineDto } from './dto/update-production-line.dto';
+import { ProductionLine, Prisma } from '@prisma/client';
+
+/**
+ * Service for managing production lines
+ * Implements CRUD operations with proper error handling and validation
+ * Follows NestJS best practices for service layer implementation
+ */
+@Injectable()
+export class ProductionLineService {
+  private readonly logger = new Logger(ProductionLineService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Create a new production line
+   * @param createDto - Data transfer object containing production line details
+   * @returns Created production line
+   * @throws ConflictException if lineId already exists
+   * @throws BadRequestException if validation fails
+   */
+  async create(createDto: CreateProductionLineDto): Promise<ProductionLine> {
+    try {
+      this.logger.log(`Creating production line with lineId: ${createDto.lineId}`);
+
+      // Check if lineId already exists
+      const existing = await this.prisma.productionLine.findUnique({
+        where: { lineId: createDto.lineId },
+      });
+
+      if (existing) {
+        throw new ConflictException(
+          `Production line with ID ${createDto.lineId} already exists`,
+        );
+      }
+
+      // Transform date strings to Date objects
+      const data: Prisma.ProductionLineCreateInput = {
+        ...createDto,
+        commissionDate: createDto.commissionDate
+          ? new Date(createDto.commissionDate)
+          : undefined,
+      };
+
+      const productionLine = await this.prisma.productionLine.create({
+        data,
+      });
+
+      this.logger.log(`Created production line: ${productionLine.id}`);
+      return productionLine;
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        throw error;
+      }
+      this.logger.error(`Failed to create production line: ${error.message}`, error.stack);
+      throw new BadRequestException(`Failed to create production line: ${error.message}`);
+    }
+  }
+
+  /**
+   * Retrieve all production lines
+   * @returns Array of all production lines
+   */
+  async findAll(): Promise<ProductionLine[]> {
+    try {
+      this.logger.log('Retrieving all production lines');
+      return await this.prisma.productionLine.findMany({
+        orderBy: { createdAt: 'desc' },
+      });
+    } catch (error) {
+      this.logger.error(`Failed to retrieve production lines: ${error.message}`, error.stack);
+      throw new BadRequestException('Failed to retrieve production lines');
+    }
+  }
+
+  /**
+   * Retrieve a single production line by ID
+   * @param id - Production line ID (CUID)
+   * @returns Production line if found
+   * @throws NotFoundException if production line doesn't exist
+   */
+  async findOne(id: string): Promise<ProductionLine> {
+    try {
+      this.logger.log(`Retrieving production line: ${id}`);
+      const productionLine = await this.prisma.productionLine.findUnique({
+        where: { id },
+      });
+
+      if (!productionLine) {
+        throw new NotFoundException(`Production line with ID ${id} not found`);
+      }
+
+      return productionLine;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(`Failed to retrieve production line: ${error.message}`, error.stack);
+      throw new BadRequestException(`Failed to retrieve production line: ${error.message}`);
+    }
+  }
+
+  /**
+   * Retrieve a production line by lineId
+   * @param lineId - Production line identifier
+   * @returns Production line if found
+   * @throws NotFoundException if production line doesn't exist
+   */
+  async findByLineId(lineId: string): Promise<ProductionLine> {
+    try {
+      this.logger.log(`Retrieving production line by lineId: ${lineId}`);
+      const productionLine = await this.prisma.productionLine.findUnique({
+        where: { lineId },
+      });
+
+      if (!productionLine) {
+        throw new NotFoundException(`Production line with lineId ${lineId} not found`);
+      }
+
+      return productionLine;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(`Failed to retrieve production line: ${error.message}`, error.stack);
+      throw new BadRequestException(`Failed to retrieve production line: ${error.message}`);
+    }
+  }
+
+  /**
+   * Update an existing production line
+   * @param id - Production line ID (CUID)
+   * @param updateDto - Data transfer object containing updated fields
+   * @returns Updated production line
+   * @throws NotFoundException if production line doesn't exist
+   * @throws ConflictException if lineId update conflicts with existing line
+   */
+  async update(id: string, updateDto: UpdateProductionLineDto): Promise<ProductionLine> {
+    try {
+      this.logger.log(`Updating production line: ${id}`);
+
+      // Check if production line exists
+      await this.findOne(id);
+
+      // If lineId is being updated, check for conflicts
+      if (updateDto.lineId) {
+        const existing = await this.prisma.productionLine.findUnique({
+          where: { lineId: updateDto.lineId },
+        });
+
+        if (existing && existing.id !== id) {
+          throw new ConflictException(
+            `Production line with ID ${updateDto.lineId} already exists`,
+          );
+        }
+      }
+
+      // Transform date strings to Date objects
+      const data: Prisma.ProductionLineUpdateInput = {
+        ...updateDto,
+        commissionDate: updateDto.commissionDate
+          ? new Date(updateDto.commissionDate)
+          : undefined,
+      };
+
+      const productionLine = await this.prisma.productionLine.update({
+        where: { id },
+        data,
+      });
+
+      this.logger.log(`Updated production line: ${id}`);
+      return productionLine;
+    } catch (error) {
+      if (error instanceof NotFoundException || error instanceof ConflictException) {
+        throw error;
+      }
+      this.logger.error(`Failed to update production line: ${error.message}`, error.stack);
+      throw new BadRequestException(`Failed to update production line: ${error.message}`);
+    }
+  }
+
+  /**
+   * Delete a production line
+   * @param id - Production line ID (CUID)
+   * @returns Deleted production line
+   * @throws NotFoundException if production line doesn't exist
+   */
+  async remove(id: string): Promise<ProductionLine> {
+    try {
+      this.logger.log(`Deleting production line: ${id}`);
+
+      // Check if production line exists
+      await this.findOne(id);
+
+      const productionLine = await this.prisma.productionLine.delete({
+        where: { id },
+      });
+
+      this.logger.log(`Deleted production line: ${id}`);
+      return productionLine;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(`Failed to delete production line: ${error.message}`, error.stack);
+      throw new BadRequestException(`Failed to delete production line: ${error.message}`);
+    }
+  }
+
+  /**
+   * Get production lines by status
+   * @param status - Line status to filter by
+   * @returns Array of production lines with the specified status
+   */
+  async findByStatus(status: string): Promise<ProductionLine[]> {
+    try {
+      this.logger.log(`Retrieving production lines with status: ${status}`);
+      return await this.prisma.productionLine.findMany({
+        where: { status: status as any },
+        orderBy: { lineName: 'asc' },
+      });
+    } catch (error) {
+      this.logger.error(`Failed to retrieve production lines by status: ${error.message}`, error.stack);
+      throw new BadRequestException('Failed to retrieve production lines');
+    }
+  }
+
+  /**
+   * Get production lines by type
+   * @param lineType - Line type to filter by
+   * @returns Array of production lines with the specified type
+   */
+  async findByType(lineType: string): Promise<ProductionLine[]> {
+    try {
+      this.logger.log(`Retrieving production lines with type: ${lineType}`);
+      return await this.prisma.productionLine.findMany({
+        where: { lineType },
+        orderBy: { lineName: 'asc' },
+      });
+    } catch (error) {
+      this.logger.error(`Failed to retrieve production lines by type: ${error.message}`, error.stack);
+      throw new BadRequestException('Failed to retrieve production lines');
+    }
+  }
+}

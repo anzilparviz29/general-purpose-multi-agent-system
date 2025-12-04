@@ -1,135 +1,123 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, Factory, TrendingUp, Activity, Clock, Zap, AlertTriangle, Gauge, Bot } from "lucide-react"
+import { useEffect, useState, useCallback } from "react"
+import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { productionLineService } from "@/lib/api/production-line.service"
+import { ProductionLine, LineStatus } from "@/lib/types/production-line"
 
 export default function ProductionLineDetailPage() {
   const params = useParams()
   const router = useRouter()
   const lineId = params.id as string
 
-  // Mock data - in real app, fetch based on lineId
-  const productionLines = {
-    "line-a": {
-      id: "line-a",
-      name: "Line A - Assembly",
-      status: "Active",
-      description: "5 of 6 robotic arms operational",
-      efficiency: 96,
-      arms: 6,
-      armsOperational: 5,
-      output: 245,
-      target: 250,
-      defectRate: 0.8,
-      uptime: 98.5,
-      avgCycleTime: 45,
-      energyConsumption: 125,
-      location: "Building A, Floor 2",
-      shift: "Day Shift",
-      supervisor: "John Smith",
-      roboticArms: [
-        { id: "RA-01", name: "Assembly Arm Alpha", status: "Healthy", efficiency: 98 },
-        { id: "RA-02", name: "Assembly Arm Beta", status: "Healthy", efficiency: 96 },
-        { id: "RA-03", name: "Assembly Arm Gamma", status: "Warning", efficiency: 92 },
-        { id: "RA-04", name: "Assembly Arm Delta", status: "Healthy", efficiency: 97 },
-        { id: "RA-05", name: "Assembly Arm Epsilon", status: "Healthy", efficiency: 95 },
-        { id: "RA-06", name: "Assembly Arm Zeta", status: "Offline", efficiency: 0 },
-      ],
-    },
-    "line-b": {
-      id: "line-b",
-      name: "Line B - Welding",
-      status: "Active",
-      description: "4 of 4 robotic arms operational",
-      efficiency: 88,
-      arms: 4,
-      armsOperational: 4,
-      output: 180,
-      target: 200,
-      defectRate: 1.2,
-      uptime: 95.2,
-      avgCycleTime: 62,
-      energyConsumption: 210,
-      location: "Building A, Floor 3",
-      shift: "Day Shift",
-      supervisor: "Sarah Johnson",
-      roboticArms: [
-        { id: "WA-01", name: "Welding Arm Alpha", status: "Healthy", efficiency: 89 },
-        { id: "WA-02", name: "Welding Arm Beta", status: "Healthy", efficiency: 88 },
-        { id: "WA-03", name: "Welding Arm Gamma", status: "Warning", efficiency: 85 },
-        { id: "WA-04", name: "Welding Arm Delta", status: "Healthy", efficiency: 90 },
-      ],
-    },
-    "line-c": {
-      id: "line-c",
-      name: "Line C - Packaging",
-      status: "Active",
-      description: "8 of 8 robotic arms operational",
-      efficiency: 92,
-      arms: 8,
-      armsOperational: 8,
-      output: 420,
-      target: 450,
-      defectRate: 0.5,
-      uptime: 99.1,
-      avgCycleTime: 28,
-      energyConsumption: 95,
-      location: "Building B, Floor 1",
-      shift: "Day Shift",
-      supervisor: "Mike Davis",
-      roboticArms: [
-        { id: "PA-01", name: "Packaging Arm Alpha", status: "Healthy", efficiency: 93 },
-        { id: "PA-02", name: "Packaging Arm Beta", status: "Healthy", efficiency: 92 },
-        { id: "PA-03", name: "Packaging Arm Gamma", status: "Healthy", efficiency: 91 },
-        { id: "PA-04", name: "Packaging Arm Delta", status: "Healthy", efficiency: 94 },
-        { id: "PA-05", name: "Packaging Arm Epsilon", status: "Healthy", efficiency: 92 },
-        { id: "PA-06", name: "Packaging Arm Zeta", status: "Healthy", efficiency: 93 },
-        { id: "PA-07", name: "Packaging Arm Eta", status: "Healthy", efficiency: 91 },
-        { id: "PA-08", name: "Packaging Arm Theta", status: "Healthy", efficiency: 90 },
-      ],
-    },
-    "line-d": {
-      id: "line-d",
-      name: "Line D - Quality Check",
-      status: "Maintenance",
-      description: "4 of 6 robotic arms operational",
-      efficiency: 75,
-      arms: 6,
-      armsOperational: 4,
-      output: 310,
-      target: 400,
-      defectRate: 0.3,
-      uptime: 87.3,
-      avgCycleTime: 38,
-      energyConsumption: 85,
-      location: "Building B, Floor 2",
-      shift: "Day Shift",
-      supervisor: "Lisa Chen",
-      roboticArms: [
-        { id: "QA-01", name: "Quality Arm Alpha", status: "Healthy", efficiency: 88 },
-        { id: "QA-02", name: "Quality Arm Beta", status: "Warning", efficiency: 78 },
-        { id: "QA-03", name: "Quality Arm Gamma", status: "Healthy", efficiency: 85 },
-        { id: "QA-04", name: "Quality Arm Delta", status: "Healthy", efficiency: 82 },
-        { id: "QA-05", name: "Quality Arm Epsilon", status: "Maintenance", efficiency: 0 },
-        { id: "QA-06", name: "Quality Arm Zeta", status: "Offline", efficiency: 0 },
-      ],
-    },
+  const [line, setLine] = useState<ProductionLine | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Fetch production line data
+  const fetchProductionLine = useCallback(async () => {
+    try {
+      setIsLoading(true)
+      setError(null)
+      // Use getByLineId instead of getById since the route param is the lineId, not the database UUID
+      const response = await productionLineService.getByLineId(lineId)
+
+      if (response.success && response.data) {
+        setLine(response.data)
+      } else if (response.error) {
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message.join(", ")
+          : response.error.message
+        setError(errorMsg)
+        console.error("Failed to fetch production line:", response.error)
+      }
+    } catch (err) {
+      setError("An unexpected error occurred while fetching production line")
+      console.error("Error fetching production line:", err)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [lineId])
+
+  useEffect(() => {
+    fetchProductionLine()
+  }, [fetchProductionLine])
+
+  // Mock robotic arms data - in real app, fetch from robotic-arms API filtered by production line
+  const mockRoboticArms: Record<string, Array<{ id: string; name: string; status: string; efficiency: number }>> = {
+    "line-a": [
+      { id: "RA-01", name: "Assembly Arm Alpha", status: "Healthy", efficiency: 98 },
+      { id: "RA-02", name: "Assembly Arm Beta", status: "Healthy", efficiency: 96 },
+      { id: "RA-03", name: "Assembly Arm Gamma", status: "Warning", efficiency: 92 },
+      { id: "RA-04", name: "Assembly Arm Delta", status: "Healthy", efficiency: 97 },
+      { id: "RA-05", name: "Assembly Arm Epsilon", status: "Healthy", efficiency: 95 },
+      { id: "RA-06", name: "Assembly Arm Zeta", status: "Offline", efficiency: 0 },
+    ],
+    "line-b": [
+      { id: "WA-01", name: "Welding Arm Alpha", status: "Healthy", efficiency: 89 },
+      { id: "WA-02", name: "Welding Arm Beta", status: "Healthy", efficiency: 88 },
+      { id: "WA-03", name: "Welding Arm Gamma", status: "Warning", efficiency: 85 },
+      { id: "WA-04", name: "Welding Arm Delta", status: "Healthy", efficiency: 90 },
+    ],
+    "line-c": [
+      { id: "PA-01", name: "Packaging Arm Alpha", status: "Healthy", efficiency: 93 },
+      { id: "PA-02", name: "Packaging Arm Beta", status: "Healthy", efficiency: 92 },
+      { id: "PA-03", name: "Packaging Arm Gamma", status: "Healthy", efficiency: 91 },
+      { id: "PA-04", name: "Packaging Arm Delta", status: "Healthy", efficiency: 94 },
+      { id: "PA-05", name: "Packaging Arm Epsilon", status: "Healthy", efficiency: 92 },
+      { id: "PA-06", name: "Packaging Arm Zeta", status: "Healthy", efficiency: 93 },
+      { id: "PA-07", name: "Packaging Arm Eta", status: "Healthy", efficiency: 91 },
+      { id: "PA-08", name: "Packaging Arm Theta", status: "Healthy", efficiency: 90 },
+    ],
+    "line-d": [
+      { id: "QA-01", name: "Quality Arm Alpha", status: "Healthy", efficiency: 88 },
+      { id: "QA-02", name: "Quality Arm Beta", status: "Warning", efficiency: 78 },
+      { id: "QA-03", name: "Quality Arm Gamma", status: "Healthy", efficiency: 85 },
+      { id: "QA-04", name: "Quality Arm Delta", status: "Healthy", efficiency: 82 },
+      { id: "QA-05", name: "Quality Arm Epsilon", status: "Maintenance", efficiency: 0 },
+      { id: "QA-06", name: "Quality Arm Zeta", status: "Offline", efficiency: 0 },
+    ],
   }
 
-  const line = productionLines[lineId as keyof typeof productionLines]
+  // Mock robotic arms data for the line (since we don't have production line -> robotic arm relation yet)
+  const roboticArms = mockRoboticArms[line?.lineId || ""] || []
 
-  if (!line) {
+  // Calculate mock metrics from production line data
+  const arms = roboticArms.length
+  const armsOperational = roboticArms.filter(arm => arm.status === "Healthy").length
+  const defectRate = 0.8 // Mock - would come from quality control system
+  const uptime = line ? Math.min(99, line.efficiency + 2) : 0 // Mock calculation
+  const avgCycleTime = line ? Math.round(100 / (line.efficiency / 10)) : 0 // Mock calculation
+  const energyConsumption = line ? Math.round(line.currentOutput * 0.5) : 0 // Mock calculation
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]" />
+          <p className="mt-4 text-muted-foreground">Loading production line...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Error state
+  if (error || !line) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Card className="w-96">
           <CardHeader>
             <CardTitle>Production Line Not Found</CardTitle>
-            <CardDescription>The requested production line could not be found.</CardDescription>
+            <CardDescription>
+              {error || "The requested production line could not be found."}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <Button onClick={() => router.push("/dashboard/production-lines")} className="w-full">
@@ -142,13 +130,14 @@ export default function ProductionLineDetailPage() {
     )
   }
 
-  const getStatusVariant = (status: string) => {
+  const getStatusVariant = (status: LineStatus) => {
     switch (status) {
-      case "Active":
+      case LineStatus.ACTIVE:
         return "default"
-      case "Maintenance":
+      case LineStatus.MAINTENANCE:
         return "secondary"
-      case "Offline":
+      case LineStatus.OFFLINE:
+      case LineStatus.IDLE:
         return "destructive"
       default:
         return "outline"
@@ -189,9 +178,11 @@ export default function ProductionLineDetailPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
               <Factory className="h-8 w-8" />
-              {line.name}
+              {line.lineName}
             </h1>
-            <p className="text-muted-foreground mt-1">{line.description}</p>
+            <p className="text-muted-foreground mt-1">
+              {armsOperational} of {arms} robotic arms operational
+            </p>
           </div>
         </div>
         <Badge variant={getStatusVariant(line.status)} className="text-base px-4 py-2">
@@ -218,9 +209,9 @@ export default function ProductionLineDetailPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {line.output} / {line.target}
+              {line.currentOutput} / {line.targetOutput}
             </div>
-            <Progress value={(line.output / line.target) * 100} className="mt-2 h-2" />
+            <Progress value={(line.currentOutput / line.targetOutput) * 100} className="mt-2 h-2" />
           </CardContent>
         </Card>
         <Card>
@@ -229,8 +220,8 @@ export default function ProductionLineDetailPage() {
             <Activity className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{line.uptime}%</div>
-            <Progress value={line.uptime} className="mt-2 h-2" />
+            <div className="text-2xl font-bold">{uptime}%</div>
+            <Progress value={uptime} className="mt-2 h-2" />
           </CardContent>
         </Card>
         <Card>
@@ -239,9 +230,9 @@ export default function ProductionLineDetailPage() {
             <AlertTriangle className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{line.defectRate}%</div>
+            <div className="text-2xl font-bold">{defectRate}%</div>
             <p className="text-muted-foreground text-xs mt-2">
-              {line.defectRate <= 1 ? "Below target" : "Above target"}
+              {defectRate <= 1 ? "Below target" : "Above target"}
             </p>
           </CardContent>
         </Card>
@@ -255,7 +246,7 @@ export default function ProductionLineDetailPage() {
             <Clock className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{line.avgCycleTime}s</div>
+            <div className="text-2xl font-bold">{avgCycleTime}s</div>
             <p className="text-muted-foreground text-xs mt-2">Per unit production</p>
           </CardContent>
         </Card>
@@ -265,7 +256,7 @@ export default function ProductionLineDetailPage() {
             <Zap className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{line.energyConsumption} kWh</div>
+            <div className="text-2xl font-bold">{energyConsumption} kWh</div>
             <p className="text-muted-foreground text-xs mt-2">Current consumption</p>
           </CardContent>
         </Card>
@@ -276,7 +267,7 @@ export default function ProductionLineDetailPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {line.armsOperational}/{line.arms}
+              {armsOperational}/{arms}
             </div>
             <p className="text-muted-foreground text-xs mt-2">Operational robotic arms</p>
           </CardContent>
@@ -297,11 +288,11 @@ export default function ProductionLineDetailPage() {
             </div>
             <div className="space-y-1">
               <p className="text-sm text-muted-foreground">Current Shift</p>
-              <p className="font-medium">{line.shift}</p>
+              <p className="font-medium">{line.shiftSchedule || "Not set"}</p>
             </div>
             <div className="space-y-1">
               <p className="text-sm text-muted-foreground">Supervisor</p>
-              <p className="font-medium">{line.supervisor}</p>
+              <p className="font-medium">{line.supervisor || "Not assigned"}</p>
             </div>
           </div>
         </CardContent>
@@ -315,7 +306,13 @@ export default function ProductionLineDetailPage() {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {line.roboticArms.map((arm, index) => (
+            {roboticArms.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <Bot className="mx-auto h-12 w-12 mb-4" />
+                <p>No robotic arms assigned to this production line yet</p>
+              </div>
+            ) : (
+              roboticArms.map((arm, index) => (
               <div key={arm.id}>
                 {index > 0 && <Separator className="my-4" />}
                 <div 
@@ -346,7 +343,8 @@ export default function ProductionLineDetailPage() {
                   </div>
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </CardContent>
       </Card>

@@ -99,3 +99,34 @@ enum ArmStatus {
   MAINTENANCE
   ERROR
 }
+
+// ProductionLine model for manufacturing facility lines
+model ProductionLine {
+  id                String   @id @default(cuid())
+  lineId            String   @unique
+  lineName          String
+  lineType          String   // Assembly, Welding, Packaging, etc.
+  status            LineStatus @default(OFFLINE)
+  location          String
+  targetOutput      Int      // units per day
+  currentOutput     Int      @default(0)
+  efficiency        Float    @default(0) // percentage
+  numberOfStations  Int?
+  shiftSchedule     String?  // 1-shift, 2-shift, 3-shift
+  supervisor        String?
+  commissionDate    DateTime?
+  specifications    String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status])
+  @@index([lineType])
+  @@index([location])
+}
+
+enum LineStatus {
+  ACTIVE
+  OFFLINE
+  MAINTENANCE
+  IDLE
+}
