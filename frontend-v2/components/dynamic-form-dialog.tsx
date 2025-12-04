@@ -1,7 +1,10 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { LucideIcon } from "lucide-react"
+import { LucideIcon, AlertCircle } from "lucide-react"
+import { useForm, Controller } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import {
   Dialog,
   DialogContent,
@@ -54,6 +57,7 @@ export interface DynamicFormDialogProps {
   open?: boolean // Controlled open state
   onOpenChange?: (open: boolean) => void // Controlled open state handler
   initialValues?: Record<string, string> // Initial form values for editing
+  validationSchema?: z.ZodObject<any, any> // Zod validation schema
 }
 
 export function DynamicFormDialog({ 
@@ -61,48 +65,55 @@ export function DynamicFormDialog({
   onSubmit, 
   open: controlledOpen, 
   onOpenChange, 
-  initialValues 
+  initialValues,
+  validationSchema
 }: DynamicFormDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false)
-  const [formData, setFormData] = useState<Record<string, string>>(() => {
-    // Initialize form data with initial values or empty strings
-    const initialData: Record<string, string> = {}
-    config.fields.forEach(field => {
-      initialData[field.name] = initialValues?.[field.name] || ""
-    })
-    return initialData
-  })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Use controlled open state if provided, otherwise use internal state
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen
   const setOpen = onOpenChange || setInternalOpen
 
-  // Update form data when initialValues change or dialog opens
+  // Initialize form with React Hook Form and Zod validation
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors, isValid },
+    setValue,
+  } = useForm({
+    resolver: validationSchema ? zodResolver(validationSchema) : undefined,
+    mode: "onChange", // Validate on change for real-time feedback
+    defaultValues: initialValues || {},
+  })
+
+  // Update form values when initialValues change or dialog opens
   useEffect(() => {
     if (open && initialValues) {
-      const updatedData: Record<string, string> = {}
-      config.fields.forEach(field => {
-        updatedData[field.name] = initialValues[field.name] || ""
+      Object.entries(initialValues).forEach(([key, value]) => {
+        setValue(key, value)
       })
-      setFormData(updatedData)
+    } else if (!open) {
+      // Reset form when dialog closes
+      reset()
     }
-  }, [open, initialValues, config.fields])
+  }, [open, initialValues, setValue, reset])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    
+  const onFormSubmit = async (formData: Record<string, unknown>) => {
     if (onSubmit) {
       setIsSubmitting(true)
       try {
-        await onSubmit(formData)
+        // Convert unknown values to strings for backward compatibility
+        const stringFormData: Record<string, string> = {}
+        Object.entries(formData).forEach(([key, value]) => {
+          stringFormData[key] = value === null || value === undefined ? "" : String(value)
+        })
+        
+        await onSubmit(stringFormData)
         
         // Reset form and close dialog
-        const resetData: Record<string, string> = {}
-        config.fields.forEach(field => {
-          resetData[field.name] = ""
-        })
-        setFormData(resetData)
+        reset()
         setOpen(false)
       } catch (error) {
         console.error("Form submission error:", error)
@@ -111,15 +122,6 @@ export function DynamicFormDialog({
       }
     }
   }
-
-  const handleChange = (fieldName: string, value: string) => {
-    setFormData(prev => ({ ...prev, [fieldName]: value }))
-  }
-
-  // Check if all required fields are filled
-  const isFormValid = config.fields
-    .filter(field => field.required)
-    .every(field => formData[field.name]?.trim() !== "")
 
   const Icon = config.icon
 
@@ -148,56 +150,83 @@ export function DynamicFormDialog({
           </div>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-6 py-4">
+        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-6 py-4">
           <div className="grid gap-6 md:grid-cols-2">
             {config.fields.map((field) => {
               const isFullWidth = field.type === "textarea"
+              const fieldError = errors[field.name]
               
               return (
                 <div 
                   key={field.name} 
                   className={`space-y-2 ${isFullWidth ? "md:col-span-2" : ""}`}
                 >
-                  <Label htmlFor={field.name}>
+                  <Label htmlFor={field.name} className={fieldError ? "text-destructive" : ""}>
                     {field.label} {field.required && "*"}
                   </Label>
                   
-                  {field.type === "select" && field.options ? (
-                    <Select
-                      value={formData[field.name]}
-                      onValueChange={(value) => handleChange(field.name, value)}
-                      required={field.required}
-                    >
-                      <SelectTrigger id={field.name}>
-                        <SelectValue placeholder={field.placeholder || `Select ${field.label.toLowerCase()}`} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {field.options.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : field.type === "textarea" ? (
-                    <Textarea
-                      id={field.name}
-                      placeholder={field.placeholder}
-                      value={formData[field.name]}
-                      onChange={(e) => handleChange(field.name, e.target.value)}
-                      required={field.required}
-                      rows={field.rows || 4}
-                      className="resize-none"
-                    />
-                  ) : (
-                    <Input
-                      id={field.name}
-                      type={field.type}
-                      placeholder={field.placeholder}
-                      value={formData[field.name]}
-                      onChange={(e) => handleChange(field.name, e.target.value)}
-                      required={field.required}
-                    />
+                  <Controller
+                    name={field.name}
+                    control={control}
+                    render={({ field: controllerField }) => {
+                      if (field.type === "select" && field.options) {
+                        return (
+                          <Select
+                            value={String(controllerField.value || "")}
+                            onValueChange={controllerField.onChange}
+                          >
+                            <SelectTrigger 
+                              id={field.name}
+                              className={fieldError ? "border-destructive focus:ring-destructive" : ""}
+                            >
+                              <SelectValue placeholder={field.placeholder || `Select ${field.label.toLowerCase()}`} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {field.options.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )
+                      }
+                      
+                      if (field.type === "textarea") {
+                        return (
+                          <Textarea
+                            id={field.name}
+                            placeholder={field.placeholder}
+                            value={String(controllerField.value || "")}
+                            onChange={controllerField.onChange}
+                            onBlur={controllerField.onBlur}
+                            name={controllerField.name}
+                            rows={field.rows || 4}
+                            className={`resize-none ${fieldError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                          />
+                        )
+                      }
+                      
+                      return (
+                        <Input
+                          id={field.name}
+                          type={field.type}
+                          placeholder={field.placeholder}
+                          value={String(controllerField.value || "")}
+                          onChange={controllerField.onChange}
+                          onBlur={controllerField.onBlur}
+                          name={controllerField.name}
+                          className={fieldError ? "border-destructive focus-visible:ring-destructive" : ""}
+                        />
+                      )
+                    }}
+                  />
+                  
+                  {fieldError && (
+                    <div className="flex items-center gap-1 text-sm text-destructive">
+                      <AlertCircle className="h-3 w-3" />
+                      <span>{fieldError.message as string}</span>
+                    </div>
                   )}
                 </div>
               )
@@ -213,7 +242,7 @@ export function DynamicFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!isFormValid || isSubmitting}>
+            <Button type="submit" disabled={(!isValid && !!validationSchema) || isSubmitting}>
               {isSubmitting ? "Submitting..." : (config.submitLabel || "Submit")}
             </Button>
           </DialogFooter>

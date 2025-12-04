@@ -18,6 +18,7 @@ import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { roboticArmFormConfig } from "@/components/form-configs"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
 import { RoboticArm, CreateRoboticArmDto, UpdateRoboticArmDto, ArmStatus } from "@/lib/types/robotic-arm"
+import { roboticArmSchema } from "@/lib/validations/robotic-arm.schema"
 
 export default function RoboticArmsPage() {
   const router = useRouter()
@@ -258,7 +259,8 @@ export default function RoboticArmsPage() {
         </div>
         <DynamicFormDialog 
           config={roboticArmFormConfig} 
-          onSubmit={handleAddRoboticArm} 
+          onSubmit={handleAddRoboticArm}
+          validationSchema={roboticArmSchema}
         />
       </div>
 
@@ -512,6 +514,7 @@ export default function RoboticArmsPage() {
           open={isEditDialogOpen}
           onOpenChange={setIsEditDialogOpen}
           initialValues={getRoboticArmFormData(editingArm)}
+          validationSchema={roboticArmSchema}
         />
       )}
     </div>

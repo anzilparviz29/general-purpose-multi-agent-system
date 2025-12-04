@@ -12,6 +12,7 @@ import { roboticArmService } from "@/lib/api/robotic-arm.service"
 import { RoboticArm } from "@/lib/types/robotic-arm"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { servoMotorFormConfig } from "@/components/form-configs"
+import { servoMotorSchema } from "@/lib/validations/servo-motor.schema"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -283,6 +284,7 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
             onSubmit={handleServoSubmit}
             open={isServoDialogOpen}
             onOpenChange={setIsServoDialogOpen}
+            validationSchema={servoMotorSchema}
           />
           <Badge 
             variant={health >= 85 ? "outline" : health >= 70 ? "secondary" : "destructive"}
