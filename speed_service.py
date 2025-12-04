@@ -1,10 +1,9 @@
 import os
 import mysql.connector
-from flask import Flask, request
+from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
 load_dotenv()
-
 app = Flask(__name__)
 
 
@@ -18,23 +17,17 @@ def db_config():
     }
 
 
-def get_speed_from_db(servo_id=None):
-    """
-    If servo_id is None  -> latest speed (highest id)
-    If servo_id is given -> speed for that specific id
-    """
+def get_speed_from_db(servo_id: int | None = None) -> int | None:
     cfg = db_config()
     conn = mysql.connector.connect(**cfg)
     try:
         cursor = conn.cursor()
 
         if servo_id is None:
-            # old behaviour: last row
-            cursor.execute(
-                "SELECT speed FROM servo_settings ORDER BY id DESC LIMIT 1"
-            )
+            # Default to id=1 if not provided to avoid ambiguity
+            cursor.execute("SELECT speed FROM servo_settings WHERE id = %s LIMIT 1", (1,))
         else:
-            # NEW: specific row by id
+            # specific row by id  👈 THIS IS THE IMPORTANT PART
             cursor.execute(
                 "SELECT speed FROM servo_settings WHERE id = %s LIMIT 1",
                 (servo_id,),
@@ -54,27 +47,25 @@ def get_speed_from_db(servo_id=None):
 
 
 @app.route("/speed", methods=["GET"])
-def get_speed():
-    # read ?id=1 from query string
-    servo_id = request.args.get("id", default=None, type=int)
+def speed():
+    # /speed?id=1
+    servo_id = request.args.get("id", type=int) or 1
 
-    speed = get_speed_from_db(servo_id)
+    value = get_speed_from_db(servo_id)
+    if value is None:
+        return jsonify({"speed": None, "id": servo_id, "message": "not found"}), 404
 
-    if speed is None:
-        # simple text so ESP32 .toInt() doesn’t crash
-        return "0", 404
-
-    # return plain text: "32" or "120"
-    return str(speed), 200
+    # keep JSON so your Next.js proxy can still do response.json()
+    return jsonify({"speed": value, "id": servo_id}), 200
 
 
 @app.route("/health", methods=["GET"])
 def health():
     try:
         _ = get_speed_from_db()
-        return {"status": "ok"}
+        return jsonify({"status": "ok"})
     except Exception as exc:
-        return {"status": "error", "detail": str(exc)}, 500
+        return jsonify({"status": "error", "detail": str(exc)}), 500
 
 
 if __name__ == "__main__":
