@@ -144,4 +144,120 @@ export class CreateServoMotorDto {
   @IsString()
   @Length(0, 1000)
   notes?: string;
+
+  // Lifecycle & Maintenance Fields
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  @Max(300000) // Max 300,000 hours (~34 years)
+  expectedLifespanHours?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  @Max(50000) // Max 50,000 hours between maintenance
+  maintenanceIntervalHours?: number;
+
+  @IsDateString()
+  @IsOptional()
+  lastMaintenanceDate?: string;
+
+  // Operating Specifications
+  @IsNumber()
+  @IsOptional()
+  @Min(-50)
+  @Max(200) // Operating temperature range in Celsius
+  operatingTempMin?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(-50)
+  @Max(200)
+  operatingTempMax?: number;
+
+  @Transform(({ value }) => {
+    if (!value || value.trim() === '') return undefined;
+    return value.trim();
+  })
+  @IsOptional()
+  @IsString()
+  @IsIn(['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9'], {
+    message: 'Duty cycle must be one of: S1, S2, S3, S4, S5, S6, S7, S8, S9',
+  })
+  dutyCycle?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(100) // Percentage
+  maxContinuousLoad?: number;
+
+  // Monitoring & Safety
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(1000) // Vibration threshold in mm/s
+  vibrationThreshold?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  @Max(20000) // Lubrication interval in hours
+  lubricationIntervalHours?: number;
+
+  // Warranty & Support
+  @IsDateString()
+  @IsOptional()
+  warrantyExpiryDate?: string;
+
+  // Advanced Features
+  @Transform(({ value }) => {
+    if (!value || value.trim() === '') return undefined;
+    return value.trim();
+  })
+  @IsOptional()
+  @IsString()
+  @Length(2, 100)
+  sensorPackageType?: string;
+
+  @Transform(({ value }) => {
+    if (!value || value.trim() === '') return undefined;
+    return value.trim();
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 50)
+  @Matches(/^[a-zA-Z0-9.-]+$/, {
+    message: 'Firmware version must contain only letters, numbers, dots, and hyphens',
+  })
+  firmwareVersion?: string;
+
+  @Transform(({ value }) => {
+    if (!value || value.trim() === '') return undefined;
+    return value.trim();
+  })
+  @IsOptional()
+  @IsString()
+  @Length(3, 100)
+  digitalTwinId?: string;
+
+  @Transform(({ value }) => {
+    if (!value || value.trim() === '') return undefined;
+    return value.trim();
+  })
+  @IsOptional()
+  @IsString()
+  @Length(3, 200)
+  environmentalProfile?: string;
+
+  @Transform(({ value }) => {
+    if (!value || value.trim() === '') return undefined;
+    return value.trim();
+  })
+  @IsOptional()
+  @IsString()
+  @IsIn(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], {
+    message: 'Criticality level must be one of: CRITICAL, HIGH, MEDIUM, LOW',
+  })
+  criticalityLevel?: string;
 }

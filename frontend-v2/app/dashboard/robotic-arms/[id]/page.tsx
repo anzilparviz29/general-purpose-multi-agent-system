@@ -2,18 +2,27 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, TrendingUp, Thermometer, Activity, Clock, Wrench, AlertTriangle, Info } from "lucide-react"
+import { ArrowLeft, TrendingUp, Thermometer, Activity, Clock, Wrench, AlertTriangle, Info, Settings, MoreVertical, Eye, Edit, Trash2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
 import { RoboticArm, ArmStatus } from "@/lib/types/robotic-arm"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { servoMotorFormConfig, roboticArmFormConfig } from "@/components/form-configs"
 import { servoMotorSchema } from "@/lib/validations/servo-motor.schema"
 import { roboticArmSchema } from "@/lib/validations/robotic-arm.schema"
+import { AddServoMotorDialog } from "../components/add-servo-motor-dialog"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -284,6 +293,33 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
     }
   }
 
+  // Handle servo motor delete
+  const handleDeleteServo = async (servoId: string, servoName: string) => {
+    try {
+      const { toast } = await import('sonner')
+      const { servoMotorService } = await import("@/lib/api/servo-motor.service")
+      
+      const response = await servoMotorService.delete(servoId)
+      
+      if (response.success) {
+        toast.success('Servo motor deleted', {
+          description: `"${servoName}" has been removed successfully`
+        })
+        await fetchServoMotors(armId)
+      } else {
+        toast.error('Failed to delete servo motor', {
+          description: response.error?.message || 'An error occurred'
+        })
+      }
+    } catch (error) {
+      console.error('Error deleting servo motor:', error)
+      const { toast } = await import('sonner')
+      toast.error('Error', {
+        description: 'Failed to delete servo motor'
+      })
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-6 p-6">
@@ -383,12 +419,28 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                 description: roboticArm.description || '',
               }}
             />
-          <DynamicFormDialog
-            config={customServoConfig}
-            onSubmit={handleServoSubmit}
-            open={isServoDialogOpen}
-            onOpenChange={setIsServoDialogOpen}
-            validationSchema={servoMotorSchema}
+          <AddServoMotorDialog
+            roboticArmId={armId}
+            onServoMotorAdded={() => fetchServoMotors(armId)}
+            trigger={
+              <Button size="lg" className="gap-2 rounded">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12h14" />
+                  <path d="M12 5v14" />
+                </svg>
+                Add Servo Motor
+              </Button>
+            }
           />
           <Badge 
             variant={health >= 85 ? "outline" : health >= 70 ? "secondary" : "destructive"}
@@ -590,17 +642,56 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                   {servoMotors.map((servo, index) => (
                     <div key={servo.id}>
                       {index > 0 && <div className="border-t my-4" />}
-                      <div 
-                        className="grid gap-4 md:grid-cols-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 py-2 rounded-lg transition-colors"
-                        onClick={() => router.push(`/dashboard/robotic-arms/${armId}/servo/${servo.id}`)}
-                      >
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between">
-                            <h4 className="font-semibold">{servo.motorName} ({servo.jointPosition})</h4>
-                            <Badge variant="outline" className="bg-green-500/10 text-green-700 border-green-500/20">
-                              Active
-                            </Badge>
-                          </div>
+                      <div className="relative group">
+                        <div 
+                          className="grid gap-4 md:grid-cols-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 py-2 rounded-lg transition-colors"
+                          onClick={() => router.push(`/dashboard/robotic-arms/${armId}/servo/${servo.id}`)}
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <h4 className="font-semibold">{servo.motorName} ({servo.jointPosition})</h4>
+                              <div className="flex items-center gap-2">
+                                <Badge variant="outline" className="bg-green-500/10 text-green-700 border-green-500/20">
+                                  Active
+                                </Badge>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreVertical className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onClick={(e) => {
+                                      e.stopPropagation()
+                                      router.push(`/dashboard/robotic-arms/${armId}/servo/${servo.id}`)
+                                    }}>
+                                      <Eye className="mr-2 h-4 w-4" />
+                                      View Details
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={(e) => {
+                                      e.stopPropagation()
+                                      // TODO: Add edit functionality
+                                    }}>
+                                      <Edit className="mr-2 h-4 w-4" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem 
+                                      className="text-destructive focus:text-destructive"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        handleDeleteServo(servo.id, servo.motorName)
+                                      }}
+                                    >
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </div>
                           <div className="grid grid-cols-2 gap-3 text-sm">
                             <div>
                               <p className="text-muted-foreground">Motor ID</p>
@@ -637,6 +728,7 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                               <p className="font-medium font-mono text-xs">{servo.serialNumber}</p>
                             </div>
                           )}
+                        </div>
                         </div>
                       </div>
                     </div>

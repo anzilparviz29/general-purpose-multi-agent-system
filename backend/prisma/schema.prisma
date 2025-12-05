@@ -55,29 +55,56 @@ model RoboticArm {
 
 // ServoMotor model for robotic arm joints
 model ServoMotor {
-  id                String            @id @default(cuid())
-  motorId           String            @unique
-  motorName         String
-  roboticArmId      String
-  roboticArm        RoboticArm        @relation(fields: [roboticArmId], references: [id], onDelete: Cascade)
-  jointPosition     String            // J1, J2, J3, J4, J5, J6
-  model             String
-  manufacturer      String?
-  maxTorque         Float?            // in Nm
-  maxSpeed          Int?              // in RPM
-  ratedVoltage      String?           // e.g., "24V DC"
-  ratedCurrent      String?           // e.g., "3.5A"
-  encoderResolution String?           // e.g., "4096 ppr"
-  gearRatio         String?           // e.g., "100:1"
-  serialNumber      String?
-  installationDate  DateTime?
-  notes             String?
-  telemetryData     TelemetryData[]   // Relation to telemetry data
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  id                      String            @id @default(cuid())
+  motorId                 String            @unique
+  motorName               String
+  roboticArmId            String
+  roboticArm              RoboticArm        @relation(fields: [roboticArmId], references: [id], onDelete: Cascade)
+  jointPosition           String            // J1, J2, J3, J4, J5, J6
+  model                   String
+  manufacturer            String?
+  maxTorque               Float?            // in Nm
+  maxSpeed                Int?              // in RPM
+  ratedVoltage            String?           // e.g., "24V DC"
+  ratedCurrent            String?           // e.g., "3.5A"
+  encoderResolution       String?           // e.g., "4096 ppr"
+  gearRatio               String?           // e.g., "100:1"
+  serialNumber            String?
+  installationDate        DateTime?
+  notes                   String?
+  
+  // Lifecycle & Maintenance Fields
+  expectedLifespanHours   Int?              // Expected lifespan in hours
+  maintenanceIntervalHours Int?             // Maintenance interval in hours
+  lastMaintenanceDate     DateTime?         // Last maintenance date
+  
+  // Operating Specifications
+  operatingTempMin        Float?            // Min operating temperature in Celsius
+  operatingTempMax        Float?            // Max operating temperature in Celsius
+  dutyCycle               String?           // S1, S2, S3, S4, S5, S6, S7, S8, S9
+  maxContinuousLoad       Float?            // Max continuous load percentage
+  
+  // Monitoring & Safety
+  vibrationThreshold      Float?            // Vibration threshold in mm/s
+  lubricationIntervalHours Int?             // Lubrication interval in hours
+  
+  // Warranty & Support
+  warrantyExpiryDate      DateTime?         // Warranty expiry date
+  
+  // Advanced Features
+  sensorPackageType       String?           // Type of sensor package
+  firmwareVersion         String?           // Firmware version
+  digitalTwinId           String?           // Digital twin / simulation model ID
+  environmentalProfile    String?           // Environmental condition profile
+  criticalityLevel        String?           // CRITICAL, HIGH, MEDIUM, LOW
+  
+  telemetryData           TelemetryData[]   // Relation to telemetry data
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
 
   @@index([roboticArmId])
   @@index([jointPosition])
+  @@index([criticalityLevel])
   @@unique([roboticArmId, jointPosition]) // Ensure one servo per joint per arm
 }
 

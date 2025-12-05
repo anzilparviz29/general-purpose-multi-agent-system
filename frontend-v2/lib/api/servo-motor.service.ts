@@ -93,6 +93,58 @@ class ServoMotorService {
     const notes = this.sanitizeString(dto.notes);
     if (notes !== undefined) sanitized.notes = notes;
 
+    // Lifecycle & Maintenance Fields
+    const expectedLifespanHours = this.sanitizeNumber(dto.expectedLifespanHours);
+    if (expectedLifespanHours !== undefined) sanitized.expectedLifespanHours = expectedLifespanHours;
+
+    const maintenanceIntervalHours = this.sanitizeNumber(dto.maintenanceIntervalHours);
+    if (maintenanceIntervalHours !== undefined) sanitized.maintenanceIntervalHours = maintenanceIntervalHours;
+
+    if (dto.lastMaintenanceDate) {
+      sanitized.lastMaintenanceDate = new Date(dto.lastMaintenanceDate).toISOString();
+    }
+
+    // Operating Specifications
+    const operatingTempMin = this.sanitizeNumber(dto.operatingTempMin);
+    if (operatingTempMin !== undefined) sanitized.operatingTempMin = operatingTempMin;
+
+    const operatingTempMax = this.sanitizeNumber(dto.operatingTempMax);
+    if (operatingTempMax !== undefined) sanitized.operatingTempMax = operatingTempMax;
+
+    const dutyCycle = this.sanitizeString(dto.dutyCycle);
+    if (dutyCycle !== undefined) sanitized.dutyCycle = dutyCycle;
+
+    const maxContinuousLoad = this.sanitizeNumber(dto.maxContinuousLoad);
+    if (maxContinuousLoad !== undefined) sanitized.maxContinuousLoad = maxContinuousLoad;
+
+    // Monitoring & Safety
+    const vibrationThreshold = this.sanitizeNumber(dto.vibrationThreshold);
+    if (vibrationThreshold !== undefined) sanitized.vibrationThreshold = vibrationThreshold;
+
+    const lubricationIntervalHours = this.sanitizeNumber(dto.lubricationIntervalHours);
+    if (lubricationIntervalHours !== undefined) sanitized.lubricationIntervalHours = lubricationIntervalHours;
+
+    // Warranty & Support
+    if (dto.warrantyExpiryDate) {
+      sanitized.warrantyExpiryDate = new Date(dto.warrantyExpiryDate).toISOString();
+    }
+
+    // Advanced Features
+    const sensorPackageType = this.sanitizeString(dto.sensorPackageType);
+    if (sensorPackageType !== undefined) sanitized.sensorPackageType = sensorPackageType;
+
+    const firmwareVersion = this.sanitizeString(dto.firmwareVersion);
+    if (firmwareVersion !== undefined) sanitized.firmwareVersion = firmwareVersion;
+
+    const digitalTwinId = this.sanitizeString(dto.digitalTwinId);
+    if (digitalTwinId !== undefined) sanitized.digitalTwinId = digitalTwinId;
+
+    const environmentalProfile = this.sanitizeString(dto.environmentalProfile);
+    if (environmentalProfile !== undefined) sanitized.environmentalProfile = environmentalProfile;
+
+    const criticalityLevel = this.sanitizeString(dto.criticalityLevel);
+    if (criticalityLevel !== undefined) sanitized.criticalityLevel = criticalityLevel;
+
     return sanitized;
   }
 

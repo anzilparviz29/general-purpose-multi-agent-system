@@ -215,28 +215,54 @@ async function main() {
   const roboticArms: any[] = [];
   let totalServoMotors = 0;
 
+  // Servo motor specifications for different joint positions
+  const servoSpecs = {
+    J1: { model: 'Servo-1000', torque: 15.5, speed: 3000, current: '3.5A', gearRatio: '100:1', criticality: 'HIGH' },
+    J2: { model: 'Servo-1000', torque: 15.5, speed: 3000, current: '3.5A', gearRatio: '100:1', criticality: 'CRITICAL' },
+    J3: { model: 'Servo-2000', torque: 12.0, speed: 4000, current: '2.8A', gearRatio: '80:1', criticality: 'HIGH' },
+    J4: { model: 'Servo-2000', torque: 12.0, speed: 4000, current: '2.8A', gearRatio: '80:1', criticality: 'MEDIUM' },
+    J5: { model: 'Servo-3000', torque: 8.5, speed: 5000, current: '2.2A', gearRatio: '60:1', criticality: 'MEDIUM' },
+    J6: { model: 'Servo-3000', torque: 8.5, speed: 5000, current: '2.2A', gearRatio: '60:1', criticality: 'LOW' },
+  };
+
   for (let i = 0; i < armConfigs.length; i++) {
     const armConfig = armConfigs[i];
-    const arm = await prisma.roboticArm.create({
-      data: {
-        ...armConfig,
-        sortOrder: i, // Assign sequential sort order
-        servoMotors: {
-          create: [
+    
+    // Only create servo motors for the first 3 arms (ARM-001, ARM-002, ARM-009)
+    // This leaves some arms without servos for testing
+    const shouldCreateServos = i === 0 || i === 1 || i === 8;
+    
+    const servoMotorsData = shouldCreateServos ? [
             {
               motorId: `${armConfig.serialNumber}-J1`,
               motorName: `${armConfig.name} Joint 1`,
               jointPosition: 'J1',
-              model: 'Servo-1000',
+              model: servoSpecs.J1.model,
               manufacturer: armConfig.manufacturer,
-              maxTorque: 15.5,
-              maxSpeed: 3000,
+              maxTorque: servoSpecs.J1.torque,
+              maxSpeed: servoSpecs.J1.speed,
               ratedVoltage: '24V DC',
               ratedCurrent: '3.5A',
               encoderResolution: '4096 ppr',
               gearRatio: '100:1',
               serialNumber: `${armConfig.serialNumber}-J1-SN`,
               installationDate: armConfig.installationDate,
+              expectedLifespanHours: 100000,
+              maintenanceIntervalHours: 5000,
+              lastMaintenanceDate: new Date('2024-11-01'),
+              operatingTempMin: -10,
+              operatingTempMax: 60,
+              dutyCycle: 'S1',
+              maxContinuousLoad: 85,
+              vibrationThreshold: 4.5,
+              lubricationIntervalHours: 2000,
+              warrantyExpiryDate: new Date('2027-01-15'),
+              sensorPackageType: 'Temperature + Vibration',
+              firmwareVersion: 'v2.5.1',
+              digitalTwinId: 'DT-J1-001',
+              environmentalProfile: 'Indoor, Climate Controlled',
+              criticalityLevel: 'HIGH',
+              notes: 'Base rotation joint - critical for overall arm positioning',
             },
             {
               motorId: `${armConfig.serialNumber}-J2`,
@@ -252,6 +278,22 @@ async function main() {
               gearRatio: '100:1',
               serialNumber: `${armConfig.serialNumber}-J2-SN`,
               installationDate: armConfig.installationDate,
+              expectedLifespanHours: 100000,
+              maintenanceIntervalHours: 5000,
+              lastMaintenanceDate: new Date('2024-11-01'),
+              operatingTempMin: -10,
+              operatingTempMax: 60,
+              dutyCycle: 'S1',
+              maxContinuousLoad: 90,
+              vibrationThreshold: 4.5,
+              lubricationIntervalHours: 2000,
+              warrantyExpiryDate: new Date('2027-01-15'),
+              sensorPackageType: 'Temperature + Vibration',
+              firmwareVersion: 'v2.5.1',
+              digitalTwinId: 'DT-J2-001',
+              environmentalProfile: 'Indoor, Climate Controlled',
+              criticalityLevel: 'CRITICAL',
+              notes: 'Shoulder joint - handles heavy payload',
             },
             {
               motorId: `${armConfig.serialNumber}-J3`,
@@ -267,6 +309,22 @@ async function main() {
               gearRatio: '80:1',
               serialNumber: `${armConfig.serialNumber}-J3-SN`,
               installationDate: armConfig.installationDate,
+              expectedLifespanHours: 120000,
+              maintenanceIntervalHours: 6000,
+              lastMaintenanceDate: new Date('2024-10-15'),
+              operatingTempMin: -10,
+              operatingTempMax: 65,
+              dutyCycle: 'S2',
+              maxContinuousLoad: 80,
+              vibrationThreshold: 5.0,
+              lubricationIntervalHours: 2500,
+              warrantyExpiryDate: new Date('2027-01-15'),
+              sensorPackageType: 'Temperature + Vibration + Position',
+              firmwareVersion: 'v2.6.0',
+              digitalTwinId: 'DT-J3-001',
+              environmentalProfile: 'Indoor, Climate Controlled',
+              criticalityLevel: 'HIGH',
+              notes: 'Elbow joint - provides vertical reach',
             },
             {
               motorId: `${armConfig.serialNumber}-J4`,
@@ -282,6 +340,22 @@ async function main() {
               gearRatio: '80:1',
               serialNumber: `${armConfig.serialNumber}-J4-SN`,
               installationDate: armConfig.installationDate,
+              expectedLifespanHours: 120000,
+              maintenanceIntervalHours: 6000,
+              lastMaintenanceDate: new Date('2024-10-15'),
+              operatingTempMin: -10,
+              operatingTempMax: 65,
+              dutyCycle: 'S3',
+              maxContinuousLoad: 75,
+              vibrationThreshold: 5.0,
+              lubricationIntervalHours: 2500,
+              warrantyExpiryDate: new Date('2027-01-15'),
+              sensorPackageType: 'Temperature + Vibration',
+              firmwareVersion: 'v2.6.0',
+              digitalTwinId: 'DT-J4-001',
+              environmentalProfile: 'Indoor, Climate Controlled',
+              criticalityLevel: 'MEDIUM',
+              notes: 'Wrist roll - rotation around arm axis',
             },
             {
               motorId: `${armConfig.serialNumber}-J5`,
@@ -297,6 +371,22 @@ async function main() {
               gearRatio: '60:1',
               serialNumber: `${armConfig.serialNumber}-J5-SN`,
               installationDate: armConfig.installationDate,
+              expectedLifespanHours: 150000,
+              maintenanceIntervalHours: 7500,
+              lastMaintenanceDate: new Date('2024-11-20'),
+              operatingTempMin: -5,
+              operatingTempMax: 70,
+              dutyCycle: 'S1',
+              maxContinuousLoad: 70,
+              vibrationThreshold: 3.5,
+              lubricationIntervalHours: 3000,
+              warrantyExpiryDate: new Date('2027-01-15'),
+              sensorPackageType: 'High-Precision Position',
+              firmwareVersion: 'v3.0.2',
+              digitalTwinId: 'DT-J5-001',
+              environmentalProfile: 'Indoor, Climate Controlled',
+              criticalityLevel: 'MEDIUM',
+              notes: 'Wrist pitch - precision positioning',
             },
             {
               motorId: `${armConfig.serialNumber}-J6`,
@@ -312,8 +402,31 @@ async function main() {
               gearRatio: '60:1',
               serialNumber: `${armConfig.serialNumber}-J6-SN`,
               installationDate: armConfig.installationDate,
+              expectedLifespanHours: 150000,
+              maintenanceIntervalHours: 7500,
+              lastMaintenanceDate: new Date('2024-11-20'),
+              operatingTempMin: -5,
+              operatingTempMax: 70,
+              dutyCycle: 'S1',
+              maxContinuousLoad: 65,
+              vibrationThreshold: 3.0,
+              lubricationIntervalHours: 3000,
+              warrantyExpiryDate: new Date('2027-01-15'),
+              sensorPackageType: 'High-Precision Position',
+              firmwareVersion: 'v3.0.2',
+              digitalTwinId: 'DT-J6-001',
+              environmentalProfile: 'Indoor, Climate Controlled',
+              criticalityLevel: 'LOW',
+              notes: 'Wrist yaw - tool orientation control',
             },
-          ],
+          ] : [];
+
+    const arm = await prisma.roboticArm.create({
+      data: {
+        ...armConfig,
+        sortOrder: i, // Assign sequential sort order
+        servoMotors: {
+          create: servoMotorsData,
         },
       },
       include: {
@@ -321,22 +434,27 @@ async function main() {
       },
     });
     roboticArms.push(arm);
-    totalServoMotors += arm.servoMotors.length;
+    totalServoMotors += arm.servoMotors?.length || 0;
   }
 
   console.log(`✓ Created ${roboticArms.length} robotic arms`);
-  console.log(`✓ Created ${totalServoMotors} servo motors (6 per arm)`);
+  console.log(`✓ Created ${totalServoMotors} servo motors`);
 
   console.log('\n✨ Database seeded successfully!');
   console.log('\n📊 Summary:');
   console.log(`   - ${users.length} users`);
   console.log(`   - ${roboticArms.length} robotic arms`);
   console.log(`   - ${totalServoMotors} servo motors`);
-  console.log('\n💡 Status distribution:');
+  console.log('\n💡 Robotic Arm Status:');
   console.log(`   - ONLINE: 6 arms`);
   console.log(`   - MAINTENANCE: 2 arms`);
   console.log(`   - OFFLINE: 1 arm`);
   console.log(`   - ERROR: 1 arm`);
+  console.log('\n🔧 Servo Motors:');
+  console.log(`   - ARM-001: 6 servos (all joints)`);
+  console.log(`   - ARM-002: 6 servos (all joints)`);
+  console.log(`   - ARM-009: 6 servos (all joints)`);
+  console.log(`   - Other arms: No servos (ready for testing)`);;
 }
 
 main()

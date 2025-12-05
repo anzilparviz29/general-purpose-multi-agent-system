@@ -21,6 +21,32 @@ export class ServoMotorEntity implements ServoMotor {
   serialNumber: string | null;
   installationDate: Date | null;
   notes: string | null;
+  
+  // Lifecycle & Maintenance Fields
+  expectedLifespanHours: number | null;
+  maintenanceIntervalHours: number | null;
+  lastMaintenanceDate: Date | null;
+  
+  // Operating Specifications
+  operatingTempMin: number | null;
+  operatingTempMax: number | null;
+  dutyCycle: string | null;
+  maxContinuousLoad: number | null;
+  
+  // Monitoring & Safety
+  vibrationThreshold: number | null;
+  lubricationIntervalHours: number | null;
+  
+  // Warranty & Support
+  warrantyExpiryDate: Date | null;
+  
+  // Advanced Features
+  sensorPackageType: string | null;
+  firmwareVersion: string | null;
+  digitalTwinId: string | null;
+  environmentalProfile: string | null;
+  criticalityLevel: string | null;
+  
   createdAt: Date;
   updatedAt: Date;
 }
