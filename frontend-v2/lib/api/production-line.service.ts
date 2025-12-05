@@ -462,4 +462,40 @@ export const productionLineService = {
       };
     }
   },
+
+  /**
+   * Update the order of robotic arms in a production line
+   */
+  async updateRoboticArmsOrder(
+    productionLineId: string,
+    roboticArms: Array<{ id: string; sortOrder: number }>
+  ): Promise<ApiResponse<ProductionLine>> {
+    try {
+      return await apiRequest<ProductionLine>(
+        `/production-lines/${encodeURIComponent(productionLineId)}/robotic-arms/order`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ roboticArms }),
+        }
+      );
+    } catch (error) {
+      if (error instanceof ProductionLineApiError) {
+        return {
+          success: false,
+          data: null,
+          error: {
+            message: error.message,
+            statusCode: error.statusCode,
+          },
+        };
+      }
+      return {
+        success: false,
+        data: null,
+        error: {
+          message: 'Failed to update robotic arms order',
+        },
+      };
+    }
+  },
 };

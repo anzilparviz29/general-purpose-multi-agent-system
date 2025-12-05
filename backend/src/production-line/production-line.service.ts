@@ -97,7 +97,9 @@ export class ProductionLineService {
       const productionLine = await this.prisma.productionLine.findUnique({
         where: { id },
         include: {
-          roboticArms: true,
+          roboticArms: {
+            orderBy: { sortOrder: 'asc' },
+          },
         },
       });
 
@@ -397,6 +399,65 @@ export class ProductionLineService {
       );
       throw new BadRequestException(
         `Failed to unassign robotic arms: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Update the order of robotic arms in a production line
+   * @param productionLineId - Production line ID (CUID)
+   * @param roboticArms - Array of robotic arm IDs with their new sort orders
+   * @returns Updated production line with reordered robotic arms
+   * @throws NotFoundException if production line doesn't exist
+   */
+  async updateRoboticArmsOrder(
+    productionLineId: string,
+    roboticArms: Array<{ id: string; sortOrder: number }>,
+  ): Promise<ProductionLine> {
+    try {
+      this.logger.log(
+        `Updating order of ${roboticArms.length} robotic arms in production line: ${productionLineId}`,
+      );
+
+      // Check if production line exists
+      await this.findOne(productionLineId);
+
+      // Update each robotic arm's sortOrder in a transaction
+      await this.prisma.$transaction(
+        roboticArms.map((arm) =>
+          this.prisma.roboticArm.update({
+            where: { id: arm.id },
+            data: { sortOrder: arm.sortOrder },
+          }),
+        ),
+      );
+
+      // Return updated production line with ordered robotic arms
+      const updatedLine = await this.prisma.productionLine.findUnique({
+        where: { id: productionLineId },
+        include: {
+          roboticArms: {
+            orderBy: { sortOrder: 'asc' },
+          },
+        },
+      });
+
+      if (!updatedLine) {
+        throw new NotFoundException(`Production line with ID ${productionLineId} not found`);
+      }
+
+      this.logger.log(`Updated robotic arms order for production line: ${productionLineId}`);
+      return updatedLine;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(
+        `Failed to update robotic arms order: ${error.message}`,
+        error.stack,
+      );
+      throw new BadRequestException(
+        `Failed to update robotic arms order: ${error.message}`,
       );
     }
   }

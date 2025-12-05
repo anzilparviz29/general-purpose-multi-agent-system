@@ -215,10 +215,12 @@ async function main() {
   const roboticArms: any[] = [];
   let totalServoMotors = 0;
 
-  for (const armConfig of armConfigs) {
+  for (let i = 0; i < armConfigs.length; i++) {
+    const armConfig = armConfigs[i];
     const arm = await prisma.roboticArm.create({
       data: {
         ...armConfig,
+        sortOrder: i, // Assign sequential sort order
         servoMotors: {
           create: [
             {

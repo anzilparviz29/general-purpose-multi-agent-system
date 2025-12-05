@@ -41,6 +41,7 @@ model RoboticArm {
   powerConsumption  Float           // in watts
   location          String
   description       String?
+  sortOrder         Int?            @default(0) // Order in production line
   productionLineId  String?         // Foreign key to ProductionLine
   productionLine    ProductionLine? @relation(fields: [productionLineId], references: [id], onDelete: SetNull)
   servoMotors       ServoMotor[]    // Relation to servo motors

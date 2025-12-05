@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useState, useCallback } from "react"
-import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap } from "lucide-react"
+import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap, GripVertical } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -12,6 +12,108 @@ import { productionLineService } from "@/lib/api/production-line.service"
 import { ProductionLine, LineStatus } from "@/lib/types/production-line"
 import { RoboticArmSelector } from "../components/robotic-arm-selector"
 import { CreateRoboticArmDialog } from "../components/create-robotic-arm-dialog"
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { toast } from 'sonner'
+
+// Sortable Arm Item Component
+interface SortableArmItemProps {
+  arm: any
+  router: any
+}
+
+function SortableArmItem({ arm, router }: SortableArmItemProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: arm.id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  }
+
+  const getArmStatusBadge = (status: string) => {
+    const statusConfig = {
+      ONLINE: { label: "Online", variant: "default" as const, className: "bg-green-500 hover:bg-green-600" },
+      OFFLINE: { label: "Offline", variant: "secondary" as const, className: undefined },
+      MAINTENANCE: { label: "Maintenance", variant: "default" as const, className: "bg-yellow-500 hover:bg-yellow-600" },
+      ERROR: { label: "Error", variant: "destructive" as const, className: undefined },
+    }
+
+    const config = statusConfig[status as keyof typeof statusConfig] || {
+      label: status,
+      variant: "secondary" as const,
+      className: undefined,
+    }
+
+    return (
+      <Badge variant={config.variant} className={config.className}>
+        {config.label}
+      </Badge>
+    )
+  }
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <div className="grid gap-4 md:grid-cols-[auto_1fr_auto_auto] items-center rounded-lg p-3 -m-3 transition-all hover:bg-accent group">
+        {/* Drag Handle */}
+        <button
+          className="cursor-grab active:cursor-grabbing p-1 hover:bg-muted rounded"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-5 w-5 text-muted-foreground" />
+        </button>
+
+        {/* Arm Info */}
+        <div
+          className="space-y-2 cursor-pointer"
+          onClick={() => router.push(`/dashboard/robotic-arms/${arm.id}`)}
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-semibold">{arm.name}</p>
+              <p className="text-sm text-muted-foreground">{arm.model}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Status */}
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Status</p>
+          {getArmStatusBadge(arm.status)}
+        </div>
+
+        {/* Location */}
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Location</p>
+          <p className="text-sm font-medium">{arm.location}</p>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function ProductionLineDetailPage() {
   const params = useParams()
@@ -21,6 +123,15 @@ export default function ProductionLineDetailPage() {
   const [line, setLine] = useState<ProductionLine | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [sortedArms, setSortedArms] = useState<any[]>([])
+
+  // Setup drag and drop sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
 
   // Fetch production line data
   const fetchProductionLine = useCallback(async () => {
@@ -32,6 +143,8 @@ export default function ProductionLineDetailPage() {
 
       if (response.success && response.data) {
         setLine(response.data)
+        // Initialize sorted arms with the production line's robotic arms
+        setSortedArms(response.data.roboticArms || [])
       } else if (response.error) {
         const errorMsg = Array.isArray(response.error.message)
           ? response.error.message.join(", ")
@@ -51,48 +164,56 @@ export default function ProductionLineDetailPage() {
     fetchProductionLine()
   }, [fetchProductionLine])
 
-  // Mock robotic arms data - in real app, fetch from robotic-arms API filtered by production line
-  const mockRoboticArms: Record<string, Array<{ id: string; name: string; status: string; efficiency: number }>> = {
-    "line-a": [
-      { id: "RA-01", name: "Assembly Arm Alpha", status: "Healthy", efficiency: 98 },
-      { id: "RA-02", name: "Assembly Arm Beta", status: "Healthy", efficiency: 96 },
-      { id: "RA-03", name: "Assembly Arm Gamma", status: "Warning", efficiency: 92 },
-      { id: "RA-04", name: "Assembly Arm Delta", status: "Healthy", efficiency: 97 },
-      { id: "RA-05", name: "Assembly Arm Epsilon", status: "Healthy", efficiency: 95 },
-      { id: "RA-06", name: "Assembly Arm Zeta", status: "Offline", efficiency: 0 },
-    ],
-    "line-b": [
-      { id: "WA-01", name: "Welding Arm Alpha", status: "Healthy", efficiency: 89 },
-      { id: "WA-02", name: "Welding Arm Beta", status: "Healthy", efficiency: 88 },
-      { id: "WA-03", name: "Welding Arm Gamma", status: "Warning", efficiency: 85 },
-      { id: "WA-04", name: "Welding Arm Delta", status: "Healthy", efficiency: 90 },
-    ],
-    "line-c": [
-      { id: "PA-01", name: "Packaging Arm Alpha", status: "Healthy", efficiency: 93 },
-      { id: "PA-02", name: "Packaging Arm Beta", status: "Healthy", efficiency: 92 },
-      { id: "PA-03", name: "Packaging Arm Gamma", status: "Healthy", efficiency: 91 },
-      { id: "PA-04", name: "Packaging Arm Delta", status: "Healthy", efficiency: 94 },
-      { id: "PA-05", name: "Packaging Arm Epsilon", status: "Healthy", efficiency: 92 },
-      { id: "PA-06", name: "Packaging Arm Zeta", status: "Healthy", efficiency: 93 },
-      { id: "PA-07", name: "Packaging Arm Eta", status: "Healthy", efficiency: 91 },
-      { id: "PA-08", name: "Packaging Arm Theta", status: "Healthy", efficiency: 90 },
-    ],
-    "line-d": [
-      { id: "QA-01", name: "Quality Arm Alpha", status: "Healthy", efficiency: 88 },
-      { id: "QA-02", name: "Quality Arm Beta", status: "Warning", efficiency: 78 },
-      { id: "QA-03", name: "Quality Arm Gamma", status: "Healthy", efficiency: 85 },
-      { id: "QA-04", name: "Quality Arm Delta", status: "Healthy", efficiency: 82 },
-      { id: "QA-05", name: "Quality Arm Epsilon", status: "Maintenance", efficiency: 0 },
-      { id: "QA-06", name: "Quality Arm Zeta", status: "Offline", efficiency: 0 },
-    ],
+  // Handle drag end event
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event
+
+    if (!over || active.id === over.id) {
+      return
+    }
+
+    const oldIndex = sortedArms.findIndex((arm) => arm.id === active.id)
+    const newIndex = sortedArms.findIndex((arm) => arm.id === over.id)
+
+    if (oldIndex === -1 || newIndex === -1) {
+      return
+    }
+
+    // Optimistically update the UI
+    const newArms = arrayMove(sortedArms, oldIndex, newIndex)
+    setSortedArms(newArms)
+
+    // Prepare the update payload with new sort orders
+    const updatedArms = newArms.map((arm, index) => ({
+      id: arm.id,
+      sortOrder: index,
+    }))
+
+    try {
+      // Call the API to update the order
+      const response = await productionLineService.updateRoboticArmsOrder(
+        line!.id,
+        updatedArms
+      )
+
+      if (response.success) {
+        toast.success('Robotic arms order updated successfully')
+      } else {
+        // Revert on error
+        setSortedArms(sortedArms)
+        toast.error('Failed to update robotic arms order')
+      }
+    } catch (error) {
+      // Revert on error
+      setSortedArms(sortedArms)
+      toast.error('An error occurred while updating the order')
+      console.error('Error updating robotic arms order:', error)
+    }
   }
 
-  // Get robotic arms from the production line data
-  const roboticArms = line?.roboticArms || []
-
   // Calculate metrics from real data
-  const arms = roboticArms.length
-  const armsOperational = roboticArms.filter(arm => arm.status === "ONLINE").length
+  const arms = sortedArms.length
+  const armsOperational = sortedArms.filter(arm => arm.status === "ONLINE").length
   const defectRate = 0.8 // Mock - would come from quality control system
   const uptime = line ? Math.min(99, line.efficiency + 2) : 0 // Mock calculation
   const avgCycleTime = line ? Math.round(100 / (line.efficiency / 10)) : 0 // Mock calculation
@@ -190,7 +311,7 @@ export default function ProductionLineDetailPage() {
           <RoboticArmSelector
             productionLineId={line.id}
             productionLineName={line.lineName}
-            currentArms={roboticArms as any}
+            currentArms={sortedArms as any}
             numberOfStations={line.numberOfStations}
             onAssignmentChange={fetchProductionLine}
           />
@@ -312,42 +433,33 @@ export default function ProductionLineDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>Robotic Arms Status</CardTitle>
-          <CardDescription>Performance metrics for all robotic arms on this line</CardDescription>
+          <CardDescription>Drag and drop to reorder robotic arms on this line</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {roboticArms.length === 0 ? (
+            {sortedArms.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <Bot className="mx-auto h-12 w-12 mb-4" />
                 <p>No robotic arms assigned to this production line yet</p>
               </div>
             ) : (
-              roboticArms.map((arm, index) => (
-              <div key={arm.id}>
-                {index > 0 && <Separator className="my-4" />}
-                <div 
-                  className="grid gap-4 md:grid-cols-3 cursor-pointer rounded-lg p-3 -m-3 transition-all hover:bg-accent"
-                  onClick={() => router.push(`/dashboard/robotic-arms/${arm.id}`)}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+              >
+                <SortableContext
+                  items={sortedArms.map((arm) => arm.id)}
+                  strategy={verticalListSortingStrategy}
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-semibold">{arm.name}</p>
-                        <p className="text-sm text-muted-foreground">{arm.model}</p>
-                      </div>
+                  {sortedArms.map((arm, index) => (
+                    <div key={arm.id}>
+                      {index > 0 && <Separator className="my-4" />}
+                      <SortableArmItem arm={arm} router={router} />
                     </div>
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Status</p>
-                    {getArmStatusBadge(arm.status)}
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Location</p>
-                    <p className="text-sm font-medium">{arm.location}</p>
-                  </div>
-                </div>
-              </div>
-              ))
+                  ))}
+                </SortableContext>
+              </DndContext>
             )}
           </div>
         </CardContent>

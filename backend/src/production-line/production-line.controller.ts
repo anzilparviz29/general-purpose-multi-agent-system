@@ -278,4 +278,37 @@ export class ProductionLineController {
       };
     }
   }
+
+  /**
+   * Update the order of robotic arms in a production line
+   * PATCH /production-lines/:id/robotic-arms/order
+   * @param id - Production line ID (CUID)
+   * @param body - Object containing array of robotic arm IDs with sort orders
+   * @returns Updated production line with reordered robotic arms
+   */
+  @Patch(':id/robotic-arms/order')
+  @HttpCode(HttpStatus.OK)
+  async updateRoboticArmsOrder(
+    @Param('id') id: string,
+    @Body('roboticArms') roboticArms: Array<{ id: string; sortOrder: number }>,
+  ) {
+    try {
+      this.logger.log(`Updating robotic arms order for production line: ${id}`);
+      const productionLine = await this.productionLineService.updateRoboticArmsOrder(
+        id,
+        roboticArms,
+      );
+      return {
+        success: true,
+        data: productionLine,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to update robotic arms order: ${error.message}`);
+      return {
+        success: false,
+        data: null,
+        error: error.message,
+      };
+    }
+  }
 }
