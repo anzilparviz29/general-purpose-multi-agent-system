@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useState, useCallback, useRef } from "react"
-import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap, GripVertical, Cpu, Plus } from "lucide-react"
+import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap, GripVertical, Cpu, Plus, Eye, Wrench } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -446,8 +446,7 @@ export default function ProductionLineDetailPage() {
                         {arm ? (
                           /* Robotic Arm Card */
                           <Card 
-                            className="w-64 cursor-pointer hover:shadow-xl transition-all hover:-translate-y-2 bg-card/95 backdrop-blur border-2"
-                            onClick={() => router.push(`/dashboard/robotic-arms/${arm.id}`)}
+                            className="w-64 group relative overflow-hidden cursor-pointer hover:shadow-xl transition-all hover:-translate-y-2 bg-card/95 backdrop-blur border-2"
                           >
                             <CardHeader className="pb-4 space-y-0">
                               <div className="flex items-start justify-between">
@@ -498,6 +497,35 @@ export default function ProductionLineDetailPage() {
                                 </div>
                               </div>
                             </CardContent>
+                            
+                            {/* Hover Overlay with Action Buttons */}
+                            <div className="absolute inset-0 bg-background/95 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-3 p-4">
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  router.push(`/dashboard/robotic-arms/${arm.id}`)
+                                }}
+                                className="gap-2"
+                              >
+                                <Eye className="h-4 w-4" />
+                                View
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  // TODO: Implement maintenance request logic
+                                  toast.info('Maintenance request feature coming soon')
+                                }}
+                                className="gap-2"
+                              >
+                                <Wrench className="h-4 w-4" />
+                                Maintenance
+                              </Button>
+                            </div>
                           </Card>
                         ) : (
                           /* Empty Station Placeholder */
