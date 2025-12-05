@@ -24,29 +24,30 @@ model User {
 
 // RoboticArm model for manufacturing facility
 model RoboticArm {
-  id                String          @id @default(cuid())
-  name              String          @unique
+  id                String              @id @default(cuid())
+  name              String              @unique
   model             String
   manufacturer      String
-  serialNumber      String          @unique
-  status            ArmStatus       @default(OFFLINE)
+  serialNumber      String              @unique
+  status            ArmStatus           @default(OFFLINE)
   installationDate  DateTime
   lastMaintenanceAt DateTime?
-  operationalHours  Float           @default(0)
-  maxReach          Float           // in millimeters
-  payload           Float           // in kilograms
-  repeatability     Float           // in millimeters
-  ipRating          String?         // e.g., "IP65"
-  voltage           Float           // in volts
-  powerConsumption  Float           // in watts
+  operationalHours  Float               @default(0)
+  maxReach          Float               // in millimeters
+  payload           Float               // in kilograms
+  repeatability     Float               // in millimeters
+  ipRating          String?             // e.g., "IP65"
+  voltage           Float               // in volts
+  powerConsumption  Float               // in watts
   location          String
   description       String?
-  sortOrder         Int?            @default(0) // Order in production line
-  productionLineId  String?         // Foreign key to ProductionLine
-  productionLine    ProductionLine? @relation(fields: [productionLineId], references: [id], onDelete: SetNull)
-  servoMotors       ServoMotor[]    // Relation to servo motors
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  sortOrder         Int?                @default(0) // Order in production line
+  productionLineId  String?             // Foreign key to ProductionLine
+  productionLine    ProductionLine?     @relation(fields: [productionLineId], references: [id], onDelete: SetNull)
+  servoMotors       ServoMotor[]        // Relation to servo motors
+  maintenanceRecords MaintenanceRecord[] // Relation to maintenance records
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
   @@index([status])
   @@index([location])
@@ -103,9 +104,10 @@ model ServoMotor {
   lastCarbonCalculationAt DateTime?         // Last time carbon footprint was calculated
   carbonIntensityRegion   String?           @default("US_AVERAGE") // Region for carbon intensity factor
   
-  telemetryData           TelemetryData[]   // Relation to telemetry data
-  createdAt               DateTime          @default(now())
-  updatedAt               DateTime          @updatedAt
+  telemetryData           TelemetryData[]     // Relation to telemetry data
+  maintenanceRecords      MaintenanceRecord[] // Relation to maintenance records
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
 
   @@index([roboticArmId])
   @@index([jointPosition])
@@ -171,4 +173,97 @@ enum LineStatus {
   OFFLINE
   MAINTENANCE
   IDLE
+}
+
+// MaintenanceRecord model for tracking maintenance activities
+model MaintenanceRecord {
+  id                    String              @id @default(cuid())
+  activityId            String              @unique // e.g., "MA-2025-001"
+  
+  // Equipment references
+  servoMotorId          String?
+  servoMotor            ServoMotor?         @relation(fields: [servoMotorId], references: [id], onDelete: Cascade)
+  roboticArmId          String?
+  roboticArm            RoboticArm?         @relation(fields: [roboticArmId], references: [id], onDelete: Cascade)
+  equipmentName         String              // Descriptive name of equipment
+  
+  // Maintenance details
+  type                  MaintenanceType
+  status                MaintenanceStatus   @default(SCHEDULED)
+  priority              MaintenancePriority @default(MEDIUM)
+  
+  // Scheduling & timing
+  scheduledDate         DateTime
+  startedAt             DateTime?
+  completedAt           DateTime?
+  dueDate               DateTime?           // For preventive maintenance
+  
+  // Downtime tracking
+  downtimeHours         Float?              // Actual downtime in hours
+  estimatedDowntimeHours Float?            // Estimated downtime
+  
+  // Personnel
+  technician            String?
+  technicianId          String?             // If you have a User/Technician model
+  
+  // Description & notes
+  description           String
+  notes                 String?
+  issueReported         String?             // Original issue description
+  rootCause             String?             // For corrective/emergency maintenance
+  actionsTaken          String?             // Detailed actions performed
+  
+  // Parts & cost tracking
+  partsReplaced         String?             // JSON or comma-separated list
+  laborCost             Float?              @default(0)
+  partsCost             Float?              @default(0)
+  totalCost             Float?              @default(0)
+  
+  // Metrics for MTBF/MTTR calculation
+  failureOccurred       Boolean             @default(false) // True for corrective/emergency
+  timeToRepairHours     Float?              // Time from failure to fix (MTTR)
+  timeSinceLastFailure  Float?              // Operating hours since last failure (for MTBF)
+  
+  // Next maintenance
+  nextMaintenanceDate   DateTime?
+  
+  // Compliance & documentation
+  checklistCompleted    Boolean             @default(false)
+  documentationUrl      String?             // Link to maintenance report/photos
+  
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@index([servoMotorId])
+  @@index([roboticArmId])
+  @@index([type])
+  @@index([status])
+  @@index([priority])
+  @@index([scheduledDate])
+  @@index([completedAt])
+  @@index([failureOccurred])
+}
+
+enum MaintenanceType {
+  PREVENTIVE          // Scheduled routine maintenance
+  CORRECTIVE          // Repair due to degradation
+  EMERGENCY           // Immediate repair due to failure
+  PREDICTIVE          // Based on condition monitoring
+  INSPECTION          // Routine inspection only
+}
+
+enum MaintenanceStatus {
+  SCHEDULED           // Planned for future
+  IN_PROGRESS         // Currently being worked on
+  COMPLETED           // Successfully completed
+  CANCELLED           // Cancelled
+  OVERDUE             // Past due date
+  ON_HOLD             // Temporarily paused
+}
+
+enum MaintenancePriority {
+  CRITICAL            // Immediate attention required
+  HIGH                // High priority
+  MEDIUM              // Medium priority
+  LOW                 // Low priority
 }

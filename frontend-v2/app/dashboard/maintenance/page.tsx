@@ -1,4 +1,7 @@
-import { Wrench, Calendar, Clock, CheckCircle } from "lucide-react"
+"use client"
+
+import { useEffect, useState } from "react"
+import { Wrench, Calendar, Clock, CheckCircle, TrendingUp, Activity, AlertTriangle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -10,131 +13,116 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { maintenanceService } from "@/lib/api/maintenance.service"
+import {
+  MaintenanceRecord,
+  MaintenanceSummary,
+  MaintenanceStatus,
+  MaintenanceType,
+  MaintenancePriority,
+} from "@/lib/types/maintenance"
 
 export default function MaintenancePage() {
-  const maintenanceActivities = [
-    {
-      id: "MA-2025-087",
-      equipment: "RA-12 Servo Motor J2",
-      type: "Preventive",
-      status: "Completed",
-      scheduledDate: "2025-11-30",
-      completedDate: "2025-11-30",
-      downtime: 2.5,
-      technician: "John Smith",
-      description: "Routine servo motor inspection and lubrication",
-      nextDue: "2026-02-28",
-    },
-    {
-      id: "MA-2025-086",
-      equipment: "RA-07 Servo Motor J1",
-      type: "Corrective",
-      status: "In Progress",
-      scheduledDate: "2025-11-30",
-      downtime: 4.0,
-      technician: "Sarah Johnson",
-      description: "Repair elevated vibration issue",
-      nextDue: "2026-01-30",
-    },
-    {
-      id: "MA-2025-085",
-      equipment: "RA-03 Servo Motor J3",
-      type: "Emergency",
-      status: "Critical",
-      scheduledDate: "2025-11-29",
-      downtime: 6.0,
-      technician: "Mike Davis",
-      description: "Temperature sensor replacement and cooling system check",
-      nextDue: "2025-12-29",
-    },
-    {
-      id: "MA-2025-084",
-      equipment: "RA-21 End Effector",
-      type: "Preventive",
-      status: "Completed",
-      scheduledDate: "2025-11-28",
-      completedDate: "2025-11-28",
-      downtime: 1.5,
-      technician: "John Smith",
-      description: "End effector calibration and alignment",
-      nextDue: "2026-02-26",
-    },
-    {
-      id: "MA-2025-083",
-      equipment: "RA-15 Servo Motor J5",
-      type: "Preventive",
-      status: "Completed",
-      scheduledDate: "2025-11-27",
-      completedDate: "2025-11-27",
-      downtime: 3.0,
-      technician: "Sarah Johnson",
-      description: "Servo motor bearing replacement",
-      nextDue: "2026-02-25",
-    },
-    {
-      id: "MA-2025-082",
-      equipment: "RA-09 Control Unit",
-      type: "Corrective",
-      status: "Scheduled",
-      scheduledDate: "2025-12-02",
-      technician: "Mike Davis",
-      description: "Software update and diagnostic check",
-      nextDue: "2026-03-02",
-    },
-  ]
+  const [maintenanceActivities, setMaintenanceActivities] = useState<MaintenanceRecord[]>([])
+  const [upcomingMaintenance, setUpcomingMaintenance] = useState<MaintenanceRecord[]>([])
+  const [summary, setSummary] = useState<MaintenanceSummary | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  const upcomingMaintenance = [
-    { equipment: "RA-12", type: "Preventive", dueDate: "2025-12-05", priority: "Medium" },
-    { equipment: "RA-18", type: "Preventive", dueDate: "2025-12-07", priority: "Low" },
-    { equipment: "RA-22", type: "Preventive", dueDate: "2025-12-10", priority: "Medium" },
-    { equipment: "RA-04", type: "Preventive", dueDate: "2025-12-12", priority: "Low" },
-  ]
+  useEffect(() => {
+    fetchMaintenanceData()
+  }, [])
 
-  const getStatusVariant = (status: string) => {
+  const fetchMaintenanceData = async () => {
+    try {
+      setLoading(true)
+      
+      // Fetch all data in parallel
+      const [activities, upcoming, summaryData] = await Promise.all([
+        maintenanceService.getAll(),
+        maintenanceService.getUpcoming(30),
+        maintenanceService.getSummary(),
+      ])
+
+      setMaintenanceActivities(activities)
+      setUpcomingMaintenance(upcoming)
+      setSummary(summaryData)
+    } catch (error) {
+      console.error("Failed to fetch maintenance data:", error)
+    } finally {
+      setLoading(false)
+    }
+  }
+  const getStatusVariant = (status: MaintenanceStatus) => {
     switch (status) {
-      case "Completed":
+      case MaintenanceStatus.COMPLETED:
         return "default"
-      case "In Progress":
+      case MaintenanceStatus.IN_PROGRESS:
         return "secondary"
-      case "Critical":
+      case MaintenanceStatus.OVERDUE:
         return "destructive"
-      case "Scheduled":
+      case MaintenanceStatus.SCHEDULED:
         return "outline"
       default:
         return "secondary"
     }
   }
 
-  const getTypeVariant = (type: string) => {
+  const getTypeVariant = (type: MaintenanceType) => {
     switch (type) {
-      case "Emergency":
+      case MaintenanceType.EMERGENCY:
         return "destructive"
-      case "Corrective":
+      case MaintenanceType.CORRECTIVE:
         return "default"
-      case "Preventive":
+      case MaintenanceType.PREVENTIVE:
         return "outline"
+      case MaintenanceType.PREDICTIVE:
+        return "secondary"
       default:
         return "secondary"
     }
   }
 
-  const getPriorityVariant = (priority: string) => {
+  const getPriorityVariant = (priority: MaintenancePriority) => {
     switch (priority) {
-      case "High":
+      case MaintenancePriority.CRITICAL:
         return "destructive"
-      case "Medium":
+      case MaintenancePriority.HIGH:
+        return "destructive"
+      case MaintenancePriority.MEDIUM:
         return "default"
-      case "Low":
+      case MaintenancePriority.LOW:
         return "secondary"
       default:
         return "outline"
     }
   }
 
-  const completedCount = maintenanceActivities.filter((m) => m.status === "Completed").length
-  const inProgressCount = maintenanceActivities.filter((m) => m.status === "In Progress").length
-  const scheduledCount = maintenanceActivities.filter((m) => m.status === "Scheduled").length
-  const totalDowntime = maintenanceActivities.reduce((sum, m) => sum + (m.downtime || 0), 0)
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+          <p className="mt-4 text-muted-foreground">Loading maintenance data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Calculate compliance percentages
+  const preventiveCompliance = summary && summary.preventive > 0
+    ? Math.round((summary.completed / summary.preventive) * 100)
+    : 100
+
+  const responseTimeCompliance = 88 // This would come from metrics
+  const firstTimeFixRate = 92 // This would come from metrics
 
   return (
     <div className="flex flex-col gap-4">
@@ -147,6 +135,7 @@ export default function MaintenancePage() {
         </div>
       </div>
 
+      {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -154,8 +143,10 @@ export default function MaintenancePage() {
             <CheckCircle className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{completedCount}</div>
-            <p className="text-muted-foreground text-xs">This month</p>
+            <div className="text-2xl font-bold">{summary?.completed || 0}</div>
+            <p className="text-muted-foreground text-xs">
+              {summary?.total || 0} total activities
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -164,7 +155,7 @@ export default function MaintenancePage() {
             <Clock className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{inProgressCount}</div>
+            <div className="text-2xl font-bold">{summary?.inProgress || 0}</div>
             <p className="text-muted-foreground text-xs">Active work orders</p>
           </CardContent>
         </Card>
@@ -174,7 +165,7 @@ export default function MaintenancePage() {
             <Calendar className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{scheduledCount}</div>
+            <div className="text-2xl font-bold">{summary?.scheduled || 0}</div>
             <p className="text-muted-foreground text-xs">Upcoming activities</p>
           </CardContent>
         </Card>
@@ -184,12 +175,104 @@ export default function MaintenancePage() {
             <Wrench className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalDowntime.toFixed(1)} hrs</div>
-            <p className="text-muted-foreground text-xs">This week</p>
+            <div className="text-2xl font-bold">
+              {summary?.totalDowntime.toFixed(1) || 0} hrs
+            </div>
+            <p className="text-muted-foreground text-xs">
+              Avg: {summary?.avgDowntime.toFixed(1) || 0} hrs per activity
+            </p>
           </CardContent>
         </Card>
       </div>
 
+      {/* Maintenance Type Breakdown */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Maintenance by Type</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-green-500"></div>
+                <span className="text-sm">Preventive</span>
+              </div>
+              <span className="text-sm font-semibold">{summary?.preventive || 0}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-yellow-500"></div>
+                <span className="text-sm">Corrective</span>
+              </div>
+              <span className="text-sm font-semibold">{summary?.corrective || 0}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-red-500"></div>
+                <span className="text-sm">Emergency</span>
+              </div>
+              <span className="text-sm font-semibold">{summary?.emergency || 0}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-blue-500"></div>
+                <span className="text-sm">Predictive</span>
+              </div>
+              <span className="text-sm font-semibold">{summary?.predictive || 0}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Cost Summary</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Total Cost</span>
+                <span className="text-lg font-bold">
+                  ${summary?.totalCost.toLocaleString() || 0}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Avg per Activity</span>
+                <span className="text-sm font-semibold">
+                  ${summary && summary.completed > 0 
+                    ? Math.round(summary.totalCost / summary.completed).toLocaleString()
+                    : 0}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Overdue & Critical</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-destructive/10">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-destructive" />
+                <span className="text-sm font-medium">Overdue</span>
+              </div>
+              <span className="text-lg font-bold text-destructive">
+                {summary?.overdue || 0}
+              </span>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4" />
+                <span className="text-sm font-medium">Cancelled</span>
+              </div>
+              <span className="text-lg font-bold">{summary?.cancelled || 0}</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Maintenance Activities */}
       <Card>
         <CardHeader>
           <CardTitle>Recent Maintenance Activities</CardTitle>
@@ -205,17 +288,25 @@ export default function MaintenancePage() {
                 <TableHead>Equipment</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Priority</TableHead>
                 <TableHead>Scheduled Date</TableHead>
                 <TableHead className="text-right">Downtime</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {maintenanceActivities.map((activity) => (
+              {maintenanceActivities.slice(0, 10).map((activity) => (
                 <TableRow key={activity.id}>
                   <TableCell className="font-medium font-mono text-sm">
-                    {activity.id}
+                    {activity.activityId}
                   </TableCell>
-                  <TableCell>{activity.equipment}</TableCell>
+                  <TableCell>
+                    <div>
+                      <p className="font-medium">{activity.equipmentName}</p>
+                      {activity.technician && (
+                        <p className="text-xs text-muted-foreground">{activity.technician}</p>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={getTypeVariant(activity.type)} className="text-xs">
                       {activity.type}
@@ -223,18 +314,17 @@ export default function MaintenancePage() {
                   </TableCell>
                   <TableCell>
                     <Badge variant={getStatusVariant(activity.status)} className="text-xs">
-                      {activity.status}
+                      {activity.status.replace('_', ' ')}
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {new Date(activity.scheduledDate).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
+                    <Badge variant={getPriorityVariant(activity.priority)} className="text-xs">
+                      {activity.priority}
+                    </Badge>
                   </TableCell>
+                  <TableCell>{formatDate(activity.scheduledDate)}</TableCell>
                   <TableCell className="text-right">
-                    {activity.downtime ? `${activity.downtime} hrs` : "-"}
+                    {activity.downtimeHours ? `${activity.downtimeHours} hrs` : "-"}
                   </TableCell>
                 </TableRow>
               ))}
@@ -244,31 +334,35 @@ export default function MaintenancePage() {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
+        {/* Upcoming Maintenance */}
         <Card>
           <CardHeader>
             <CardTitle>Upcoming Maintenance</CardTitle>
             <CardDescription>
-              Scheduled preventive maintenance activities
+              Scheduled maintenance activities in the next 30 days
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {upcomingMaintenance.map((item, index) => (
-              <div key={index} className="flex items-center justify-between rounded-lg border p-3">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium">{item.equipment}</p>
-                  <p className="text-muted-foreground text-xs">
-                    {item.type} •{" "}
-                    {new Date(item.dueDate).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </p>
+            {upcomingMaintenance.length > 0 ? (
+              upcomingMaintenance.map((item) => (
+                <div key={item.id} className="flex items-center justify-between rounded-lg border p-3">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">{item.equipmentName}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {item.type} • {formatDate(item.scheduledDate)}
+                    </p>
+                  </div>
+                  <Badge variant={getPriorityVariant(item.priority)} className="text-xs">
+                    {item.priority}
+                  </Badge>
                 </div>
-                <Badge variant={getPriorityVariant(item.priority)} className="text-xs">
-                  {item.priority}
-                </Badge>
+              ))
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                <Calendar className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                <p>No upcoming maintenance scheduled</p>
               </div>
-            ))}
+            )}
           </CardContent>
         </Card>
 
