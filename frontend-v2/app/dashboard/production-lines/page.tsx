@@ -2,21 +2,48 @@
 
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useCallback } from "react"
-import { Factory, TrendingUp, Activity, AlertTriangle } from "lucide-react"
+import { toast } from "sonner"
+import { Factory, TrendingUp, Activity, AlertTriangle, MoreVertical, Eye, Edit, Trash2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { productionLineFormConfig } from "@/components/form-configs"
 import { productionLineSchema } from "@/lib/validations/production-line.schema"
 import { productionLineService } from "@/lib/api/production-line.service"
-import { CreateProductionLineDto, LineStatus } from "@/lib/types/production-line"
+import { CreateProductionLineDto, LineStatus, ProductionLine } from "@/lib/types/production-line"
 
 export default function ProductionLinesPage() {
   const router = useRouter()
   const [productionLines, setProductionLines] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [editingLine, setEditingLine] = useState<ProductionLine | null>(null)
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [deletingLine, setDeletingLine] = useState<ProductionLine | null>(null)
+  const [errorDialog, setErrorDialog] = useState<{
+    open: boolean
+    title: string
+    description: string
+  }>({ open: false, title: '', description: '' })
 
   // Fetch production lines from API
   const fetchProductionLines = useCallback(async () => {
@@ -72,6 +99,9 @@ export default function ProductionLinesPage() {
       if (response.success && response.data) {
         // Success: refresh the list
         await fetchProductionLines()
+        toast.success('Production line created', {
+          description: `"${response.data.lineName}" has been created successfully`
+        })
         console.log("Production line created successfully:", response.data)
       } else if (response.error) {
         // Handle validation errors
@@ -79,7 +109,11 @@ export default function ProductionLinesPage() {
           ? response.error.message.join(', ')
           : response.error.message
         
-        alert(`Failed to create production line: ${errorMsg}`)
+        setErrorDialog({
+          open: true,
+          title: 'Failed to Create Production Line',
+          description: errorMsg
+        })
         console.error("Failed to create production line:", response.error)
         throw new Error(errorMsg)
       }
@@ -87,6 +121,111 @@ export default function ProductionLinesPage() {
       console.error("Error creating production line:", err)
       throw err
     }
+  }
+
+  const handleEditProductionLine = async (formData: Record<string, string>) => {
+    if (!editingLine) return
+
+    try {
+      // Convert form data to update DTO
+      const dto: Partial<CreateProductionLineDto> = {
+        lineId: formData.lineId,
+        lineName: formData.lineName,
+        lineType: formData.lineType,
+        status: formData.status as LineStatus | undefined,
+        location: formData.location,
+        targetOutput: Number(formData.targetOutput),
+        currentOutput: formData.currentOutput ? Number(formData.currentOutput) : undefined,
+        efficiency: formData.efficiency ? Number(formData.efficiency) : undefined,
+        numberOfStations: formData.numberOfStations ? Number(formData.numberOfStations) : undefined,
+        shiftSchedule: formData.shiftSchedule || undefined,
+        supervisor: formData.supervisor || undefined,
+        commissionDate: formData.commissionDate || undefined,
+        specifications: formData.specifications || undefined,
+      }
+
+      // Call API to update production line
+      const response = await productionLineService.update(editingLine.id, dto)
+
+      if (response.success && response.data) {
+        // Success: refresh the list and close dialog
+        await fetchProductionLines()
+        setIsEditDialogOpen(false)
+        setEditingLine(null)
+        toast.success('Production line updated', {
+          description: `"${response.data.lineName}" has been updated successfully`
+        })
+        console.log("Production line updated successfully:", response.data)
+      } else if (response.error) {
+        // Handle validation errors
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message.join(', ')
+          : response.error.message
+        
+        setErrorDialog({
+          open: true,
+          title: 'Failed to Update Production Line',
+          description: errorMsg
+        })
+        console.error("Failed to update production line:", response.error)
+        throw new Error(errorMsg)
+      }
+    } catch (err) {
+      console.error("Error updating production line:", err)
+      throw err
+    }
+  }
+
+  const handleDeleteProductionLine = async () => {
+    if (!deletingLine) return
+
+    try {
+      const response = await productionLineService.delete(deletingLine.id)
+
+      if (response.success) {
+        // Success: refresh the list
+        await fetchProductionLines()
+        toast.success('Production line deleted', {
+          description: `"${deletingLine.lineName}" has been deleted successfully`
+        })
+        console.log("Production line deleted successfully:", deletingLine.id)
+      } else if (response.error) {
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message.join(', ')
+          : response.error.message
+        
+        setErrorDialog({
+          open: true,
+          title: 'Failed to Delete Production Line',
+          description: errorMsg
+        })
+        console.error("Failed to delete production line:", response.error)
+      }
+    } catch (err) {
+      setErrorDialog({
+        open: true,
+        title: 'Error',
+        description: 'An unexpected error occurred while deleting production line'
+      })
+      console.error("Error deleting production line:", err)
+    } finally {
+      setDeletingLine(null)
+    }
+  }
+
+  const handleViewProductionLine = (lineId: string) => {
+    router.push(`/dashboard/production-lines/${lineId}`)
+  }
+
+  const handleEditClick = (line: ProductionLine, event: React.MouseEvent) => {
+    event.stopPropagation() // Prevent card click
+    setEditingLine(line)
+    setIsEditDialogOpen(true)
+  }
+
+  const handleDeleteClick = (line: ProductionLine, event: React.MouseEvent) => {
+    event.stopPropagation() // Prevent card click
+    setDeletingLine(line)
   }
   
   // Mock display data for lines without real data
@@ -237,7 +376,7 @@ export default function ProductionLinesPage() {
               <Card 
                 key={line.id}
                 className="cursor-pointer transition-all hover:shadow-lg hover:border-primary/50"
-                onClick={() => router.push(`/dashboard/production-lines/${line.lineId}`)}
+                onClick={() => handleViewProductionLine(line.lineId)}
               >
                 <CardHeader>
                   <div className="flex items-center justify-between">
@@ -251,7 +390,38 @@ export default function ProductionLinesPage() {
                         {line.supervisor && ` • Supervisor: ${line.supervisor}`}
                       </CardDescription>
                     </div>
-                    <Badge variant={getStatusVariant(line.status)}>{line.status}</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={getStatusVariant(line.status)}>{line.status}</Badge>
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreVertical className="h-4 w-4" />
+                            <span className="sr-only">Open menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={(e) => {
+                            e.stopPropagation()
+                            handleViewProductionLine(line.lineId)
+                          }}>
+                            <Eye className="mr-2 h-4 w-4" />
+                            View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={(e) => handleEditClick(line, e)}>
+                            <Edit className="mr-2 h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem 
+                            onClick={(e) => handleDeleteClick(line, e)}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-6">
@@ -293,6 +463,81 @@ export default function ProductionLinesPage() {
           )}
         </div>
       )}
+
+      {/* Edit Dialog */}
+      {editingLine && (
+        <DynamicFormDialog
+          config={{
+            ...productionLineFormConfig,
+            title: "Edit Production Line",
+            description: "Update production line information",
+            submitLabel: "Save Changes"
+          }}
+          onSubmit={handleEditProductionLine}
+          validationSchema={productionLineSchema}
+          open={isEditDialogOpen}
+          onOpenChange={(open) => {
+            setIsEditDialogOpen(open)
+            if (!open) setEditingLine(null)
+          }}
+          initialValues={{
+            lineId: editingLine.lineId,
+            lineName: editingLine.lineName,
+            lineType: editingLine.lineType,
+            status: editingLine.status,
+            location: editingLine.location,
+            targetOutput: editingLine.targetOutput.toString(),
+            currentOutput: editingLine.currentOutput?.toString() || '',
+            efficiency: editingLine.efficiency?.toString() || '',
+            numberOfStations: editingLine.numberOfStations?.toString() || '',
+            shiftSchedule: editingLine.shiftSchedule || '',
+            supervisor: editingLine.supervisor || '',
+            commissionDate: editingLine.commissionDate 
+              ? (editingLine.commissionDate instanceof Date 
+                ? editingLine.commissionDate.toISOString().split('T')[0]
+                : editingLine.commissionDate)
+              : '',
+            specifications: editingLine.specifications || '',
+          }}
+        />
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={!!deletingLine} onOpenChange={(open) => !open && setDeletingLine(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete &quot;{deletingLine?.lineName}&quot;
+              and remove all associated data from the system.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteProductionLine}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Error Alert Dialog */}
+      <AlertDialog open={errorDialog.open} onOpenChange={(open) => setErrorDialog({ ...errorDialog, open })}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-destructive">{errorDialog.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {errorDialog.description}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
