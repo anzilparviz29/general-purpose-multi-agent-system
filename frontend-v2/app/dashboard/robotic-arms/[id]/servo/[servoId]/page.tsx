@@ -34,6 +34,10 @@ export default function ServoMotorDetailPage() {
     avgPower: 0,
     dailyFootprint: 0,
     annualFootprint: 0,
+    totalStored: 0,
+    dailyAverageStored: 0,
+    lastCalculation: null as string | null,
+    region: "US_AVERAGE",
   })
 
   const fetchServoMotor = async () => {
@@ -63,25 +67,35 @@ export default function ServoMotorDetailPage() {
 
   const fetchTelemetryForCarbonCalculation = async () => {
     try {
+      // Fetch stored carbon footprint from database
+      const { getCarbonFootprintSummary } = await import("@/lib/api/carbon-footprint.service")
+      const carbonSummary = await getCarbonFootprintSummary(servoId)
+      
+      // Fetch recent telemetry for average power calculation
       const { telemetryService } = await import("@/lib/api/telemetry.service")
       const response = await telemetryService.getByServoMotor(servoId, 100)
       
       if (response.success && response.data) {
         setTelemetryData(response.data)
         
-        // Calculate carbon metrics
+        // Calculate live metrics from telemetry
         const avgPower = calculateAveragePower(response.data)
         const daily = calculateDailyCarbonFootprint(avgPower, 24, CARBON_INTENSITY_FACTORS.DEFAULT)
         const annual = calculateAnnualCarbonFootprint(avgPower, 24, CARBON_INTENSITY_FACTORS.DEFAULT)
         
+        // Use stored carbon footprint if available, otherwise use calculated
         setCarbonMetrics({
           avgPower,
           dailyFootprint: daily,
           annualFootprint: annual,
+          totalStored: carbonSummary?.totalCarbonFootprintKg || 0,
+          dailyAverageStored: carbonSummary?.dailyAverageKg || 0,
+          lastCalculation: carbonSummary?.lastCalculationAt || null,
+          region: carbonSummary?.carbonIntensityRegion || "US_AVERAGE",
         })
       }
     } catch (err) {
-      console.error("Error fetching telemetry for carbon calculation:", err)
+      console.error("Error fetching carbon data:", err)
     }
   }
 
@@ -464,61 +478,106 @@ export default function ServoMotorDetailPage() {
             Carbon Footprint & Energy Consumption
           </CardTitle>
           <CardDescription>
-            Environmental impact based on power consumption telemetry
+            Cumulative environmental impact tracked from telemetry data
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Zap className="h-4 w-4" />
-                Average Power Consumption
+                Average Power
               </div>
               <div className="text-2xl font-bold">{carbonMetrics.avgPower.toFixed(1)} W</div>
               <p className="text-xs text-muted-foreground">
-                Based on last 100 readings
+                Recent 100 readings
               </p>
             </div>
             
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Leaf className="h-4 w-4" />
-                Daily Carbon Footprint
+                Total Carbon Footprint
               </div>
               <div className="text-2xl font-bold text-green-600">
-                {formatCarbonFootprint(carbonMetrics.dailyFootprint)}
+                {formatCarbonFootprint(carbonMetrics.totalStored)}
               </div>
               <p className="text-xs text-muted-foreground">
-                24-hour estimate (US average grid)
+                Cumulative since installation
               </p>
             </div>
             
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <TrendingUp className="h-4 w-4" />
-                Annual Carbon Footprint
+                Daily Average
               </div>
-              <div className="text-2xl font-bold text-orange-600">
-                {formatCarbonFootprint(carbonMetrics.annualFootprint)}
+              <div className="text-2xl font-bold text-blue-600">
+                {formatCarbonFootprint(carbonMetrics.dailyAverageStored)}
               </div>
               <p className="text-xs text-muted-foreground">
-                365-day projection
+                Per day average
+              </p>
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Calendar className="h-4 w-4" />
+                Last Updated
+              </div>
+              <div className="text-sm font-medium">
+                {carbonMetrics.lastCalculation
+                  ? new Date(carbonMetrics.lastCalculation).toLocaleString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : "Not calculated"}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Auto-updates every 30s
               </p>
             </div>
           </div>
           
           <Separator className="my-4" />
           
-          <div className="rounded-lg bg-muted/50 p-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium">Sustainability Note</p>
-                <p className="text-xs text-muted-foreground">
-                  Carbon footprint calculations use US average grid carbon intensity (0.417 kg CO₂/kWh). 
-                  Actual values vary by location, time of day, and energy source mix. Consider renewable energy 
-                  sources to reduce environmental impact.
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-lg bg-muted/50 p-4">
+              <div className="space-y-2">
+                <p className="text-sm font-medium flex items-center gap-2">
+                  <Leaf className="h-4 w-4" />
+                  Projected Impact (Current Rate)
                 </p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-muted-foreground">Daily:</span>
+                    <span className="ml-1 font-medium">{formatCarbonFootprint(carbonMetrics.dailyFootprint)}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Annual:</span>
+                    <span className="ml-1 font-medium">{formatCarbonFootprint(carbonMetrics.annualFootprint)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div className="rounded-lg bg-muted/50 p-4">
+              <div className="space-y-2">
+                <p className="text-sm font-medium flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4" />
+                  Calculation Settings
+                </p>
+                <div className="text-xs space-y-1">
+                  <div>
+                    <span className="text-muted-foreground">Region:</span>
+                    <span className="ml-1 font-medium">{carbonMetrics.region}</span>
+                  </div>
+                  <p className="text-muted-foreground">
+                    Using {CARBON_INTENSITY_FACTORS[carbonMetrics.region as keyof typeof CARBON_INTENSITY_FACTORS] || CARBON_INTENSITY_FACTORS.DEFAULT} kg CO₂/kWh
+                  </p>
+                </div>
               </div>
             </div>
           </div>
