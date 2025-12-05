@@ -233,6 +233,191 @@ export default function ServoMotorDetailPage() {
         </CardContent>
       </Card>
 
+      {/* Lifecycle & Maintenance */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Lifecycle & Maintenance</CardTitle>
+          <CardDescription>Expected lifespan and maintenance schedule</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Expected Lifespan</span>
+                <span className="font-medium">
+                  {servo.expectedLifespanHours ? `${servo.expectedLifespanHours.toLocaleString()} hours` : "N/A"}
+                </span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Maintenance Interval</span>
+                <span className="font-medium">
+                  {servo.maintenanceIntervalHours ? `${servo.maintenanceIntervalHours.toLocaleString()} hours` : "N/A"}
+                </span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Last Maintenance</span>
+                <span className="font-medium">
+                  {servo.lastMaintenanceDate
+                    ? new Date(servo.lastMaintenanceDate).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "N/A"}
+                </span>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Lubrication Interval</span>
+                <span className="font-medium">
+                  {servo.lubricationIntervalHours ? `${servo.lubricationIntervalHours.toLocaleString()} hours` : "N/A"}
+                </span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Warranty Expiry</span>
+                <span className="font-medium">
+                  {servo.warrantyExpiryDate
+                    ? new Date(servo.warrantyExpiryDate).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "N/A"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Operating Specifications */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Operating Specifications</CardTitle>
+          <CardDescription>Operating temperature range and load specifications</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Operating Temp Min</span>
+                <span className="font-medium">
+                  {servo.operatingTempMin !== null && servo.operatingTempMin !== undefined
+                    ? `${servo.operatingTempMin}°C`
+                    : "N/A"}
+                </span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Operating Temp Max</span>
+                <span className="font-medium">
+                  {servo.operatingTempMax !== null && servo.operatingTempMax !== undefined
+                    ? `${servo.operatingTempMax}°C`
+                    : "N/A"}
+                </span>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Duty Cycle</span>
+                <span className="font-medium">{servo.dutyCycle || "N/A"}</span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Max Continuous Load</span>
+                <span className="font-medium">
+                  {servo.maxContinuousLoad !== null && servo.maxContinuousLoad !== undefined
+                    ? `${servo.maxContinuousLoad}%`
+                    : "N/A"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Monitoring & Safety */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Monitoring & Safety</CardTitle>
+          <CardDescription>Safety thresholds and criticality level</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Vibration Threshold</span>
+                <span className="font-medium">
+                  {servo.vibrationThreshold !== null && servo.vibrationThreshold !== undefined
+                    ? `${servo.vibrationThreshold} mm/s`
+                    : "N/A"}
+                </span>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Criticality Level</span>
+                <span className="font-medium">
+                  {servo.criticalityLevel ? (
+                    <Badge
+                      variant={
+                        servo.criticalityLevel === "CRITICAL"
+                          ? "destructive"
+                          : servo.criticalityLevel === "HIGH"
+                            ? "default"
+                            : "secondary"
+                      }
+                    >
+                      {servo.criticalityLevel}
+                    </Badge>
+                  ) : (
+                    "N/A"
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Advanced Features */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Advanced Features</CardTitle>
+          <CardDescription>Digital twin, firmware, and environmental profiles</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Sensor Package Type</span>
+                <span className="font-medium">{servo.sensorPackageType || "N/A"}</span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Firmware Version</span>
+                <span className="font-medium">{servo.firmwareVersion || "N/A"}</span>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Digital Twin ID</span>
+                <span className="font-medium">{servo.digitalTwinId || "N/A"}</span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Environmental Profile</span>
+                <span className="font-medium">{servo.environmentalProfile || "N/A"}</span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Installation & Tracking Info */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
