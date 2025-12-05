@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
-import { ArrowLeft, Thermometer, Activity, Gauge, RotateCw, AlertTriangle, TrendingUp, Calendar } from "lucide-react"
+import { ArrowLeft, Thermometer, Activity, Gauge, RotateCw, AlertTriangle, TrendingUp, Calendar, Edit } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { TelemetryTable } from "@/components/telemetry-table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { AddServoMotorDialog } from "../../../components/add-servo-motor-dialog"
 
 export default function ServoMotorDetailPage() {
   const params = useParams()
@@ -20,29 +21,36 @@ export default function ServoMotorDetailPage() {
   const [servo, setServo] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+
+  const fetchServoMotor = async () => {
+    try {
+      setIsLoading(true)
+      const { servoMotorService } = await import("@/lib/api/servo-motor.service")
+      const response = await servoMotorService.getById(servoId)
+      
+      if (response.success && response.data) {
+        setServo(response.data)
+        setError(null)
+      } else {
+        setError(response.error?.message || "Failed to load servo motor")
+      }
+    } catch (err) {
+      console.error("Error fetching servo motor:", err)
+      setError("An unexpected error occurred")
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   useEffect(() => {
-    const fetchServoMotor = async () => {
-      try {
-        setIsLoading(true)
-        const { servoMotorService } = await import("@/lib/api/servo-motor.service")
-        const response = await servoMotorService.getById(servoId)
-        
-        if (response.success && response.data) {
-          setServo(response.data)
-        } else {
-          setError(response.error?.message || "Failed to load servo motor")
-        }
-      } catch (err) {
-        console.error("Error fetching servo motor:", err)
-        setError("An unexpected error occurred")
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
     fetchServoMotor()
   }, [servoId])
+
+  const handleServoMotorUpdated = async () => {
+    await fetchServoMotor()
+    setIsEditDialogOpen(false)
+  }
 
   if (isLoading) {
     return (
@@ -89,9 +97,24 @@ export default function ServoMotorDetailPage() {
             </p>
           </div>
         </div>
-        <Badge variant="outline" className="text-base px-4 py-2">
-          Active
-        </Badge>
+        <div className="flex items-center gap-3">
+          <AddServoMotorDialog
+            roboticArmId={armId}
+            servoMotorId={servoId}
+            initialData={servo}
+            isEditMode={true}
+            onServoMotorAdded={handleServoMotorUpdated}
+            trigger={
+              <Button variant="outline" size="lg" className="gap-2">
+                <Edit className="h-4 w-4" />
+                Edit Details
+              </Button>
+            }
+          />
+          <Badge variant="outline" className="text-base px-4 py-2">
+            Active
+          </Badge>
+        </div>
       </div>
 
       {/* Real-time Metrics Cards - Telemetry data will be integrated later */}

@@ -90,12 +90,28 @@ type ServoMotorFormData = z.infer<typeof servoMotorSchema>
 
 interface AddServoMotorDialogProps {
   roboticArmId?: string
+  servoMotorId?: string
+  initialData?: any
+  isEditMode?: boolean
   onServoMotorAdded?: () => void
-  trigger?: React.ReactNode
+  trigger?: React.ReactNode | null
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }: AddServoMotorDialogProps) {
-  const [open, setOpen] = useState(false)
+export function AddServoMotorDialog({ 
+  roboticArmId, 
+  servoMotorId,
+  initialData,
+  isEditMode = false,
+  onServoMotorAdded, 
+  trigger,
+  open: controlledOpen,
+  onOpenChange
+}: AddServoMotorDialogProps) {
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen
+  const setOpen = onOpenChange || setInternalOpen
   const [currentStep, setCurrentStep] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [roboticArms, setRoboticArms] = useState<RoboticArm[]>([])
@@ -108,10 +124,11 @@ export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }
     { id: 3, title: "Advanced", icon: CheckCircle2, description: "Advanced features and criticality" },
   ]
 
-  // Fetch robotic arms when dialog opens
+  // Fetch robotic arms and reset step when dialog opens
   useEffect(() => {
     if (open) {
       fetchRoboticArms()
+      setCurrentStep(0) // Reset to first step when opening dialog
     }
   }, [open])
 
@@ -130,9 +147,51 @@ export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }
     }
   }
 
+  // Helper to format date for input
+  const formatDateForInput = (date: string | Date | null | undefined) => {
+    if (!date) return ""
+    try {
+      const d = new Date(date)
+      return d.toISOString().split('T')[0]
+    } catch {
+      return ""
+    }
+  }
+
   const form = useForm<ServoMotorFormData>({
     resolver: zodResolver(servoMotorSchema),
-    defaultValues: {
+    defaultValues: isEditMode && initialData ? {
+      roboticArmId: initialData.roboticArmId || roboticArmId || "",
+      motorId: initialData.motorId || "",
+      motorName: initialData.motorName || "",
+      jointPosition: initialData.jointPosition || "",
+      model: initialData.model || "",
+      manufacturer: initialData.manufacturer || "",
+      maxTorque: initialData.maxTorque?.toString() || "",
+      maxSpeed: initialData.maxSpeed?.toString() || "",
+      serialNumber: initialData.serialNumber || "",
+      installationDate: formatDateForInput(initialData.installationDate),
+      ratedVoltage: initialData.ratedVoltage || "",
+      ratedCurrent: initialData.ratedCurrent || "",
+      encoderResolution: initialData.encoderResolution || "",
+      gearRatio: initialData.gearRatio || "",
+      dutyCycle: initialData.dutyCycle || undefined,
+      expectedLifespanHours: initialData.expectedLifespanHours?.toString() || "",
+      maintenanceIntervalHours: initialData.maintenanceIntervalHours?.toString() || "",
+      lastMaintenanceDate: formatDateForInput(initialData.lastMaintenanceDate),
+      operatingTempMin: initialData.operatingTempMin?.toString() || "",
+      operatingTempMax: initialData.operatingTempMax?.toString() || "",
+      maxContinuousLoad: initialData.maxContinuousLoad?.toString() || "",
+      vibrationThreshold: initialData.vibrationThreshold?.toString() || "",
+      lubricationIntervalHours: initialData.lubricationIntervalHours?.toString() || "",
+      warrantyExpiryDate: formatDateForInput(initialData.warrantyExpiryDate),
+      sensorPackageType: initialData.sensorPackageType || "",
+      firmwareVersion: initialData.firmwareVersion || "",
+      digitalTwinId: initialData.digitalTwinId || "",
+      environmentalProfile: initialData.environmentalProfile || "",
+      criticalityLevel: initialData.criticalityLevel || undefined,
+      notes: initialData.notes || "",
+    } : {
       roboticArmId: roboticArmId || "",
       motorId: "",
       motorName: "",
@@ -210,30 +269,37 @@ export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }
       console.log("=== PAYLOAD TO BE SENT ===")
       console.log(JSON.stringify(payload, null, 2))
 
-      const response = await servoMotorService.create(payload)
+      let response
+      if (isEditMode && servoMotorId) {
+        response = await servoMotorService.update(servoMotorId, payload)
+      } else {
+        response = await servoMotorService.create(payload)
+      }
 
       console.log("=== API RESPONSE ===")
       console.log(JSON.stringify(response, null, 2))
 
       if (response.success) {
-        toast.success("Servo motor added successfully!", {
-          description: `${data.motorName} has been registered`
+        toast.success(isEditMode ? "Servo motor updated successfully!" : "Servo motor added successfully!", {
+          description: `${data.motorName} has been ${isEditMode ? 'updated' : 'registered'}`
         })
         setOpen(false)
-        form.reset()
-        setCurrentStep(0)
+        if (!isEditMode) {
+          form.reset()
+          setCurrentStep(0)
+        }
         onServoMotorAdded?.()
       } else {
         const errorMsg = Array.isArray(response.error?.message)
           ? response.error.message.join(", ")
-          : response.error?.message || "Failed to add servo motor"
-        toast.error("Failed to add servo motor", {
+          : response.error?.message || `Failed to ${isEditMode ? 'update' : 'add'} servo motor`
+        toast.error(`Failed to ${isEditMode ? 'update' : 'add'} servo motor`, {
           description: errorMsg
         })
         console.error("API Error:", response.error)
       }
     } catch (error) {
-      console.error("Error adding servo motor:", error)
+      console.error(`Error ${isEditMode ? 'updating' : 'adding'} servo motor:`, error)
       toast.error("An unexpected error occurred", {
         description: error instanceof Error ? error.message : "Unknown error"
       })
@@ -261,14 +327,16 @@ export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button variant="outline" className="gap-2">
-            <Settings className="h-4 w-4" />
-            Add Servo Motor
-          </Button>
-        )}
-      </DialogTrigger>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button variant="outline" className="gap-2">
+              <Settings className="h-4 w-4" />
+              Add Servo Motor
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3">
@@ -276,7 +344,9 @@ export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }
               <CurrentStepIcon className="h-6 w-6 text-primary" />
             </div>
             <div className="flex-1">
-              <DialogTitle className="text-2xl">Add New Servo Motor</DialogTitle>
+              <DialogTitle className="text-2xl">
+                {isEditMode ? "Edit Servo Motor" : "Add New Servo Motor"}
+              </DialogTitle>
               <DialogDescription className="text-base mt-1">
                 {steps[currentStep].description}
               </DialogDescription>
@@ -347,7 +417,10 @@ export function AddServoMotorDialog({ roboticArmId, onServoMotorAdded, trigger }
                 </Button>
               ) : (
                 <Button type="submit" disabled={isSubmitting} className="gap-2">
-                  {isSubmitting ? "Adding..." : "Add Servo Motor"}
+                  {isSubmitting 
+                    ? (isEditMode ? "Updating..." : "Adding...") 
+                    : (isEditMode ? "Update Servo Motor" : "Add Servo Motor")
+                  }
                   <CheckCircle2 className="h-4 w-4" />
                 </Button>
               )}

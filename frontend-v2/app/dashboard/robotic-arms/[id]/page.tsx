@@ -55,6 +55,8 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
   const [armId, setArmId] = useState<string>("")
   const [isServoDialogOpen, setIsServoDialogOpen] = useState(false)
   const [isEditArmDialogOpen, setIsEditArmDialogOpen] = useState(false)
+  const [editingServo, setEditingServo] = useState<any>(null)
+  const [isEditServoDialogOpen, setIsEditServoDialogOpen] = useState(false)
 
   // Fetch robotic arm data
   const fetchRoboticArm = useCallback(async (id: string) => {
@@ -672,7 +674,8 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                                     </DropdownMenuItem>
                                     <DropdownMenuItem onClick={(e) => {
                                       e.stopPropagation()
-                                      // TODO: Add edit functionality
+                                      setEditingServo(servo)
+                                      setIsEditServoDialogOpen(true)
                                     }}>
                                       <Edit className="mr-2 h-4 w-4" />
                                       Edit
@@ -857,6 +860,29 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Edit Servo Motor Dialog */}
+      {editingServo && (
+        <AddServoMotorDialog
+          roboticArmId={armId}
+          servoMotorId={editingServo.id}
+          initialData={editingServo}
+          isEditMode={true}
+          open={isEditServoDialogOpen}
+          onOpenChange={(open) => {
+            setIsEditServoDialogOpen(open)
+            if (!open) {
+              setEditingServo(null)
+            }
+          }}
+          onServoMotorAdded={() => {
+            fetchServoMotors(armId)
+            setIsEditServoDialogOpen(false)
+            setEditingServo(null)
+          }}
+          trigger={null}
+        />
+      )}
     </div>
   )
 }
