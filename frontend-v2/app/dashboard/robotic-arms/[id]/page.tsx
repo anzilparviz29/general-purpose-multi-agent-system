@@ -9,10 +9,11 @@ import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
-import { RoboticArm } from "@/lib/types/robotic-arm"
+import { RoboticArm, ArmStatus } from "@/lib/types/robotic-arm"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
-import { servoMotorFormConfig } from "@/components/form-configs"
+import { servoMotorFormConfig, roboticArmFormConfig } from "@/components/form-configs"
 import { servoMotorSchema } from "@/lib/validations/servo-motor.schema"
+import { roboticArmSchema } from "@/lib/validations/robotic-arm.schema"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -44,6 +45,7 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
   const [error, setError] = useState<string | null>(null)
   const [armId, setArmId] = useState<string>("")
   const [isServoDialogOpen, setIsServoDialogOpen] = useState(false)
+  const [isEditArmDialogOpen, setIsEditArmDialogOpen] = useState(false)
 
   // Fetch robotic arm data
   const fetchRoboticArm = useCallback(async (id: string) => {
@@ -235,6 +237,53 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
     }
   }
 
+  // Handle robotic arm edit
+  const handleEditRoboticArm = async (formData: Record<string, string>) => {
+    try {
+      const { toast } = await import('sonner')
+      
+      const updateData = {
+        name: formData.name?.trim(),
+        model: formData.model?.trim(),
+        manufacturer: formData.manufacturer?.trim(),
+        serialNumber: formData.serialNumber?.trim(),
+        status: formData.status as ArmStatus | undefined,
+        installationDate: formData.installationDate,
+        lastMaintenanceAt: formData.lastMaintenanceAt || undefined,
+        operationalHours: formData.operationalHours ? parseFloat(formData.operationalHours) : undefined,
+        maxReach: formData.maxReach ? parseFloat(formData.maxReach) : undefined,
+        payload: formData.payload ? parseFloat(formData.payload) : undefined,
+        repeatability: formData.repeatability ? parseFloat(formData.repeatability) : undefined,
+        ipRating: formData.ipRating || undefined,
+        voltage: formData.voltage ? parseFloat(formData.voltage) : undefined,
+        powerConsumption: formData.powerConsumption ? parseFloat(formData.powerConsumption) : undefined,
+        location: formData.location?.trim(),
+        description: formData.description || undefined,
+      }
+      
+      const response = await roboticArmService.update(armId, updateData)
+      
+      if (response.success && response.data) {
+        toast.success('Robotic arm updated', {
+          description: `"${response.data.name}" has been updated successfully`
+        })
+        fetchRoboticArm(armId)
+        setIsEditArmDialogOpen(false)
+      } else if (response.error) {
+        const errorMsg = Array.isArray(response.error.message)
+          ? response.error.message.join(', ')
+          : response.error.message
+        toast.error('Failed to update robotic arm', {
+          description: errorMsg
+        })
+        throw new Error(errorMsg)
+      }
+    } catch (error) {
+      console.error('Error updating robotic arm:', error)
+      throw error
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-6 p-6">
@@ -279,6 +328,61 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <DynamicFormDialog
+            config={{
+              ...roboticArmFormConfig,
+              title: "Edit Robotic Arm",
+              description: "Update the robotic arm details",
+              submitLabel: "Save Changes",
+              trigger: (
+                <Button variant="outline" size="lg" className="gap-2 rounded">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                    <path d="m15 5 4 4" />
+                  </svg>
+                  Edit Robotic Arm
+                </Button>
+              ),
+            }}
+            onSubmit={handleEditRoboticArm}
+            open={isEditArmDialogOpen}
+            onOpenChange={setIsEditArmDialogOpen}
+            validationSchema={roboticArmSchema}
+              initialValues={{
+                name: roboticArm.name,
+                model: roboticArm.model,
+                manufacturer: roboticArm.manufacturer,
+                serialNumber: roboticArm.serialNumber,
+                status: roboticArm.status,
+                installationDate: roboticArm.installationDate instanceof Date
+                  ? roboticArm.installationDate.toISOString().split('T')[0]
+                  : roboticArm.installationDate.toString().split('T')[0],
+                lastMaintenanceAt: roboticArm.lastMaintenanceAt
+                  ? (roboticArm.lastMaintenanceAt instanceof Date
+                    ? roboticArm.lastMaintenanceAt.toISOString().split('T')[0]
+                    : roboticArm.lastMaintenanceAt.toString().split('T')[0])
+                  : '',
+                operationalHours: roboticArm.operationalHours.toString(),
+                maxReach: roboticArm.maxReach.toString(),
+                payload: roboticArm.payload.toString(),
+                repeatability: roboticArm.repeatability.toString(),
+                ipRating: roboticArm.ipRating || '',
+                voltage: roboticArm.voltage.toString(),
+                powerConsumption: roboticArm.powerConsumption.toString(),
+                location: roboticArm.location,
+                description: roboticArm.description || '',
+              }}
+            />
           <DynamicFormDialog
             config={customServoConfig}
             onSubmit={handleServoSubmit}

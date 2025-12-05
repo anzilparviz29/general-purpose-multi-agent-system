@@ -212,4 +212,70 @@ export class ProductionLineController {
       };
     }
   }
+
+  /**
+   * Assign robotic arms to a production line
+   * POST /production-lines/:id/robotic-arms
+   * @param id - Production line ID (CUID)
+   * @param body - Object containing array of robotic arm IDs
+   * @returns Updated production line with assigned robotic arms
+   */
+  @Post(':id/robotic-arms')
+  @HttpCode(HttpStatus.OK)
+  async assignRoboticArms(
+    @Param('id') id: string,
+    @Body('roboticArmIds') roboticArmIds: string[],
+  ) {
+    try {
+      this.logger.log(`Assigning robotic arms to production line: ${id}`);
+      const productionLine = await this.productionLineService.assignRoboticArms(
+        id,
+        roboticArmIds,
+      );
+      return {
+        success: true,
+        data: productionLine,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to assign robotic arms: ${error.message}`);
+      return {
+        success: false,
+        data: null,
+        error: error.message,
+      };
+    }
+  }
+
+  /**
+   * Unassign robotic arms from a production line
+   * DELETE /production-lines/:id/robotic-arms
+   * @param id - Production line ID (CUID)
+   * @param body - Object containing array of robotic arm IDs
+   * @returns Updated production line
+   */
+  @Delete(':id/robotic-arms')
+  @HttpCode(HttpStatus.OK)
+  async unassignRoboticArms(
+    @Param('id') id: string,
+    @Body('roboticArmIds') roboticArmIds: string[],
+  ) {
+    try {
+      this.logger.log(`Unassigning robotic arms from production line: ${id}`);
+      const productionLine = await this.productionLineService.unassignRoboticArms(
+        id,
+        roboticArmIds,
+      );
+      return {
+        success: true,
+        data: productionLine,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to unassign robotic arms: ${error.message}`);
+      return {
+        success: false,
+        data: null,
+        error: error.message,
+      };
+    }
+  }
 }

@@ -390,4 +390,76 @@ export const productionLineService = {
       };
     }
   },
+
+  /**
+   * Assign robotic arms to a production line
+   */
+  async assignRoboticArms(
+    productionLineId: string,
+    roboticArmIds: string[]
+  ): Promise<ApiResponse<ProductionLine>> {
+    try {
+      return await apiRequest<ProductionLine>(
+        `/production-lines/${encodeURIComponent(productionLineId)}/robotic-arms`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ roboticArmIds }),
+        }
+      );
+    } catch (error) {
+      if (error instanceof ProductionLineApiError) {
+        return {
+          success: false,
+          data: null,
+          error: {
+            message: error.message,
+            statusCode: error.statusCode,
+          },
+        };
+      }
+      return {
+        success: false,
+        data: null,
+        error: {
+          message: 'Failed to assign robotic arms',
+        },
+      };
+    }
+  },
+
+  /**
+   * Unassign robotic arms from a production line
+   */
+  async unassignRoboticArms(
+    productionLineId: string,
+    roboticArmIds: string[]
+  ): Promise<ApiResponse<ProductionLine>> {
+    try {
+      return await apiRequest<ProductionLine>(
+        `/production-lines/${encodeURIComponent(productionLineId)}/robotic-arms`,
+        {
+          method: 'DELETE',
+          body: JSON.stringify({ roboticArmIds }),
+        }
+      );
+    } catch (error) {
+      if (error instanceof ProductionLineApiError) {
+        return {
+          success: false,
+          data: null,
+          error: {
+            message: error.message,
+            statusCode: error.statusCode,
+          },
+        };
+      }
+      return {
+        success: false,
+        data: null,
+        error: {
+          message: 'Failed to unassign robotic arms',
+        },
+      };
+    }
+  },
 };

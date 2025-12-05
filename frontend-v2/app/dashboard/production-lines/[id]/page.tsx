@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { productionLineService } from "@/lib/api/production-line.service"
 import { ProductionLine, LineStatus } from "@/lib/types/production-line"
+import { RoboticArmSelector } from "../components/robotic-arm-selector"
 
 export default function ProductionLineDetailPage() {
   const params = useParams()
@@ -85,12 +86,12 @@ export default function ProductionLineDetailPage() {
     ],
   }
 
-  // Mock robotic arms data for the line (since we don't have production line -> robotic arm relation yet)
-  const roboticArms = mockRoboticArms[line?.lineId || ""] || []
+  // Get robotic arms from the production line data
+  const roboticArms = line?.roboticArms || []
 
-  // Calculate mock metrics from production line data
+  // Calculate metrics from real data
   const arms = roboticArms.length
-  const armsOperational = roboticArms.filter(arm => arm.status === "Healthy").length
+  const armsOperational = roboticArms.filter(arm => arm.status === "ONLINE").length
   const defectRate = 0.8 // Mock - would come from quality control system
   const uptime = line ? Math.min(99, line.efficiency + 2) : 0 // Mock calculation
   const avgCycleTime = line ? Math.round(100 / (line.efficiency / 10)) : 0 // Mock calculation
@@ -152,16 +153,14 @@ export default function ProductionLineDetailPage() {
 
   const getArmStatusBadge = (status: string) => {
     switch (status) {
-      case "Healthy":
-        return <Badge variant="outline" className="text-green-500 border-green-500">Healthy</Badge>
-      case "Warning":
-        return <Badge variant="default" className="bg-yellow-500 text-white hover:bg-yellow-600">Warning</Badge>
-      case "Critical":
-        return <Badge variant="destructive">Critical</Badge>
-      case "Maintenance":
-        return <Badge variant="secondary">Maintenance</Badge>
-      case "Offline":
+      case "ONLINE":
+        return <Badge variant="outline" className="text-green-500 border-green-500">Online</Badge>
+      case "OFFLINE":
         return <Badge variant="destructive">Offline</Badge>
+      case "MAINTENANCE":
+        return <Badge variant="secondary">Maintenance</Badge>
+      case "ERROR":
+        return <Badge variant="destructive">Error</Badge>
       default:
         return <Badge variant="outline">{status}</Badge>
     }
@@ -185,9 +184,17 @@ export default function ProductionLineDetailPage() {
             </p>
           </div>
         </div>
-        <Badge variant={getStatusVariant(line.status)} className="text-base px-4 py-2">
-          {line.status}
-        </Badge>
+        <div className="flex items-center gap-3">
+          <RoboticArmSelector
+            productionLineId={line.id}
+            productionLineName={line.lineName}
+            currentArms={roboticArms as any}
+            onAssignmentChange={fetchProductionLine}
+          />
+          <Badge variant={getStatusVariant(line.status)} className="text-base px-4 py-2">
+            {line.status}
+          </Badge>
+        </div>
       </div>
 
       {/* Key Metrics Cards */}
@@ -322,8 +329,8 @@ export default function ProductionLineDetailPage() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="font-semibold">{arm.id}</p>
-                        <p className="text-sm text-muted-foreground">{arm.name}</p>
+                        <p className="font-semibold">{arm.name}</p>
+                        <p className="text-sm text-muted-foreground">{arm.model}</p>
                       </div>
                     </div>
                   </div>
@@ -332,14 +339,8 @@ export default function ProductionLineDetailPage() {
                     {getArmStatusBadge(arm.status)}
                   </div>
                   <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Efficiency</p>
-                    <div className="flex items-center gap-2">
-                      <Progress 
-                        value={arm.efficiency} 
-                        className={`h-2 flex-1 ${getEfficiencyColor(arm.efficiency)}`}
-                      />
-                      <span className="text-sm font-medium w-12 text-right">{arm.efficiency}%</span>
-                    </div>
+                    <p className="text-sm text-muted-foreground">Location</p>
+                    <p className="text-sm font-medium">{arm.location}</p>
                   </div>
                 </div>
               </div>

@@ -41,12 +41,15 @@ model RoboticArm {
   powerConsumption  Float           // in watts
   location          String
   description       String?
+  productionLineId  String?         // Foreign key to ProductionLine
+  productionLine    ProductionLine? @relation(fields: [productionLineId], references: [id], onDelete: SetNull)
   servoMotors       ServoMotor[]    // Relation to servo motors
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
   @@index([status])
   @@index([location])
+  @@index([productionLineId])
 }
 
 // ServoMotor model for robotic arm joints
@@ -116,6 +119,7 @@ model ProductionLine {
   supervisor        String?
   commissionDate    DateTime?
   specifications    String?
+  roboticArms       RoboticArm[] // Relation to robotic arms
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

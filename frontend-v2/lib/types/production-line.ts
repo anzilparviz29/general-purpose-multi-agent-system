@@ -25,6 +25,13 @@ export interface ProductionLine {
   supervisor: string | null;
   commissionDate: Date | null;
   specifications: string | null;
+  roboticArms?: Array<{
+    id: string;
+    name: string;
+    model: string;
+    status: string;
+    location: string;
+  }>;
   createdAt: Date;
   updatedAt: Date;
 }

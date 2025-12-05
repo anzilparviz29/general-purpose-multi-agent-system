@@ -81,6 +81,7 @@ export interface RoboticArm {
   powerConsumption: number;
   location: string;
   description: string | null;
+  productionLineId: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }

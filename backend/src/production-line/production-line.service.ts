@@ -74,6 +74,9 @@ export class ProductionLineService {
     try {
       this.logger.log('Retrieving all production lines');
       return await this.prisma.productionLine.findMany({
+        include: {
+          roboticArms: true,
+        },
         orderBy: { createdAt: 'desc' },
       });
     } catch (error) {
@@ -93,6 +96,9 @@ export class ProductionLineService {
       this.logger.log(`Retrieving production line: ${id}`);
       const productionLine = await this.prisma.productionLine.findUnique({
         where: { id },
+        include: {
+          roboticArms: true,
+        },
       });
 
       if (!productionLine) {
@@ -120,6 +126,9 @@ export class ProductionLineService {
       this.logger.log(`Retrieving production line by lineId: ${lineId}`);
       const productionLine = await this.prisma.productionLine.findUnique({
         where: { lineId },
+        include: {
+          roboticArms: true,
+        },
       });
 
       if (!productionLine) {
@@ -175,6 +184,9 @@ export class ProductionLineService {
       const productionLine = await this.prisma.productionLine.update({
         where: { id },
         data,
+        include: {
+          roboticArms: true,
+        },
       });
 
       this.logger.log(`Updated production line: ${id}`);
@@ -244,11 +256,120 @@ export class ProductionLineService {
       this.logger.log(`Retrieving production lines with type: ${lineType}`);
       return await this.prisma.productionLine.findMany({
         where: { lineType },
+        include: {
+          roboticArms: true,
+        },
         orderBy: { lineName: 'asc' },
       });
     } catch (error) {
       this.logger.error(`Failed to retrieve production lines by type: ${error.message}`, error.stack);
       throw new BadRequestException('Failed to retrieve production lines');
+    }
+  }
+
+  /**
+   * Assign robotic arms to a production line
+   * @param productionLineId - Production line ID (CUID)
+   * @param roboticArmIds - Array of robotic arm IDs to assign
+   * @returns Updated production line with assigned robotic arms
+   * @throws NotFoundException if production line or robotic arms don't exist
+   */
+  async assignRoboticArms(
+    productionLineId: string,
+    roboticArmIds: string[],
+  ): Promise<ProductionLine> {
+    try {
+      this.logger.log(
+        `Assigning ${roboticArmIds.length} robotic arms to production line: ${productionLineId}`,
+      );
+
+      // Check if production line exists
+      await this.findOne(productionLineId);
+
+      // Verify all robotic arms exist
+      const roboticArms = await this.prisma.roboticArm.findMany({
+        where: {
+          id: { in: roboticArmIds },
+        },
+      });
+
+      if (roboticArms.length !== roboticArmIds.length) {
+        throw new NotFoundException('One or more robotic arms not found');
+      }
+
+      // Update robotic arms to assign them to the production line
+      await this.prisma.roboticArm.updateMany({
+        where: {
+          id: { in: roboticArmIds },
+        },
+        data: {
+          productionLineId,
+        },
+      });
+
+      // Return updated production line with robotic arms
+      const updatedLine = await this.findOne(productionLineId);
+      this.logger.log(`Assigned robotic arms to production line: ${productionLineId}`);
+      return updatedLine;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(
+        `Failed to assign robotic arms: ${error.message}`,
+        error.stack,
+      );
+      throw new BadRequestException(
+        `Failed to assign robotic arms: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Unassign robotic arms from a production line
+   * @param productionLineId - Production line ID (CUID)
+   * @param roboticArmIds - Array of robotic arm IDs to unassign
+   * @returns Updated production line
+   * @throws NotFoundException if production line doesn't exist
+   */
+  async unassignRoboticArms(
+    productionLineId: string,
+    roboticArmIds: string[],
+  ): Promise<ProductionLine> {
+    try {
+      this.logger.log(
+        `Unassigning ${roboticArmIds.length} robotic arms from production line: ${productionLineId}`,
+      );
+
+      // Check if production line exists
+      await this.findOne(productionLineId);
+
+      // Update robotic arms to remove production line assignment
+      await this.prisma.roboticArm.updateMany({
+        where: {
+          id: { in: roboticArmIds },
+          productionLineId,
+        },
+        data: {
+          productionLineId: null,
+        },
+      });
+
+      // Return updated production line
+      const updatedLine = await this.findOne(productionLineId);
+      this.logger.log(`Unassigned robotic arms from production line: ${productionLineId}`);
+      return updatedLine;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      this.logger.error(
+        `Failed to unassign robotic arms: ${error.message}`,
+        error.stack,
+      );
+      throw new BadRequestException(
+        `Failed to unassign robotic arms: ${error.message}`,
+      );
     }
   }
 }
