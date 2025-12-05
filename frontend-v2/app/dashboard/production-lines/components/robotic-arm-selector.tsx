@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Bot, Loader2 } from "lucide-react"
+import { Bot, Loader2, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -160,9 +160,15 @@ export function RoboticArmSelector({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Bot className="mr-2 h-4 w-4" />
-          Manage Robotic Arms
+        <Button variant="outline" size="default" className="gap-2">
+          <Settings className="h-4 w-4" />
+          <span className="hidden sm:inline">Manage Robotic Arms</span>
+          <span className="sm:hidden">Manage</span>
+          {currentArms.length > 0 && (
+            <Badge variant="secondary" className="ml-1 px-1.5 py-0.5 text-xs">
+              {currentArms.length}
+            </Badge>
+          )}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
