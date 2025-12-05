@@ -420,12 +420,12 @@ export default function ProductionLineDetailPage() {
         <CardContent className="p-0">
           <>
             {/* Conveyor Belt Representation */}
-            <div className="relative bg-gradient-to-b from-muted/30 to-muted/50 py-8 px-6">
+            <div className="relative bg-gradient-to-b from-muted/30 to-muted/50 py-12 px-8">
               {/* Conveyor Belt Track */}
-              <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-12 bg-gradient-to-b from-zinc-700 to-zinc-800 dark:from-zinc-800 dark:to-zinc-900">
+              <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-16 bg-gradient-to-b from-zinc-700 to-zinc-800 dark:from-zinc-800 dark:to-zinc-900 shadow-lg">
                 {/* Belt Segments for Animation Effect */}
                 <div className="absolute inset-0 flex items-center opacity-30">
-                  {Array.from({ length: 30 }).map((_, i) => (
+                  {Array.from({ length: 40 }).map((_, i) => (
                     <div key={i} className="h-full w-8 border-r border-zinc-600" />
                   ))}
                 </div>
@@ -433,7 +433,7 @@ export default function ProductionLineDetailPage() {
 
               {/* Robotic Arms Visualization */}
               <ScrollArea className="w-full">
-                <div className="flex gap-6 pb-4 px-2 min-w-max">
+                <div className="flex gap-8 pb-6 px-4 min-w-max">
                   {/* Show stations based on numberOfStations or show all assigned arms */}
                   {Array.from({ length: Math.max(line.numberOfStations || 0, sortedArms.length) }).map((_, index) => {
                     const arm = sortedArms[index]
@@ -441,17 +441,17 @@ export default function ProductionLineDetailPage() {
                     return (
                       <div key={arm?.id || `empty-${index}`} className="relative flex flex-col items-center z-10">
                         {/* Connection Line to Belt */}
-                        <div className="absolute top-[120px] left-1/2 -translate-x-1/2 w-1 h-8 bg-gradient-to-b from-zinc-400 to-zinc-600 dark:from-zinc-600 dark:to-zinc-800" />
+                        <div className="absolute top-[130px] left-1/2 -translate-x-1/2 w-1.5 h-12 bg-gradient-to-b from-zinc-400 to-zinc-600 dark:from-zinc-600 dark:to-zinc-800 shadow-sm" />
                         
                         {arm ? (
                           /* Robotic Arm Card */
                           <Card 
-                            className="w-56 cursor-pointer hover:shadow-lg transition-all hover:-translate-y-1 bg-card/95 backdrop-blur"
+                            className="w-64 cursor-pointer hover:shadow-xl transition-all hover:-translate-y-2 bg-card/95 backdrop-blur border-2"
                             onClick={() => router.push(`/dashboard/robotic-arms/${arm.id}`)}
                           >
-                            <CardHeader className="pb-3">
+                            <CardHeader className="pb-4 space-y-0">
                               <div className="flex items-start justify-between">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-3">
                                   <div className={`p-2 rounded-lg ${
                                     arm.status === 'ONLINE' ? 'bg-green-500/10 text-green-500' :
                                     arm.status === 'MAINTENANCE' ? 'bg-yellow-500/10 text-yellow-500' :
@@ -467,9 +467,9 @@ export default function ProductionLineDetailPage() {
                                 </div>
                               </div>
                             </CardHeader>
-                            <CardContent className="space-y-3">
+                            <CardContent className="space-y-4">
                               <div className="flex items-center justify-between">
-                                <span className="text-xs text-muted-foreground">Status</span>
+                                <span className="text-xs font-medium text-muted-foreground">Status</span>
                                 <Badge 
                                   variant={arm.status === 'ONLINE' ? 'default' : arm.status === 'ERROR' ? 'destructive' : 'secondary'}
                                   className={`text-xs ${
@@ -501,12 +501,12 @@ export default function ProductionLineDetailPage() {
                           </Card>
                         ) : (
                           /* Empty Station Placeholder */
-                          <Card className="w-56 border-dashed border-2 border-muted-foreground/25 bg-muted/20 hover:border-muted-foreground/40 transition-all">
-                            <CardContent className="flex flex-col items-center justify-center h-[200px] p-6">
-                              <div className="rounded-full bg-muted p-3 mb-3">
-                                <Bot className="h-6 w-6 text-muted-foreground" />
+                          <Card className="w-64 border-dashed border-2 border-muted-foreground/25 bg-muted/20 hover:border-muted-foreground/40 hover:bg-muted/30 transition-all">
+                            <CardContent className="flex flex-col items-center justify-center h-[220px] p-8 space-y-4">
+                              <div className="rounded-full bg-muted p-4">
+                                <Bot className="h-8 w-8 text-muted-foreground" />
                               </div>
-                              <p className="text-sm text-muted-foreground text-center mb-4">Empty Station</p>
+                              <p className="text-sm font-medium text-muted-foreground text-center">Empty Station</p>
                               <Button 
                                 size="sm" 
                                 variant="outline"
@@ -521,7 +521,7 @@ export default function ProductionLineDetailPage() {
                         )}
 
                         {/* Station Number Badge */}
-                        <div className="mt-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium">
+                        <div className="mt-4 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-semibold shadow-sm">
                           Station {index + 1}
                         </div>
                       </div>
@@ -533,28 +533,28 @@ export default function ProductionLineDetailPage() {
             </div>
 
             {/* Production Line Stats */}
-            <div className="grid grid-cols-4 border-t">
-              <div className="p-4 text-center border-r">
-                <p className="text-2xl font-bold text-green-500">{armsOperational}</p>
-                <p className="text-xs text-muted-foreground mt-1">Online</p>
+            <div className="grid grid-cols-4 border-t bg-muted/20">
+              <div className="p-6 text-center border-r">
+                <p className="text-3xl font-bold text-green-500">{armsOperational}</p>
+                <p className="text-xs font-medium text-muted-foreground mt-2">Online</p>
               </div>
-              <div className="p-4 text-center border-r">
-                <p className="text-2xl font-bold text-yellow-500">
+              <div className="p-6 text-center border-r">
+                <p className="text-3xl font-bold text-yellow-500">
                   {sortedArms.filter(arm => arm.status === 'MAINTENANCE').length}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Maintenance</p>
+                <p className="text-xs font-medium text-muted-foreground mt-2">Maintenance</p>
               </div>
-              <div className="p-4 text-center border-r">
-                <p className="text-2xl font-bold text-gray-500">
+              <div className="p-6 text-center border-r">
+                <p className="text-3xl font-bold text-gray-500">
                   {sortedArms.filter(arm => arm.status === 'OFFLINE').length}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Offline</p>
+                <p className="text-xs font-medium text-muted-foreground mt-2">Offline</p>
               </div>
-              <div className="p-4 text-center">
-                <p className="text-2xl font-bold text-red-500">
+              <div className="p-6 text-center">
+                <p className="text-3xl font-bold text-red-500">
                   {sortedArms.filter(arm => arm.status === 'ERROR').length}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Error</p>
+                <p className="text-xs font-medium text-muted-foreground mt-2">Error</p>
               </div>
             </div>
           </>
