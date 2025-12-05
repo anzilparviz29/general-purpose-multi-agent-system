@@ -31,10 +31,14 @@ export class RoboticArmController {
   constructor(private readonly roboticArmService: RoboticArmService) {}
 
   /**
-   * Create a new robotic arm
+   * Create a new robotic arm (with optional servo motors)
    * POST /robotic-arms
    * 
-   * @param createDto - Validated DTO containing robotic arm details
+   * Supports two modes:
+   * 1. Basic mode: Creates only the robotic arm (original functionality)
+   * 2. Extended mode: Creates robotic arm with nested servo motors
+   * 
+   * @param createDto - Validated DTO containing robotic arm details and optional servo motors
    * @returns The created robotic arm entity
    * @response 201 - Successfully created
    * @response 400 - Validation error
@@ -43,14 +47,27 @@ export class RoboticArmController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(
-    @Body() createDto: CreateRoboticArmDto,
+    @Body() createDto: any,
   ) {
     this.logger.log(`POST /robotic-arms - Creating robotic arm: ${createDto.name}`);
-    const roboticArm = await this.roboticArmService.create(createDto);
-    return {
-      success: true,
-      data: roboticArm,
-    };
+    
+    // Check if servo motors are included in the request
+    if (createDto.servoMotors && Array.isArray(createDto.servoMotors) && createDto.servoMotors.length > 0) {
+      // Use the extended method that creates robotic arm with servo motors
+      this.logger.log(`Creating robotic arm with ${createDto.servoMotors.length} servo motors`);
+      const roboticArm = await this.roboticArmService.createWithServoMotors(createDto);
+      return {
+        success: true,
+        data: roboticArm,
+      };
+    } else {
+      // Use the basic method that creates only the robotic arm
+      const roboticArm = await this.roboticArmService.create(createDto as CreateRoboticArmDto);
+      return {
+        success: true,
+        data: roboticArm,
+      };
+    }
   }
 
   /**

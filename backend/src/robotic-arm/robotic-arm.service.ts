@@ -72,6 +72,91 @@ export class RoboticArmService {
   }
 
   /**
+   * Create a new robotic arm with nested servo motors
+   * @param createDto - Data transfer object containing robotic arm details and servo motors
+   * @returns The created robotic arm entity with associated servo motors
+   * @throws ConflictException if name or serial number already exists
+   * @throws BadRequestException if servo motor validation fails
+   */
+  async createWithServoMotors(createDto: any): Promise<RoboticArmEntity> {
+    try {
+      this.logger.log(`Creating new robotic arm with servo motors: ${createDto.name}`);
+
+      // Extract servo motors from the DTO
+      const { servoMotors, ...roboticArmData } = createDto;
+
+      // Validate that joint positions are unique if servo motors are provided
+      if (servoMotors && servoMotors.length > 0) {
+        const jointPositions = servoMotors.map((motor: any) => motor.jointPosition);
+        const uniqueJointPositions = new Set(jointPositions);
+        
+        if (jointPositions.length !== uniqueJointPositions.size) {
+          throw new BadRequestException('Duplicate joint positions are not allowed. Each servo motor must have a unique joint position.');
+        }
+      }
+
+      // Create robotic arm with nested servo motors in a single transaction
+      const roboticArm = await this.prisma.roboticArm.create({
+        data: {
+          name: roboticArmData.name,
+          model: roboticArmData.model,
+          manufacturer: roboticArmData.manufacturer,
+          serialNumber: roboticArmData.serialNumber,
+          status: roboticArmData.status || 'OFFLINE',
+          installationDate: new Date(roboticArmData.installationDate),
+          lastMaintenanceAt: roboticArmData.lastMaintenanceAt
+            ? new Date(roboticArmData.lastMaintenanceAt)
+            : null,
+          operationalHours: roboticArmData.operationalHours || 0,
+          maxReach: roboticArmData.maxReach,
+          payload: roboticArmData.payload,
+          repeatability: roboticArmData.repeatability,
+          ipRating: roboticArmData.ipRating || null,
+          voltage: roboticArmData.voltage,
+          powerConsumption: roboticArmData.powerConsumption,
+          location: roboticArmData.location,
+          description: roboticArmData.description || null,
+          servoMotors: servoMotors && servoMotors.length > 0 ? {
+            create: servoMotors.map((motor: any) => ({
+              motorId: motor.motorId,
+              motorName: motor.motorName,
+              jointPosition: motor.jointPosition,
+              model: motor.model,
+              manufacturer: motor.manufacturer || null,
+              maxTorque: motor.maxTorque || null,
+              maxSpeed: motor.maxSpeed || null,
+              ratedVoltage: motor.ratedVoltage || null,
+              ratedCurrent: motor.ratedCurrent || null,
+              encoderResolution: motor.encoderResolution || null,
+              gearRatio: motor.gearRatio || null,
+              serialNumber: motor.serialNumber || null,
+              notes: motor.notes || null,
+            })),
+          } : undefined,
+        },
+        include: {
+          servoMotors: true,
+        },
+      });
+
+      this.logger.log(`Successfully created robotic arm with ID: ${roboticArm.id} and ${servoMotors?.length || 0} servo motors`);
+      return new RoboticArmEntity(roboticArm);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        // P2002: Unique constraint violation
+        if (error.code === 'P2002') {
+          const field = (error.meta?.target as string[])?.[0] || 'field';
+          throw new ConflictException(
+            `A robotic arm or servo motor with this ${field} already exists`,
+          );
+        }
+      }
+      this.logger.error(`Failed to create robotic arm with servo motors: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
    * Retrieve all robotic arms with optional filtering
    * @param status - Optional filter by operational status
    * @param location - Optional filter by location

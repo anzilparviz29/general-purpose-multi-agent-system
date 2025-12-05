@@ -264,6 +264,16 @@ export const roboticArmService = {
       method: 'DELETE',
     });
   },
+
+  /**
+   * Create a new robotic arm with servo motors
+   */
+  async createWithServoMotors(data: any): Promise<ApiResponse<RoboticArm>> {
+    return apiRequest<RoboticArm>('/robotic-arms', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
 };
 
 /**
@@ -329,4 +339,16 @@ export const validateCreateDto = (dto: CreateRoboticArmDto): string[] => {
   }
 
   return errors;
+};
+
+/**
+ * Create a new robotic arm with servo motors
+ * @param data - Robotic arm data with nested servo motors
+ * @returns Created robotic arm with servo motors
+ */
+const createWithServoMotors = async (data: any): Promise<ApiResponse<RoboticArm>> => {
+  return apiRequest<RoboticArm>('/robotic-arms', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
 };

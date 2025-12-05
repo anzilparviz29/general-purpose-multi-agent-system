@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator"
 import { productionLineService } from "@/lib/api/production-line.service"
 import { ProductionLine, LineStatus } from "@/lib/types/production-line"
 import { RoboticArmSelector } from "../components/robotic-arm-selector"
+import { CreateRoboticArmDialog } from "../components/create-robotic-arm-dialog"
 
 export default function ProductionLineDetailPage() {
   const params = useParams()
@@ -185,6 +186,7 @@ export default function ProductionLineDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <CreateRoboticArmDialog onArmCreated={fetchProductionLine} />
           <RoboticArmSelector
             productionLineId={line.id}
             productionLineName={line.lineName}
