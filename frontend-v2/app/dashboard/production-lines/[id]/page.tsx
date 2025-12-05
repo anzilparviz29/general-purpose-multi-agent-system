@@ -189,6 +189,7 @@ export default function ProductionLineDetailPage() {
             productionLineId={line.id}
             productionLineName={line.lineName}
             currentArms={roboticArms as any}
+            numberOfStations={line.numberOfStations}
             onAssignmentChange={fetchProductionLine}
           />
           <Badge variant={getStatusVariant(line.status)} className="text-base px-4 py-2">

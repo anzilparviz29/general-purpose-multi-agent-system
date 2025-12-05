@@ -23,6 +23,7 @@ interface RoboticArmSelectorProps {
   productionLineId: string
   productionLineName: string
   currentArms: RoboticArm[]
+  numberOfStations: number | null
   onAssignmentChange: () => void
 }
 
@@ -30,6 +31,7 @@ export function RoboticArmSelector({
   productionLineId,
   productionLineName,
   currentArms,
+  numberOfStations,
   onAssignmentChange,
 }: RoboticArmSelectorProps) {
   const [open, setOpen] = useState(false)
@@ -73,6 +75,13 @@ export function RoboticArmSelector({
       if (newSet.has(armId)) {
         newSet.delete(armId)
       } else {
+        // Check station limit before adding
+        if (numberOfStations !== null && newSet.size >= numberOfStations) {
+          toast.error('Station limit reached', {
+            description: `Production line has only ${numberOfStations} stations. Cannot assign more arms.`
+          })
+          return prev
+        }
         newSet.add(armId)
       }
       return newSet
@@ -161,6 +170,11 @@ export function RoboticArmSelector({
           <DialogTitle>Select Robotic Arms</DialogTitle>
           <DialogDescription>
             Choose which robotic arms should be assigned to {productionLineName}
+            {numberOfStations !== null && (
+              <span className="block mt-1 text-sm font-medium">
+                Station Limit: {selectedArmIds.size} / {numberOfStations}
+              </span>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -179,19 +193,22 @@ export function RoboticArmSelector({
                 availableArms.map((arm) => {
                   const isSelected = selectedArmIds.has(arm.id)
                   const isAssignedToOther = Boolean(arm.productionLineId && arm.productionLineId !== productionLineId)
+                  const isLimitReached = numberOfStations !== null && 
+                                         selectedArmIds.size >= numberOfStations && 
+                                         !isSelected
                   
                   return (
                     <div
                       key={arm.id}
                       className={`flex items-start space-x-3 rounded-lg border p-3 ${
-                        isAssignedToOther ? 'opacity-50' : ''
+                        isAssignedToOther || isLimitReached ? 'opacity-50' : ''
                       }`}
                     >
                       <Checkbox
                         id={arm.id}
                         checked={isSelected}
                         onCheckedChange={() => handleToggleArm(arm.id)}
-                        disabled={isAssignedToOther}
+                        disabled={isAssignedToOther || isLimitReached}
                       />
                       <div className="flex-1 space-y-1">
                         <label

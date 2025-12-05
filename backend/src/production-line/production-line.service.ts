@@ -283,8 +283,36 @@ export class ProductionLineService {
         `Assigning ${roboticArmIds.length} robotic arms to production line: ${productionLineId}`,
       );
 
-      // Check if production line exists
-      await this.findOne(productionLineId);
+      // Check if production line exists and get current arm count
+      const productionLine = await this.prisma.productionLine.findUnique({
+        where: { id: productionLineId },
+        include: {
+          _count: {
+            select: { roboticArms: true },
+          },
+        },
+      });
+
+      if (!productionLine) {
+        throw new NotFoundException(
+          `Production line with ID ${productionLineId} not found`,
+        );
+      }
+
+      // Check station limit if numberOfStations is set
+      if (productionLine.numberOfStations !== null) {
+        const currentArmCount = productionLine._count.roboticArms;
+        const newArmCount = currentArmCount + roboticArmIds.length;
+
+        if (newArmCount > productionLine.numberOfStations) {
+          throw new BadRequestException(
+            `Cannot assign ${roboticArmIds.length} robotic arms. ` +
+            `Production line has ${productionLine.numberOfStations} stations. ` +
+            `Currently ${currentArmCount} arms assigned. ` +
+            `Maximum ${productionLine.numberOfStations - currentArmCount} more arms can be added.`,
+          );
+        }
+      }
 
       // Verify all robotic arms exist
       const roboticArms = await this.prisma.roboticArm.findMany({
