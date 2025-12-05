@@ -14,6 +14,7 @@ import {
   RoboticArmCarbonFootprintEntity,
 } from './entities/carbon-footprint.entity';
 
+
 /**
  * Controller for carbon footprint management
  * Provides endpoints for tracking and calculating carbon footprint of servo motors
