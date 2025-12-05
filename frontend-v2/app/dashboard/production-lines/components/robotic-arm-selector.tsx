@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, forwardRef } from "react"
 import { Bot, Loader2, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,13 +27,13 @@ interface RoboticArmSelectorProps {
   onAssignmentChange: () => void
 }
 
-export function RoboticArmSelector({
+export const RoboticArmSelector = forwardRef<HTMLButtonElement, RoboticArmSelectorProps>(function RoboticArmSelector({
   productionLineId,
   productionLineName,
   currentArms,
   numberOfStations,
   onAssignmentChange,
-}: RoboticArmSelectorProps) {
+}, ref) {
   const [open, setOpen] = useState(false)
   const [availableArms, setAvailableArms] = useState<RoboticArm[]>([])
   const [selectedArmIds, setSelectedArmIds] = useState<Set<string>>(new Set())
@@ -160,7 +160,7 @@ export function RoboticArmSelector({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="default" className="gap-2">
+        <Button ref={ref} variant="outline" size="default" className="gap-2">
           <Settings className="h-4 w-4" />
           <span className="hidden sm:inline">Manage Robotic Arms</span>
           <span className="sm:hidden">Manage</span>
@@ -263,4 +263,4 @@ export function RoboticArmSelector({
       </DialogContent>
     </Dialog>
   )
-}
+})

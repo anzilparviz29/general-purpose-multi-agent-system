@@ -1,13 +1,14 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
-import { useEffect, useState, useCallback } from "react"
-import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap, GripVertical } from "lucide-react"
+import { useEffect, useState, useCallback, useRef } from "react"
+import { Factory, TrendingUp, Activity, AlertTriangle, Bot, ArrowLeft, Gauge, Clock, Zap, GripVertical, Cpu, Plus } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { productionLineService } from "@/lib/api/production-line.service"
 import { ProductionLine, LineStatus } from "@/lib/types/production-line"
 import { RoboticArmSelector } from "../components/robotic-arm-selector"
@@ -124,6 +125,7 @@ export default function ProductionLineDetailPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sortedArms, setSortedArms] = useState<any[]>([])
+  const armSelectorRef = useRef<HTMLButtonElement>(null)
 
   // Setup drag and drop sensors
   const sensors = useSensors(
@@ -309,6 +311,7 @@ export default function ProductionLineDetailPage() {
         <div className="flex items-center gap-3">
           <CreateRoboticArmDialog onArmCreated={fetchProductionLine} />
           <RoboticArmSelector
+            ref={armSelectorRef}
             productionLineId={line.id}
             productionLineName={line.lineName}
             currentArms={sortedArms as any}
@@ -404,6 +407,159 @@ export default function ProductionLineDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Production Line Visualization */}
+      <Card className="overflow-hidden">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Factory className="h-5 w-5" />
+            Production Line Visualization
+          </CardTitle>
+          <CardDescription>Live view of robotic arms on this production line</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <>
+            {/* Conveyor Belt Representation */}
+            <div className="relative bg-gradient-to-b from-muted/30 to-muted/50 py-8 px-6">
+              {/* Conveyor Belt Track */}
+              <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-12 bg-gradient-to-b from-zinc-700 to-zinc-800 dark:from-zinc-800 dark:to-zinc-900">
+                {/* Belt Segments for Animation Effect */}
+                <div className="absolute inset-0 flex items-center opacity-30">
+                  {Array.from({ length: 30 }).map((_, i) => (
+                    <div key={i} className="h-full w-8 border-r border-zinc-600" />
+                  ))}
+                </div>
+              </div>
+
+              {/* Robotic Arms Visualization */}
+              <ScrollArea className="w-full">
+                <div className="flex gap-6 pb-4 px-2 min-w-max">
+                  {/* Show stations based on numberOfStations or show all assigned arms */}
+                  {Array.from({ length: Math.max(line.numberOfStations || 0, sortedArms.length) }).map((_, index) => {
+                    const arm = sortedArms[index]
+                    
+                    return (
+                      <div key={arm?.id || `empty-${index}`} className="relative flex flex-col items-center z-10">
+                        {/* Connection Line to Belt */}
+                        <div className="absolute top-[120px] left-1/2 -translate-x-1/2 w-1 h-8 bg-gradient-to-b from-zinc-400 to-zinc-600 dark:from-zinc-600 dark:to-zinc-800" />
+                        
+                        {arm ? (
+                          /* Robotic Arm Card */
+                          <Card 
+                            className="w-56 cursor-pointer hover:shadow-lg transition-all hover:-translate-y-1 bg-card/95 backdrop-blur"
+                            onClick={() => router.push(`/dashboard/robotic-arms/${arm.id}`)}
+                          >
+                            <CardHeader className="pb-3">
+                              <div className="flex items-start justify-between">
+                                <div className="flex items-center gap-2">
+                                  <div className={`p-2 rounded-lg ${
+                                    arm.status === 'ONLINE' ? 'bg-green-500/10 text-green-500' :
+                                    arm.status === 'MAINTENANCE' ? 'bg-yellow-500/10 text-yellow-500' :
+                                    arm.status === 'ERROR' ? 'bg-red-500/10 text-red-500' :
+                                    'bg-gray-500/10 text-gray-500'
+                                  }`}>
+                                    <Cpu className="h-5 w-5" />
+                                  </div>
+                                  <div>
+                                    <p className="font-semibold text-sm">{arm.name}</p>
+                                    <p className="text-xs text-muted-foreground">Station {index + 1}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs text-muted-foreground">Status</span>
+                                <Badge 
+                                  variant={arm.status === 'ONLINE' ? 'default' : arm.status === 'ERROR' ? 'destructive' : 'secondary'}
+                                  className={`text-xs ${
+                                    arm.status === 'ONLINE' ? 'bg-green-500 hover:bg-green-600' :
+                                    arm.status === 'MAINTENANCE' ? 'bg-yellow-500 hover:bg-yellow-600' : ''
+                                  }`}
+                                >
+                                  {arm.status === 'ONLINE' ? 'Online' :
+                                   arm.status === 'OFFLINE' ? 'Offline' :
+                                   arm.status === 'MAINTENANCE' ? 'Maintenance' : 'Error'}
+                                </Badge>
+                              </div>
+                              <Separator />
+                              <div className="space-y-2">
+                                <div className="flex justify-between text-xs">
+                                  <span className="text-muted-foreground">Model</span>
+                                  <span className="font-medium truncate ml-2">{arm.model}</span>
+                                </div>
+                                <div className="flex justify-between text-xs">
+                                  <span className="text-muted-foreground">Location</span>
+                                  <span className="font-medium truncate ml-2">{arm.location}</span>
+                                </div>
+                                <div className="flex justify-between text-xs">
+                                  <span className="text-muted-foreground">Operational Hrs</span>
+                                  <span className="font-medium">{arm.operationalHours.toFixed(1)}h</span>
+                                </div>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ) : (
+                          /* Empty Station Placeholder */
+                          <Card className="w-56 border-dashed border-2 border-muted-foreground/25 bg-muted/20 hover:border-muted-foreground/40 transition-all">
+                            <CardContent className="flex flex-col items-center justify-center h-[200px] p-6">
+                              <div className="rounded-full bg-muted p-3 mb-3">
+                                <Bot className="h-6 w-6 text-muted-foreground" />
+                              </div>
+                              <p className="text-sm text-muted-foreground text-center mb-4">Empty Station</p>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => armSelectorRef.current?.click()}
+                                className="w-full"
+                              >
+                                <Plus className="h-4 w-4 mr-2" />
+                                Add Arm
+                              </Button>
+                            </CardContent>
+                          </Card>
+                        )}
+
+                        {/* Station Number Badge */}
+                        <div className="mt-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium">
+                          Station {index + 1}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
+            </div>
+
+            {/* Production Line Stats */}
+            <div className="grid grid-cols-4 border-t">
+              <div className="p-4 text-center border-r">
+                <p className="text-2xl font-bold text-green-500">{armsOperational}</p>
+                <p className="text-xs text-muted-foreground mt-1">Online</p>
+              </div>
+              <div className="p-4 text-center border-r">
+                <p className="text-2xl font-bold text-yellow-500">
+                  {sortedArms.filter(arm => arm.status === 'MAINTENANCE').length}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">Maintenance</p>
+              </div>
+              <div className="p-4 text-center border-r">
+                <p className="text-2xl font-bold text-gray-500">
+                  {sortedArms.filter(arm => arm.status === 'OFFLINE').length}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">Offline</p>
+              </div>
+              <div className="p-4 text-center">
+                <p className="text-2xl font-bold text-red-500">
+                  {sortedArms.filter(arm => arm.status === 'ERROR').length}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">Error</p>
+              </div>
+            </div>
+          </>
+        </CardContent>
+      </Card>
 
       {/* Line Information */}
       <Card>
