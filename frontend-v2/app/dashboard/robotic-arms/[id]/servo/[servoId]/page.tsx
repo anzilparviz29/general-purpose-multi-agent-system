@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
-import { ArrowLeft, Thermometer, Activity, Gauge, RotateCw, AlertTriangle, TrendingUp, Calendar, Edit } from "lucide-react"
+import { ArrowLeft, Thermometer, Activity, Gauge, RotateCw, AlertTriangle, TrendingUp, Calendar, Edit, Leaf, Zap } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -11,6 +11,13 @@ import { Separator } from "@/components/ui/separator"
 import { TelemetryTable } from "@/components/telemetry-table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AddServoMotorDialog } from "../../../components/add-servo-motor-dialog"
+import { 
+  calculateAveragePower, 
+  calculateDailyCarbonFootprint, 
+  calculateAnnualCarbonFootprint,
+  formatCarbonFootprint,
+  CARBON_INTENSITY_FACTORS 
+} from "@/lib/utils/carbon-footprint"
 
 export default function ServoMotorDetailPage() {
   const params = useParams()
@@ -22,6 +29,12 @@ export default function ServoMotorDetailPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [telemetryData, setTelemetryData] = useState<any[]>([])
+  const [carbonMetrics, setCarbonMetrics] = useState({
+    avgPower: 0,
+    dailyFootprint: 0,
+    annualFootprint: 0,
+  })
 
   const fetchServoMotor = async () => {
     try {
@@ -45,7 +58,32 @@ export default function ServoMotorDetailPage() {
 
   useEffect(() => {
     fetchServoMotor()
+    fetchTelemetryForCarbonCalculation()
   }, [servoId])
+
+  const fetchTelemetryForCarbonCalculation = async () => {
+    try {
+      const { telemetryService } = await import("@/lib/api/telemetry.service")
+      const response = await telemetryService.getByServoMotor(servoId, 100)
+      
+      if (response.success && response.data) {
+        setTelemetryData(response.data)
+        
+        // Calculate carbon metrics
+        const avgPower = calculateAveragePower(response.data)
+        const daily = calculateDailyCarbonFootprint(avgPower, 24, CARBON_INTENSITY_FACTORS.DEFAULT)
+        const annual = calculateAnnualCarbonFootprint(avgPower, 24, CARBON_INTENSITY_FACTORS.DEFAULT)
+        
+        setCarbonMetrics({
+          avgPower,
+          dailyFootprint: daily,
+          annualFootprint: annual,
+        })
+      }
+    } catch (err) {
+      console.error("Error fetching telemetry for carbon calculation:", err)
+    }
+  }
 
   const handleServoMotorUpdated = async () => {
     await fetchServoMotor()
@@ -412,6 +450,75 @@ export default function ServoMotorDetailPage() {
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Environmental Profile</span>
                 <span className="font-medium">{servo.environmentalProfile || "N/A"}</span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Carbon Footprint & Energy Metrics */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Leaf className="h-5 w-5 text-green-600" />
+            Carbon Footprint & Energy Consumption
+          </CardTitle>
+          <CardDescription>
+            Environmental impact based on power consumption telemetry
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-6 md:grid-cols-3">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Zap className="h-4 w-4" />
+                Average Power Consumption
+              </div>
+              <div className="text-2xl font-bold">{carbonMetrics.avgPower.toFixed(1)} W</div>
+              <p className="text-xs text-muted-foreground">
+                Based on last 100 readings
+              </p>
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Leaf className="h-4 w-4" />
+                Daily Carbon Footprint
+              </div>
+              <div className="text-2xl font-bold text-green-600">
+                {formatCarbonFootprint(carbonMetrics.dailyFootprint)}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                24-hour estimate (US average grid)
+              </p>
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <TrendingUp className="h-4 w-4" />
+                Annual Carbon Footprint
+              </div>
+              <div className="text-2xl font-bold text-orange-600">
+                {formatCarbonFootprint(carbonMetrics.annualFootprint)}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                365-day projection
+              </p>
+            </div>
+          </div>
+          
+          <Separator className="my-4" />
+          
+          <div className="rounded-lg bg-muted/50 p-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Sustainability Note</p>
+                <p className="text-xs text-muted-foreground">
+                  Carbon footprint calculations use US average grid carbon intensity (0.417 kg CO₂/kWh). 
+                  Actual values vary by location, time of day, and energy source mix. Consider renewable energy 
+                  sources to reduce environmental impact.
+                </p>
               </div>
             </div>
           </div>

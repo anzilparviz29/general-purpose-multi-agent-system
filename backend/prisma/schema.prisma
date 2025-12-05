@@ -116,6 +116,9 @@ model TelemetryData {
   speed         Float        // in RPM
   vibration     Float        // in mm/s
   temperature   Float        // in Celsius
+  current       Float        // in Amperes (A)
+  voltage       Float        // in Volts (V)
+  power         Float        // in Watts (W)
   timestamp     DateTime     @default(now())
   createdAt     DateTime     @default(now())
 

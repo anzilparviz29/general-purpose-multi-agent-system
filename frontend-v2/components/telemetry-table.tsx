@@ -46,7 +46,16 @@ export function TelemetryTable({
   };
 
   useEffect(() => {
+    // Initial fetch
     fetchTelemetryData();
+
+    // Set up auto-refresh every 30 seconds
+    const intervalId = setInterval(() => {
+      fetchTelemetryData();
+    }, 30000);
+
+    // Cleanup interval on unmount
+    return () => clearInterval(intervalId);
   }, [servoMotorId, limit]);
 
   const formatTimestamp = (timestamp: Date | string) => {
@@ -132,10 +141,19 @@ export function TelemetryTable({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-2">
-          <Activity className="h-5 w-5" />
-          Telemetry Data
-        </CardTitle>
+        <div className="flex items-center gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="h-5 w-5" />
+            Telemetry Data
+          </CardTitle>
+          <Badge variant="outline" className="gap-1.5">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+            </span>
+            Live
+          </Badge>
+        </div>
         <Button onClick={fetchTelemetryData} variant="outline" size="sm">
           Refresh
         </Button>
@@ -164,6 +182,21 @@ export function TelemetryTable({
                     Temperature (°C)
                   </div>
                 </TableHead>
+                <TableHead className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    Current (A)
+                  </div>
+                </TableHead>
+                <TableHead className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    Voltage (V)
+                  </div>
+                </TableHead>
+                <TableHead className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    Power (W)
+                  </div>
+                </TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
@@ -185,6 +218,15 @@ export function TelemetryTable({
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {data.temperature.toFixed(1)}
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {data.current.toFixed(2)}
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {data.voltage.toFixed(1)}
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {data.power.toFixed(1)}
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-1">

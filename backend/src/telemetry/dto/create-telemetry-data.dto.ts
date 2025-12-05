@@ -31,4 +31,19 @@ export class CreateTelemetryDataDto {
   @Min(-50)
   @Max(200)
   temperature: number; // Celsius
+
+  @IsNumber()
+  @Min(0)
+  @Max(50)
+  current: number; // Amperes
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  voltage: number; // Volts
+
+  @IsNumber()
+  @Min(0)
+  @Max(5000)
+  power: number; // Watts
 }

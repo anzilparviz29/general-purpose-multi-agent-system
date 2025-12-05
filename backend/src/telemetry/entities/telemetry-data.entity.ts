@@ -10,6 +10,9 @@ export class TelemetryDataEntity implements TelemetryData {
   speed: number;
   vibration: number;
   temperature: number;
+  current: number;
+  voltage: number;
+  power: number;
   timestamp: Date;
   createdAt: Date;
 }

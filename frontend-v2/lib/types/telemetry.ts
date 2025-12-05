@@ -8,6 +8,9 @@ export interface TelemetryData {
   speed: number; // RPM
   vibration: number; // mm/s
   temperature: number; // Celsius
+  current: number; // Amperes
+  voltage: number; // Volts
+  power: number; // Watts
   timestamp: Date | string;
   createdAt: Date | string;
   servoMotor?: {
@@ -25,6 +28,9 @@ export interface CreateTelemetryDataDto {
   speed: number;
   vibration: number;
   temperature: number;
+  current: number;
+  voltage: number;
+  power: number;
 }
 
 /**
