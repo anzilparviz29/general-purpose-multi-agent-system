@@ -47,6 +47,11 @@ export class ServoMotorEntity implements ServoMotor {
   environmentalProfile: string | null;
   criticalityLevel: string | null;
   
+  // Carbon Footprint Tracking
+  totalCarbonFootprintKg: number | null;
+  lastCarbonCalculationAt: Date | null;
+  carbonIntensityRegion: string | null;
+  
   createdAt: Date;
   updatedAt: Date;
 }

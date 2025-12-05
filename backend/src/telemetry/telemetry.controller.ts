@@ -135,4 +135,21 @@ export class TelemetryController {
       data: statistics,
     };
   }
+
+  /**
+   * Create telemetry data with carbon footprint calculation
+   * POST /telemetry/with-carbon-footprint
+   */
+  @Post('with-carbon-footprint')
+  @HttpCode(HttpStatus.CREATED)
+  async createWithCarbonFootprint(@Body() createTelemetryDataDto: CreateTelemetryDataDto) {
+    this.logger.log(
+      `Creating telemetry data with carbon footprint for servo motor: ${createTelemetryDataDto.servoMotorId}`,
+    );
+    const result = await this.telemetryService.createWithCarbonFootprint(createTelemetryDataDto);
+    return {
+      success: true,
+      data: result,
+    };
+  }
 }

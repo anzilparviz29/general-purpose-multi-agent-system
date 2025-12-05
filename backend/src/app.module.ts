@@ -7,6 +7,7 @@ import { RoboticArmModule } from './robotic-arm/robotic-arm.module';
 import { ServoMotorModule } from './servo-motor/servo-motor.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { ProductionLineModule } from './production-line/production-line.module';
+import { CarbonFootprintModule } from './carbon-footprint/carbon-footprint.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ProductionLineModule } from './production-line/production-line.module';
     ServoMotorModule, 
     TelemetryModule,
     ProductionLineModule,
+    CarbonFootprintModule,
   ],
   controllers: [AppController],
   providers: [AppService],

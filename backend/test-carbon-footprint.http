@@ -1,0 +1,93 @@
+# Carbon Footprint API Test
+
+# Test the carbon footprint endpoints for servo motors
+
+### Get available carbon intensity regions
+GET http://localhost:3001/carbon-footprint/regions
+Content-Type: application/json
+
+###
+
+### Create a servo motor for testing (if needed)
+POST http://localhost:3001/servo-motors
+Content-Type: application/json
+
+{
+  "motorId": "SERVO_TEST_001",
+  "motorName": "Test Carbon Servo",
+  "roboticArmId": "ARM_001",
+  "jointPosition": "J1",
+  "model": "TestModel",
+  "manufacturer": "TestManufacturer",
+  "carbonIntensityRegion": "US_AVERAGE"
+}
+
+###
+
+### Create telemetry data with carbon footprint calculation
+POST http://localhost:3001/telemetry/with-carbon-footprint
+Content-Type: application/json
+
+{
+  "servoMotorId": "SERVO_ID_HERE",
+  "speed": 1800,
+  "vibration": 2.5,
+  "temperature": 45.0,
+  "current": 2.1,
+  "voltage": 24.0,
+  "power": 50.4
+}
+
+###
+
+### Get carbon footprint summary for servo motor
+GET http://localhost:3001/servo-motors/SERVO_ID_HERE/carbon-footprint
+Content-Type: application/json
+
+###
+
+### Update carbon intensity region for servo motor
+PATCH http://localhost:3001/servo-motors/SERVO_ID_HERE/carbon-intensity-region
+Content-Type: application/json
+
+{
+  "region": "FRANCE"
+}
+
+###
+
+### Get robotic arm carbon footprint
+GET http://localhost:3001/robotic-arms/ARM_001/carbon-footprint
+Content-Type: application/json
+
+###
+
+### Create multiple telemetry records to see cumulative carbon footprint
+POST http://localhost:3001/telemetry/with-carbon-footprint
+Content-Type: application/json
+
+{
+  "servoMotorId": "SERVO_ID_HERE",
+  "speed": 2100,
+  "vibration": 3.2,
+  "temperature": 52.0,
+  "current": 2.8,
+  "voltage": 24.0,
+  "power": 67.2
+}
+
+###
+
+### Create more telemetry data to simulate continuous operation
+POST http://localhost:3001/telemetry/with-carbon-footprint
+Content-Type: application/json
+
+{
+  "servoMotorId": "SERVO_ID_HERE",
+  "speed": 1650,
+  "vibration": 1.8,
+  "temperature": 38.0,
+  "current": 1.7,
+  "voltage": 24.0,
+  "power": 40.8
+}

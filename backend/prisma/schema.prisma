@@ -98,6 +98,11 @@ model ServoMotor {
   environmentalProfile    String?           // Environmental condition profile
   criticalityLevel        String?           // CRITICAL, HIGH, MEDIUM, LOW
   
+  // Carbon Footprint Tracking
+  totalCarbonFootprintKg  Float?            @default(0) // Cumulative carbon footprint in kg CO2
+  lastCarbonCalculationAt DateTime?         // Last time carbon footprint was calculated
+  carbonIntensityRegion   String?           @default("US_AVERAGE") // Region for carbon intensity factor
+  
   telemetryData           TelemetryData[]   // Relation to telemetry data
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
@@ -105,6 +110,8 @@ model ServoMotor {
   @@index([roboticArmId])
   @@index([jointPosition])
   @@index([criticalityLevel])
+  @@index([lastCarbonCalculationAt])
+  @@index([carbonIntensityRegion])
   @@unique([roboticArmId, jointPosition]) // Ensure one servo per joint per arm
 }
 

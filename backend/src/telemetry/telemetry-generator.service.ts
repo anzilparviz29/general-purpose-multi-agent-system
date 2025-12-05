@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
+import { TelemetryService } from './telemetry.service';
 
 /**
  * Service for generating mock telemetry data
@@ -11,7 +12,11 @@ export class TelemetryGeneratorService {
   private readonly logger = new Logger(TelemetryGeneratorService.name);
   private isGenerating = false;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => TelemetryService))
+    private readonly telemetryService: TelemetryService,
+  ) {}
 
   /**
    * Generate random telemetry data every 30 seconds
@@ -40,12 +45,11 @@ export class TelemetryGeneratorService {
         return;
       }
 
-      // Generate telemetry data for each servo motor
+      // Generate telemetry data for each servo motor using TelemetryService
+      // This ensures carbon footprint calculations are triggered
       const telemetryDataPromises = servoMotors.map(async (servo) => {
         const telemetryData = this.generateMockTelemetryData(servo.id);
-        return this.prisma.telemetryData.create({
-          data: telemetryData,
-        });
+        return this.telemetryService.create(telemetryData);
       });
 
       await Promise.all(telemetryDataPromises);
@@ -125,9 +129,8 @@ export class TelemetryGeneratorService {
   async generateForServoMotor(servoMotorId: string) {
     try {
       const telemetryData = this.generateMockTelemetryData(servoMotorId);
-      const created = await this.prisma.telemetryData.create({
-        data: telemetryData,
-      });
+      // Use TelemetryService to ensure carbon footprint calculation
+      const created = await this.telemetryService.create(telemetryData);
 
       this.logger.log(
         `Generated telemetry data for servo motor: ${servoMotorId}`,
