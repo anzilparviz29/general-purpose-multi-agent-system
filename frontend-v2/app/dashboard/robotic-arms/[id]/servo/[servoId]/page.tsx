@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
-import { ArrowLeft, Thermometer, Activity, Gauge, RotateCw, AlertTriangle, TrendingUp, Calendar, Edit, Leaf, Zap } from "lucide-react"
+import { ArrowLeft, Thermometer, Activity, Gauge, RotateCw, AlertTriangle, TrendingUp, Calendar, Edit, Leaf, Zap, Eye, CheckCircle, XCircle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -168,6 +168,198 @@ export default function ServoMotorDetailPage() {
           </Badge>
         </div>
       </div>
+
+      {/* Multi-Agent System Status */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Multi-Agent System Status</CardTitle>
+          <CardDescription>Real-time status of autonomous agents managing this servo motor</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            {/* Supervisor Agent */}
+            <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/20">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="secondary" className="text-xs">IDLE</Badge>
+                  <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                </div>
+                <CardTitle className="text-sm font-semibold mt-2">Supervisor Agent</CardTitle>
+                <CardDescription className="text-xs">Orchestrating</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">CURRENT TASK</div>
+                  <div className="text-sm">Awaiting next briefing</div>
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">PLAN COVERAGE</div>
+                  <Progress value={0} className="h-2" />
+                  <div className="text-xs text-right">0%</div>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">STEPS</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">WEEKLY VELOCITY</div>
+                    <div className="font-semibold">No</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground pt-2">Awaiting guidance from Supervisor.</div>
+              </CardContent>
+            </Card>
+
+            {/* Researcher Agent */}
+            <Card className="border-purple-200 bg-purple-50/50 dark:border-purple-800 dark:bg-purple-950/20">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="secondary" className="text-xs">IDLE</Badge>
+                  <Activity className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                </div>
+                <CardTitle className="text-sm font-semibold mt-2">Researcher Agent</CardTitle>
+                <CardDescription className="text-xs">Investigating</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">CURRENT TASK</div>
+                  <div className="text-sm">Standing by for research requests</div>
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">RESEARCH PROGRESS</div>
+                  <Progress value={0} className="h-2" />
+                  <div className="text-xs text-right">0%</div>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">FINDINGS</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">STATUSES</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground pt-2">Researcher awaiting assignment.</div>
+              </CardContent>
+            </Card>
+
+            {/* Synthesizer Agent */}
+            <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="secondary" className="text-xs">IDLE</Badge>
+                  <TrendingUp className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                </div>
+                <CardTitle className="text-sm font-semibold mt-2">Synthesizer Agent</CardTitle>
+                <CardDescription className="text-xs">Synthesizing</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">CURRENT TASK</div>
+                  <div className="text-sm">Awaiting synthesized solution</div>
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">DRAFT QUALITY</div>
+                  <Progress value={0} className="h-2" />
+                  <div className="text-xs text-right">0%</div>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">ACTIONS</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">IMPACTS</div>
+                    <div className="font-semibold">Pending</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground pt-2">Synthesizer awaiting prior agents.</div>
+              </CardContent>
+            </Card>
+
+            {/* Execution Agent */}
+            <Card className="border-green-200 bg-green-50/50 dark:border-green-800 dark:bg-green-950/20">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="secondary" className="text-xs">IDLE</Badge>
+                  <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
+                </div>
+                <CardTitle className="text-sm font-semibold mt-2">Execution Agent</CardTitle>
+                <CardDescription className="text-xs">Executing</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">CURRENT TASK</div>
+                  <div className="text-sm">Awaiting synthesized solution</div>
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">DELIVERY READY</div>
+                  <Progress value={0} className="h-2" />
+                  <div className="text-xs text-right">0%</div>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">ACTIONS</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">IMPACTS</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground pt-2">Executor standing by for draft.</div>
+              </CardContent>
+            </Card>
+
+            {/* Quality Reviewer Agent */}
+            <Card className="border-rose-200 bg-rose-50/50 dark:border-rose-800 dark:bg-rose-950/20">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="secondary" className="text-xs">IDLE</Badge>
+                  <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                </div>
+                <CardTitle className="text-sm font-semibold mt-2">Quality Reviewer Agent</CardTitle>
+                <CardDescription className="text-xs">Reviewing</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">CURRENT TASK</div>
+                  <div className="text-sm">Awaiting executor submission</div>
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">APPROVAL READY</div>
+                  <Progress value={0} className="h-2" />
+                  <div className="text-xs text-right">Pending</div>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">ISSUES</div>
+                    <div className="font-semibold">0</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">DECISION</div>
+                    <div className="font-semibold">Pending</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground pt-2">Reviewer awaiting Executor submission.</div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Last Activity Timestamp */}
+          <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
+            <div>No supervisor notes captured yet</div>
+            <div>Last activity: --</div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Real-time Metrics Cards - Telemetry data will be integrated later */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
