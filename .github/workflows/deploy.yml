@@ -37,7 +37,10 @@ jobs:
 
           cd $GITHUB_WORKSPACE/frontend
 
-          # Fresh install and production build (served at domain root
+          # Remove any stale build artifacts that could confuse Next.js routing
+          rm -rf .next node_modules
+
+          # Fresh install and production build (served at domain root)
           npm ci || npm install
           npm run build
 
