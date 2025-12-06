@@ -39,6 +39,9 @@ class TelemetryService {
       speed: this.sanitizeNumber(dto.speed),
       vibration: this.sanitizeNumber(dto.vibration),
       temperature: this.sanitizeNumber(dto.temperature),
+      current: this.sanitizeNumber(dto.current),
+      voltage: this.sanitizeNumber(dto.voltage),
+      power: this.sanitizeNumber(dto.power),
     };
   }
 

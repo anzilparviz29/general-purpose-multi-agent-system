@@ -25,8 +25,8 @@ interface TelemetryData {
   current: number
   voltage: number
   power: number
-  timestamp: string
-  createdAt: string
+  timestamp: Date | string
+  createdAt: Date | string
 }
 
 interface ServoMotor {
@@ -36,8 +36,11 @@ interface ServoMotor {
   jointPosition: string
   roboticArmId: string
   roboticArm?: {
+    id: string
     name: string
-    location: string
+    model: string
+    manufacturer?: string
+    location?: string
   }
   totalCarbonFootprintKg?: number
   carbonIntensityRegion?: string
@@ -327,7 +330,7 @@ export default function TelemetryPage() {
                   <TableCell>{item.latestTelemetry?.speed?.toFixed(0) || '--'}</TableCell>
                   <TableCell className="text-xs">
                     <div className="font-mono">
-                      {item.carbonFootprint > 0 ? item.carbonFootprint.toFixed(4) : '--'}
+                      {(item.carbonFootprint ?? 0) > 0 ? item.carbonFootprint?.toFixed(4) : '--'}
                     </div>
                   </TableCell>
                   <TableCell>

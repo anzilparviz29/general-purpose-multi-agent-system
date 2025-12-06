@@ -126,6 +126,7 @@ export default function ProductionLineDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [sortedArms, setSortedArms] = useState<any[]>([])
   const armSelectorRef = useRef<HTMLButtonElement>(null)
+  const [updatingArmId, setUpdatingArmId] = useState<string | null>(null)
 
   // Setup drag and drop sensors
   const sensors = useSensors(
@@ -212,6 +213,45 @@ export default function ProductionLineDetailPage() {
       console.error('Error updating robotic arms order:', error)
     }
   }
+
+  // Handle maintenance button click
+  const handleMaintenanceClick = useCallback(async (armId: string, currentStatus: string) => {
+    try {
+      setUpdatingArmId(armId)
+      
+      // Import the robotic arm service
+      const { roboticArmService } = await import("@/lib/api/robotic-arm.service")
+      
+      // Determine new status: toggle between MAINTENANCE and ONLINE
+      const newStatus = currentStatus === 'MAINTENANCE' ? 'ONLINE' : 'MAINTENANCE'
+      
+      // Update the robotic arm status
+      const response = await roboticArmService.update(armId, {
+        status: newStatus as any
+      })
+
+      if (response.success) {
+        toast.success(
+          newStatus === 'MAINTENANCE' 
+            ? 'Robotic arm set to maintenance mode' 
+            : 'Robotic arm returned to online status'
+        )
+        
+        // Refresh the production line data to show updated status
+        await fetchProductionLine()
+      } else {
+        const errorMsg = Array.isArray(response.error?.message)
+          ? response.error.message.join(", ")
+          : response.error?.message || 'Failed to update status'
+        toast.error(errorMsg)
+      }
+    } catch (error) {
+      console.error('Error updating robotic arm status:', error)
+      toast.error('An unexpected error occurred while updating the status')
+    } finally {
+      setUpdatingArmId(null)
+    }
+  }, [fetchProductionLine])
 
   // Calculate metrics from real data
   const arms = sortedArms.length
@@ -514,16 +554,25 @@ export default function ProductionLineDetailPage() {
                               </Button>
                               <Button
                                 size="sm"
-                                variant="outline"
+                                variant={arm.status === 'MAINTENANCE' ? 'default' : 'outline'}
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  // TODO: Implement maintenance request logic
-                                  toast.info('Maintenance request feature coming soon')
+                                  handleMaintenanceClick(arm.id, arm.status)
                                 }}
+                                disabled={updatingArmId === arm.id}
                                 className="gap-2"
                               >
-                                <Wrench className="h-4 w-4" />
-                                Maintenance
+                                {updatingArmId === arm.id ? (
+                                  <>
+                                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                    Updating...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Wrench className="h-4 w-4" />
+                                    {arm.status === 'MAINTENANCE' ? 'End Maintenance' : 'Maintenance'}
+                                  </>
+                                )}
                               </Button>
                             </div>
                           </Card>
