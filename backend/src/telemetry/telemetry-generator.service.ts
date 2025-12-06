@@ -21,7 +21,7 @@ export class TelemetryGeneratorService {
   /**
    * Generate random telemetry data every 30 seconds
    */
-  @Interval(30000)
+  @Interval(3000000)
   async handleDataGeneration() {
     // Prevent overlapping executions
     if (this.isGenerating) {

@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Wrench, Calendar, Clock, CheckCircle, TrendingUp, Activity, AlertTriangle } from "lucide-react"
+import { Wrench, Calendar, Clock, CheckCircle, TrendingUp, Activity, AlertTriangle, RefreshCw } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -22,35 +23,75 @@ import {
   MaintenancePriority,
 } from "@/lib/types/maintenance"
 
+interface RoboticArmInMaintenance {
+  id: string
+  name: string
+  model: string
+  location: string
+  status: string
+  lastMaintenanceAt: string | null
+  operationalHours: number
+}
+
 export default function MaintenancePage() {
   const [maintenanceActivities, setMaintenanceActivities] = useState<MaintenanceRecord[]>([])
   const [upcomingMaintenance, setUpcomingMaintenance] = useState<MaintenanceRecord[]>([])
+  const [roboticArmsInMaintenance, setRoboticArmsInMaintenance] = useState<RoboticArmInMaintenance[]>([])
   const [summary, setSummary] = useState<MaintenanceSummary | null>(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
 
   useEffect(() => {
     fetchMaintenanceData()
+    
+    // Auto-refresh every 10 seconds
+    const interval = setInterval(() => {
+      fetchMaintenanceData()
+    }, 10000)
+    
+    return () => clearInterval(interval)
   }, [])
 
   const fetchMaintenanceData = async () => {
     try {
-      setLoading(true)
+      const isManualRefresh = refreshing
+      if (!isManualRefresh) {
+        setLoading(true)
+      }
+      
+      // Import robotic arm service
+      const { roboticArmService } = await import("@/lib/api/robotic-arm.service")
       
       // Fetch all data in parallel
-      const [activities, upcoming, summaryData] = await Promise.all([
+      const [activities, upcoming, summaryData, armsResponse] = await Promise.all([
         maintenanceService.getAll(),
         maintenanceService.getUpcoming(30),
         maintenanceService.getSummary(),
+        roboticArmService.getByStatus('MAINTENANCE' as any),
       ])
 
       setMaintenanceActivities(activities)
       setUpcomingMaintenance(upcoming)
       setSummary(summaryData)
+      
+      // Set robotic arms in maintenance
+      if (armsResponse.success && armsResponse.data) {
+        setRoboticArmsInMaintenance(armsResponse.data as any)
+      }
+      
+      setLastUpdate(new Date())
     } catch (error) {
       console.error("Failed to fetch maintenance data:", error)
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
+  }
+  
+  const handleManualRefresh = async () => {
+    setRefreshing(true)
+    await fetchMaintenanceData()
   }
   const getStatusVariant = (status: MaintenanceStatus) => {
     switch (status) {
@@ -131,8 +172,22 @@ export default function MaintenancePage() {
           <h1 className="text-3xl font-bold tracking-tight">Maintenance Management</h1>
           <p className="text-muted-foreground">
             Track and schedule maintenance activities across all equipment
+            {lastUpdate && (
+              <span className="ml-2 text-xs">
+                • Last updated: {lastUpdate.toLocaleTimeString()}
+              </span>
+            )}
           </p>
         </div>
+        <Button
+          onClick={handleManualRefresh}
+          disabled={refreshing}
+          variant="outline"
+          size="sm"
+        >
+          <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </Button>
       </div>
 
       {/* Summary Cards */}
@@ -151,12 +206,16 @@ export default function MaintenancePage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">In Progress</CardTitle>
+            <CardTitle className="text-sm font-medium">In Maintenance</CardTitle>
             <Clock className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{summary?.inProgress || 0}</div>
-            <p className="text-muted-foreground text-xs">Active work orders</p>
+            <div className="text-2xl font-bold">
+              {(summary?.inProgress || 0) + roboticArmsInMaintenance.length}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {summary?.inProgress || 0} work orders, {roboticArmsInMaintenance.length} arms
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -271,6 +330,54 @@ export default function MaintenancePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Robotic Arms in Maintenance */}
+      {roboticArmsInMaintenance.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Wrench className="h-5 w-5 text-yellow-600" />
+              Equipment Under Maintenance
+            </CardTitle>
+            <CardDescription>
+              Robotic arms currently in maintenance mode
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {roboticArmsInMaintenance.map((arm) => (
+                <Card key={arm.id} className="border-yellow-200 bg-yellow-50/50 dark:border-yellow-800 dark:bg-yellow-950/20">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="default" className="bg-yellow-500 hover:bg-yellow-600">
+                        Under Maintenance
+                      </Badge>
+                    </div>
+                    <CardTitle className="text-base mt-2">{arm.name}</CardTitle>
+                    <CardDescription className="text-xs">{arm.model}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Location</span>
+                      <span className="font-medium">{arm.location}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Operational Hrs</span>
+                      <span className="font-medium">{arm.operationalHours.toFixed(1)}h</span>
+                    </div>
+                    {arm.lastMaintenanceAt && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Last Maintenance</span>
+                        <span className="font-medium">{formatDate(arm.lastMaintenanceAt)}</span>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Recent Maintenance Activities */}
       <Card>

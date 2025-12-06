@@ -13,6 +13,8 @@ import { productionLineService } from "@/lib/api/production-line.service"
 import { ProductionLine, LineStatus } from "@/lib/types/production-line"
 import { RoboticArmSelector } from "../components/robotic-arm-selector"
 import { CreateRoboticArmDialog } from "../components/create-robotic-arm-dialog"
+import { CreateMaintenanceDialog } from "../components/create-maintenance-dialog"
+import { UpdateMaintenanceDialog } from "../components/update-maintenance-dialog"
 import {
   DndContext,
   closestCenter,
@@ -126,7 +128,9 @@ export default function ProductionLineDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [sortedArms, setSortedArms] = useState<any[]>([])
   const armSelectorRef = useRef<HTMLButtonElement>(null)
-  const [updatingArmId, setUpdatingArmId] = useState<string | null>(null)
+  const [maintenanceDialogOpen, setMaintenanceDialogOpen] = useState(false)
+  const [updateMaintenanceDialogOpen, setUpdateMaintenanceDialogOpen] = useState(false)
+  const [selectedArmForMaintenance, setSelectedArmForMaintenance] = useState<any>(null)
 
   // Setup drag and drop sensors
   const sensors = useSensors(
@@ -214,44 +218,23 @@ export default function ProductionLineDetailPage() {
     }
   }
 
-  // Handle maintenance button click
-  const handleMaintenanceClick = useCallback(async (armId: string, currentStatus: string) => {
-    try {
-      setUpdatingArmId(armId)
-      
-      // Import the robotic arm service
-      const { roboticArmService } = await import("@/lib/api/robotic-arm.service")
-      
-      // Determine new status: toggle between MAINTENANCE and ONLINE
-      const newStatus = currentStatus === 'MAINTENANCE' ? 'ONLINE' : 'MAINTENANCE'
-      
-      // Update the robotic arm status
-      const response = await roboticArmService.update(armId, {
-        status: newStatus as any
-      })
-
-      if (response.success) {
-        toast.success(
-          newStatus === 'MAINTENANCE' 
-            ? 'Robotic arm set to maintenance mode' 
-            : 'Robotic arm returned to online status'
-        )
-        
-        // Refresh the production line data to show updated status
-        await fetchProductionLine()
-      } else {
-        const errorMsg = Array.isArray(response.error?.message)
-          ? response.error.message.join(", ")
-          : response.error?.message || 'Failed to update status'
-        toast.error(errorMsg)
-      }
-    } catch (error) {
-      console.error('Error updating robotic arm status:', error)
-      toast.error('An unexpected error occurred while updating the status')
-    } finally {
-      setUpdatingArmId(null)
+  // Handle maintenance button click - open dialog to create maintenance record
+  const handleMaintenanceClick = (armId: string, currentStatus: string) => {
+    const arm = sortedArms.find(a => a.id === armId)
+    if (arm) {
+      setSelectedArmForMaintenance(arm)
+      setMaintenanceDialogOpen(true)
     }
-  }, [fetchProductionLine])
+  }
+
+  // Handle update maintenance button click - open dialog to update existing maintenance record
+  const handleUpdateMaintenanceClick = (armId: string) => {
+    const arm = sortedArms.find(a => a.id === armId)
+    if (arm) {
+      setSelectedArmForMaintenance(arm)
+      setUpdateMaintenanceDialogOpen(true)
+    }
+  }
 
   // Calculate metrics from real data
   const arms = sortedArms.length
@@ -486,34 +469,32 @@ export default function ProductionLineDetailPage() {
                         {arm ? (
                           /* Robotic Arm Card */
                           <Card 
-                            className="w-64 group relative overflow-hidden cursor-pointer hover:shadow-xl transition-all hover:-translate-y-2 bg-card/95 backdrop-blur border-2"
+                            className="w-72 h-[280px] group relative overflow-hidden cursor-pointer hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 bg-card border-2 hover:border-primary/50"
                           >
-                            <CardHeader className="pb-4 space-y-0">
-                              <div className="flex items-start justify-between">
-                                <div className="flex items-center gap-3">
-                                  <div className={`p-2 rounded-lg ${
-                                    arm.status === 'ONLINE' ? 'bg-green-500/10 text-green-500' :
-                                    arm.status === 'MAINTENANCE' ? 'bg-yellow-500/10 text-yellow-500' :
-                                    arm.status === 'ERROR' ? 'bg-red-500/10 text-red-500' :
-                                    'bg-gray-500/10 text-gray-500'
-                                  }`}>
-                                    <Cpu className="h-5 w-5" />
-                                  </div>
-                                  <div>
-                                    <p className="font-semibold text-sm">{arm.name}</p>
-                                    <p className="text-xs text-muted-foreground">Station {index + 1}</p>
-                                  </div>
+                            <CardHeader className="pb-3">
+                              <div className="flex items-center gap-3 mb-2">
+                                <div className={`p-2.5 rounded-xl ${
+                                  arm.status === 'ONLINE' ? 'bg-green-500/15 text-green-500 ring-2 ring-green-500/20' :
+                                  arm.status === 'MAINTENANCE' ? 'bg-yellow-500/15 text-yellow-500 ring-2 ring-yellow-500/20' :
+                                  arm.status === 'ERROR' ? 'bg-red-500/15 text-red-500 ring-2 ring-red-500/20' :
+                                  'bg-gray-500/15 text-gray-500 ring-2 ring-gray-500/20'
+                                }`}>
+                                  <Cpu className="h-5 w-5" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-bold text-base truncate">{arm.name}</p>
+                                  <p className="text-xs text-muted-foreground font-medium">Station {index + 1}</p>
                                 </div>
                               </div>
                             </CardHeader>
-                            <CardContent className="space-y-4">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-medium text-muted-foreground">Status</span>
+                            <CardContent className="space-y-3 pb-4">
+                              <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-muted/50">
+                                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Status</span>
                                 <Badge 
                                   variant={arm.status === 'ONLINE' ? 'default' : arm.status === 'ERROR' ? 'destructive' : 'secondary'}
-                                  className={`text-xs ${
-                                    arm.status === 'ONLINE' ? 'bg-green-500 hover:bg-green-600' :
-                                    arm.status === 'MAINTENANCE' ? 'bg-yellow-500 hover:bg-yellow-600' : ''
+                                  className={`text-xs font-semibold px-3 ${
+                                    arm.status === 'ONLINE' ? 'bg-green-500 hover:bg-green-600 text-white' :
+                                    arm.status === 'MAINTENANCE' ? 'bg-yellow-500 hover:bg-yellow-600 text-white' : ''
                                   }`}
                                 >
                                   {arm.status === 'ONLINE' ? 'Online' :
@@ -521,65 +502,70 @@ export default function ProductionLineDetailPage() {
                                    arm.status === 'MAINTENANCE' ? 'Maintenance' : 'Error'}
                                 </Badge>
                               </div>
-                              <Separator />
-                              <div className="space-y-2">
-                                <div className="flex justify-between text-xs">
-                                  <span className="text-muted-foreground">Model</span>
-                                  <span className="font-medium truncate ml-2">{arm.model}</span>
+                              <Separator className="my-3" />
+                              <div className="space-y-2.5">
+                                <div className="flex justify-between items-center text-sm py-1">
+                                  <span className="text-muted-foreground font-medium">Model</span>
+                                  <span className="font-semibold truncate ml-2 max-w-[140px]" title={arm.model}>{arm.model}</span>
                                 </div>
-                                <div className="flex justify-between text-xs">
-                                  <span className="text-muted-foreground">Location</span>
-                                  <span className="font-medium truncate ml-2">{arm.location}</span>
+                                <div className="flex justify-between items-center text-sm py-1">
+                                  <span className="text-muted-foreground font-medium">Location</span>
+                                  <span className="font-semibold truncate ml-2 max-w-[140px]" title={arm.location}>{arm.location}</span>
                                 </div>
-                                <div className="flex justify-between text-xs">
-                                  <span className="text-muted-foreground">Operational Hrs</span>
-                                  <span className="font-medium">{arm.operationalHours.toFixed(1)}h</span>
+                                <div className="flex justify-between items-center text-sm py-1">
+                                  <span className="text-muted-foreground font-medium">Operational</span>
+                                  <span className="font-semibold">{arm.operationalHours.toFixed(1)}h</span>
                                 </div>
                               </div>
                             </CardContent>
                             
                             {/* Hover Overlay with Action Buttons */}
-                            <div className="absolute inset-0 bg-background/95 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-3 p-4">
+                            <div className="absolute inset-0 bg-background/98 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col items-center justify-center gap-3 p-6">
                               <Button
-                                size="sm"
+                                size="default"
                                 variant="default"
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   router.push(`/dashboard/robotic-arms/${arm.id}`)
                                 }}
-                                className="gap-2"
+                                className="gap-2 w-full shadow-lg"
                               >
                                 <Eye className="h-4 w-4" />
-                                View
+                                View Details
                               </Button>
-                              <Button
-                                size="sm"
-                                variant={arm.status === 'MAINTENANCE' ? 'default' : 'outline'}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleMaintenanceClick(arm.id, arm.status)
-                                }}
-                                disabled={updatingArmId === arm.id}
-                                className="gap-2"
-                              >
-                                {updatingArmId === arm.id ? (
-                                  <>
-                                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                    Updating...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Wrench className="h-4 w-4" />
-                                    {arm.status === 'MAINTENANCE' ? 'End Maintenance' : 'Maintenance'}
-                                  </>
-                                )}
-                              </Button>
+                              {arm.status === 'MAINTENANCE' ? (
+                                <Button
+                                  size="default"
+                                  variant="outline"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleUpdateMaintenanceClick(arm.id)
+                                  }}
+                                  className="gap-2 w-full shadow-lg border-2 border-yellow-500 text-yellow-600 hover:bg-yellow-50 dark:hover:bg-yellow-950"
+                                >
+                                  <Wrench className="h-4 w-4" />
+                                  Update Maintenance
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="default"
+                                  variant="outline"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleMaintenanceClick(arm.id, arm.status)
+                                  }}
+                                  className="gap-2 w-full shadow-lg border-2"
+                                >
+                                  <Wrench className="h-4 w-4" />
+                                  Schedule Maintenance
+                                </Button>
+                              )}
                             </div>
                           </Card>
                         ) : (
                           /* Empty Station Placeholder */
-                          <Card className="w-64 border-dashed border-2 border-muted-foreground/25 bg-muted/20 hover:border-muted-foreground/40 hover:bg-muted/30 transition-all">
-                            <CardContent className="flex flex-col items-center justify-center h-[220px] p-8 space-y-4">
+                          <Card className="w-72 h-[280px] border-dashed border-2 border-muted-foreground/30 bg-muted/10 hover:border-muted-foreground/50 hover:bg-muted/20 transition-all duration-300">
+                            <CardContent className="flex flex-col items-center justify-center h-full p-8 space-y-4">
                               <div className="rounded-full bg-muted p-4">
                                 <Bot className="h-8 w-8 text-muted-foreground" />
                               </div>
@@ -697,6 +683,32 @@ export default function ProductionLineDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Maintenance Dialog */}
+      {selectedArmForMaintenance && (
+        <>
+          <CreateMaintenanceDialog
+            open={maintenanceDialogOpen}
+            onOpenChange={setMaintenanceDialogOpen}
+            roboticArmId={selectedArmForMaintenance.id}
+            roboticArmName={selectedArmForMaintenance.name}
+            roboticArmModel={selectedArmForMaintenance.model}
+            onSuccess={() => {
+              fetchProductionLine()
+              toast.success("Maintenance record created successfully")
+            }}
+          />
+          <UpdateMaintenanceDialog
+            open={updateMaintenanceDialogOpen}
+            onOpenChange={setUpdateMaintenanceDialogOpen}
+            roboticArmId={selectedArmForMaintenance.id}
+            roboticArmName={selectedArmForMaintenance.name}
+            onSuccess={() => {
+              fetchProductionLine()
+            }}
+          />
+        </>
+      )}
     </div>
   )
 }
