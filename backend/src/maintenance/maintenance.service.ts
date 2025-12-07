@@ -1,17 +1,24 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMaintenanceRecordDto } from './dto/create-maintenance-record.dto';
 import { UpdateMaintenanceRecordDto } from './dto/update-maintenance-record.dto';
 import { MaintenanceStatus, MaintenanceType } from '@prisma/client';
+import { ServiceNowService } from '../servicenow/servicenow.service';
 
 @Injectable()
 export class MaintenanceService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(MaintenanceService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private serviceNowService: ServiceNowService,
+  ) {}
 
   async create(createMaintenanceRecordDto: CreateMaintenanceRecordDto) {
     const { scheduledDate, startedAt, completedAt, dueDate, nextMaintenanceDate, ...rest } = createMaintenanceRecordDto;
 
-    return this.prisma.maintenanceRecord.create({
+    // Create the maintenance record first
+    const maintenanceRecord = await this.prisma.maintenanceRecord.create({
       data: {
         ...rest,
         scheduledDate: new Date(scheduledDate),
@@ -25,6 +32,45 @@ export class MaintenanceService {
         roboticArm: true,
       },
     });
+
+    // Create ServiceNow incident for non-planning maintenance
+    if (maintenanceRecord.priority !== 'LOW' && maintenanceRecord.status !== 'COMPLETED') {
+      try {
+        const incident = await this.serviceNowService.createIncident({
+          maintenanceActivityId: maintenanceRecord.activityId,
+          equipmentName: maintenanceRecord.equipmentName,
+          maintenanceType: maintenanceRecord.type,
+          priority: maintenanceRecord.priority,
+          description: maintenanceRecord.description,
+          technician: maintenanceRecord.technician || undefined,
+          roboticArmName: maintenanceRecord.roboticArm?.name,
+          servoMotorName: maintenanceRecord.servoMotor?.motorName,
+        });
+
+        // Update maintenance record with ServiceNow incident details
+        const updatedRecord = await this.prisma.maintenanceRecord.update({
+          where: { id: maintenanceRecord.id },
+          data: {
+            incidentNumber: incident.number,
+            incidentSysId: incident.sys_id,
+            incidentUrl: this.serviceNowService.buildIncidentUrl(incident.sys_id!),
+          },
+          include: {
+            servoMotor: true,
+            roboticArm: true,
+          },
+        });
+
+        this.logger.log(`Created ServiceNow incident ${incident.number} for maintenance ${maintenanceRecord.activityId}`);
+        return updatedRecord;
+      } catch (error) {
+        this.logger.error(`Failed to create ServiceNow incident for maintenance ${maintenanceRecord.activityId}`, error);
+        // Return the maintenance record even if ServiceNow creation fails
+        return maintenanceRecord;
+      }
+    }
+
+    return maintenanceRecord;
   }
 
   async findAll(filters?: {
@@ -105,11 +151,11 @@ export class MaintenanceService {
   }
 
   async update(id: string, updateMaintenanceRecordDto: UpdateMaintenanceRecordDto) {
-    await this.findOne(id); // Check if exists
+    const existingRecord = await this.findOne(id); // Check if exists
 
     const { scheduledDate, startedAt, completedAt, dueDate, nextMaintenanceDate, ...rest } = updateMaintenanceRecordDto;
 
-    return this.prisma.maintenanceRecord.update({
+    const updatedRecord = await this.prisma.maintenanceRecord.update({
       where: { id },
       data: {
         ...rest,
@@ -124,6 +170,53 @@ export class MaintenanceService {
         roboticArm: true,
       },
     });
+
+    // Update ServiceNow incident if it exists
+    if (existingRecord.incidentSysId) {
+      try {
+        const workNotes: string[] = [];
+
+        // Status changes
+        if (updateMaintenanceRecordDto.status && updateMaintenanceRecordDto.status !== existingRecord.status) {
+          workNotes.push(`Maintenance status changed from ${existingRecord.status} to ${updateMaintenanceRecordDto.status}`);
+          
+          // Map maintenance status to ServiceNow incident state
+          let incidentState: string | undefined;
+          if (updateMaintenanceRecordDto.status === 'COMPLETED') {
+            incidentState = '6'; // Resolved
+          } else if (updateMaintenanceRecordDto.status === 'CANCELLED') {
+            incidentState = '8'; // Canceled
+          } else if (updateMaintenanceRecordDto.status === 'ON_HOLD') {
+            incidentState = '3'; // On Hold
+          } else if (updateMaintenanceRecordDto.status === 'IN_PROGRESS') {
+            incidentState = '2'; // In Progress
+          }
+
+          if (incidentState) {
+            await this.serviceNowService.updateIncident({
+              sysId: existingRecord.incidentSysId,
+              state: incidentState,
+              work_notes: workNotes.join('\n'),
+              close_notes: updateMaintenanceRecordDto.status === 'COMPLETED' 
+                ? updateMaintenanceRecordDto.actionsTaken || 'Maintenance completed'
+                : undefined,
+            });
+            this.logger.log(`Updated ServiceNow incident ${existingRecord.incidentNumber} for maintenance ${existingRecord.activityId}`);
+          }
+        } else if (updateMaintenanceRecordDto.actionsTaken) {
+          // Add work notes if actions were taken
+          await this.serviceNowService.addWorkNotes(
+            existingRecord.incidentSysId,
+            `Actions taken: ${updateMaintenanceRecordDto.actionsTaken}`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(`Failed to update ServiceNow incident for maintenance ${existingRecord.activityId}`, error);
+        // Continue even if ServiceNow update fails
+      }
+    }
+
+    return updatedRecord;
   }
 
   async remove(id: string) {
@@ -478,5 +571,63 @@ export class MaintenanceService {
         newStatus: r.status,
       })),
     };
+  }
+
+  /**
+   * Manually create a ServiceNow incident for an existing maintenance record
+   */
+  async createIncidentForMaintenance(maintenanceId: string) {
+    const maintenanceRecord = await this.findOne(maintenanceId);
+
+    if (maintenanceRecord.incidentSysId) {
+      throw new BadRequestException('ServiceNow incident already exists for this maintenance record');
+    }
+
+    try {
+      const incident = await this.serviceNowService.createIncident({
+        maintenanceActivityId: maintenanceRecord.activityId,
+        equipmentName: maintenanceRecord.equipmentName,
+        maintenanceType: maintenanceRecord.type,
+        priority: maintenanceRecord.priority,
+        description: maintenanceRecord.description,
+        technician: maintenanceRecord.technician || undefined,
+        roboticArmName: maintenanceRecord.roboticArm?.name,
+        servoMotorName: maintenanceRecord.servoMotor?.motorName,
+      });
+
+      return this.prisma.maintenanceRecord.update({
+        where: { id: maintenanceId },
+        data: {
+          incidentNumber: incident.number,
+          incidentSysId: incident.sys_id,
+          incidentUrl: this.serviceNowService.buildIncidentUrl(incident.sys_id!),
+        },
+        include: {
+          servoMotor: true,
+          roboticArm: true,
+        },
+      });
+    } catch (error) {
+      this.logger.error(`Failed to create ServiceNow incident for maintenance ${maintenanceRecord.activityId}`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get ServiceNow incident details for a maintenance record
+   */
+  async getIncidentDetails(maintenanceId: string) {
+    const maintenanceRecord = await this.findOne(maintenanceId);
+
+    if (!maintenanceRecord.incidentSysId) {
+      throw new NotFoundException('No ServiceNow incident associated with this maintenance record');
+    }
+
+    try {
+      return await this.serviceNowService.getIncident(maintenanceRecord.incidentSysId);
+    } catch (error) {
+      this.logger.error(`Failed to get ServiceNow incident details for maintenance ${maintenanceRecord.activityId}`, error);
+      throw error;
+    }
   }
 }

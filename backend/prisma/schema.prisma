@@ -231,6 +231,11 @@ model MaintenanceRecord {
   checklistCompleted    Boolean             @default(false)
   documentationUrl      String?             // Link to maintenance report/photos
   
+  // ServiceNow integration
+  incidentNumber        String?             // ServiceNow incident number (e.g., INC0010001)
+  incidentSysId         String?             // ServiceNow incident sys_id for API operations
+  incidentUrl           String?             // Direct link to ServiceNow incident
+  
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
 

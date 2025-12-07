@@ -103,6 +103,16 @@ export class MaintenanceController {
     return this.maintenanceService.updateOverdueRecords();
   }
 
+  @Post(':id/create-incident')
+  createIncident(@Param('id') id: string) {
+    return this.maintenanceService.createIncidentForMaintenance(id);
+  }
+
+  @Get(':id/incident')
+  getIncident(@Param('id') id: string) {
+    return this.maintenanceService.getIncidentDetails(id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.maintenanceService.findOne(id);
