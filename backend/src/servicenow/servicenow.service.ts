@@ -23,7 +23,7 @@ export interface ServiceNowIncident {
   contact_type?: string;
   work_notes?: string;
   close_notes?: string;
-  resolution_code?: string; // Required when state = 6 (Resolved) or 7 (Closed)
+  close_code?: string; // ServiceNow uses close_code, not resolution_code - Required when state = 6 (Resolved) or 7 (Closed)
   u_maintenance_activity_id?: string; // Custom field to link back to maintenance record
 }
 
@@ -43,7 +43,7 @@ export interface UpdateIncidentDto {
   state?: string;
   work_notes?: string;
   close_notes?: string;
-  resolution_code?: string;
+  close_code?: string; // ServiceNow field name
 }
 
 @Injectable()
@@ -146,14 +146,14 @@ export class ServiceNowService {
       if (data.work_notes) updateData.work_notes = data.work_notes;
       if (data.close_notes) updateData.close_notes = data.close_notes;
       
-      // ServiceNow requires resolution_code when transitioning to Resolved (6) or Closed (7)
+      // ServiceNow requires close_code when transitioning to Resolved (6) or Closed (7)
       if (data.state === '6' || data.state === '7') {
-        if (!data.resolution_code) {
-          updateData.resolution_code = 'Solved (Permanently)'; // Default resolution code
-        } else {
-          updateData.resolution_code = data.resolution_code;
-        }
+        // Default close_code if not provided - using ServiceNow standard value
+        updateData.close_code = data.close_code || 'Solved (Permanently)';
+        this.logger.debug(`Adding close_code for state ${data.state}: ${updateData.close_code}`);
       }
+      
+      this.logger.debug(`Updating incident ${data.sysId} with data: ${JSON.stringify(updateData)}`);
 
       const { data: response } = await firstValueFrom(
         this.httpService

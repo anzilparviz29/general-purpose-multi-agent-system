@@ -1,0 +1,23 @@
+### Check ServiceNow Resolution Codes
+# This will help us find valid resolution codes
+
+### Get incident table schema to see resolution_code field options
+GET https://dev305852.service-now.com/api/now/table/sys_dictionary?sysparm_query=name=incident^element=close_code
+Authorization: Basic admin:ZO$+5Nik9rdM
+Accept: application/json
+
+###
+
+### Get choice list for resolution codes (close_code field in incident table)
+GET https://dev305852.service-now.com/api/now/table/sys_choice?sysparm_query=name=incident^element=close_code^inactive=false
+Authorization: Basic admin:ZO$+5Nik9rdM
+Accept: application/json
+
+###
+
+### Alternative: Check existing incidents to see what resolution codes are used
+GET https://dev305852.service-now.com/api/now/table/incident?sysparm_query=state=6^ORstate=7&sysparm_fields=number,close_code&sysparm_limit=10
+Authorization: Basic admin:ZO$+5Nik9rdM
+Accept: application/json
+
+###
