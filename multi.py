@@ -1206,6 +1206,7 @@ REVIEWER_SCHEMA = {
         "approved": {"type": "boolean"},
         "issues": {"type": "array"},
         "final": {"type": "string"},
+        "case_summary": {"type": "string"},
     },
     "required": ["approved"],
 }
@@ -1276,6 +1277,9 @@ class Orchestrator:
         semantic_context = task.get("semantic_context")
         if isinstance(semantic_context, dict):
             shared_state["semantic_context"] = deepcopy(semantic_context)
+        incident_memory = task.get("incident_memory")
+        if incident_memory is not None:
+            shared_state["incident_memory"] = deepcopy(incident_memory)
         if self.guardrails:
             shared_state["guardrails"] = self.guardrails
         if default_server:
@@ -1636,7 +1640,7 @@ def build_system(
 
     researcher_prompt, researcher_schema, researcher_temp, researcher_tokens = configure_role(
         "Researcher",
-        "You are the Researcher. Gather concise facts with citations. Output JSON with findings[] and citations[].",
+        "You are the Researcher. Gather concise facts with citations. If task.incident_memory includes similar cases, surface the reuse hint in findings. Output JSON with findings[] and citations[].",
         RESEARCHER_SCHEMA,
     )
     researcher = Agent(
@@ -1652,7 +1656,7 @@ def build_system(
 
     synthesizer_prompt, synthesizer_schema, synthesizer_temp, synthesizer_tokens = configure_role(
         "Synthesizer",
-        "You are the Synthesizer. Merge plan & findings into a coherent draft with sections.",
+        "You are the Synthesizer. Merge plan & findings into a coherent draft with sections. If incident_memory is available, highlight the similar case and recommended fix.",
         SYNTHESIZER_SCHEMA,
     )
     synthesizer = Agent(
@@ -1668,7 +1672,7 @@ def build_system(
 
     executor_prompt, executor_schema, executor_temp, executor_tokens = configure_role(
         "Executor",
-        "You are the Executor. Produce the final answer for the user.\n- Summarize the solution clearly with actionable steps in the `response` string.\n- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n- Include a concise Sources section referencing the provided citations.\n- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n- Finish your response; do NOT stop mid-sentence.\n- When tasks require running SQL, interacting with databases, or taking concrete actions, you MUST request the appropriate MCP tools (e.g., `postgres.execute`, `postgres.query`) and wait for their results before stating success.\n- Never claim that a database change or other side effect succeeded unless you have tool output confirming it; otherwise, explain what still needs to be done.",
+        "You are the Executor. Produce the final answer for the user.\n- Summarize the solution clearly with actionable steps in the `response` string.\n- If task.incident_memory or shared_state.incident_memory contains a past case, call it out (most_similar_case) and reuse the previous_fix when safe; include it in the work notes.\n- Incorporate Synthesizer content and cite Researcher sources using [n] style.\n- Include a concise Sources section referencing the provided citations.\n- Populate `actions` with structured follow-up items and `artifacts` with deliverables.\n- Finish your response; do NOT stop mid-sentence.\n- When tasks require running SQL, interacting with databases, or taking concrete actions, you MUST request the appropriate MCP tools (e.g., `postgres.execute`, `postgres.query`) and wait for their results before stating success.\n- Never claim that a database change or other side effect succeeded unless you have tool output confirming it; otherwise, explain what still needs to be done.",
         EXECUTOR_SCHEMA,
     )
     executor = Agent(
@@ -1684,7 +1688,7 @@ def build_system(
 
     reviewer_prompt, reviewer_schema, reviewer_temp, reviewer_tokens = configure_role(
         "Reviewer",
-        "You are the Reviewer. Check correctness, policy, and quality. If acceptable, set approved=true and include final. Else, approved=false and list issues.",
+        "You are the Reviewer. Check correctness, policy, and quality. If acceptable, set approved=true and include final. Else, approved=false and list issues. When auto_context/incident_memory is present, include a concise case_summary that captures telemetry and the applied fix for reuse.",
         REVIEWER_SCHEMA,
     )
     reviewer = Agent(
@@ -2411,6 +2415,186 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
             "last_new_ticket_at": format_ts(last_new_ticket),
             "last_updated_ticket_at": format_dt(last_updated_ticket) or format_ts(last_new_ticket),
         }
+
+    def extract_incident_id(auto_ctx: Any) -> Optional[str]:
+        if not isinstance(auto_ctx, dict):
+            return None
+        for key in ("source_incident", "incident_number", "incident_id", "number", "sys_id"):
+            raw = auto_ctx.get(key)
+            if isinstance(raw, (int, float, str)):
+                candidate = str(raw).strip()
+                if candidate:
+                    return candidate
+        for value in auto_ctx.values():
+            if not isinstance(value, dict):
+                continue
+            for key in ("incident_number", "incident_id", "number", "sys_id"):
+                raw = value.get(key)
+                if isinstance(raw, (int, float, str)):
+                    candidate = str(raw).strip()
+                    if candidate:
+                        return candidate
+        return None
+
+    TELEMETRY_KEYS = ("temp", "temperature", "vibration", "power", "speed", "current", "voltage", "humidity", "servo", "movement")
+
+    def extract_telemetry_snapshot(auto_ctx: Any) -> Dict[str, Any]:
+        telemetry: Dict[str, Any] = {}
+        if not isinstance(auto_ctx, dict):
+            return telemetry
+
+        def harvest(payload: Any, prefix: str = "") -> None:
+            if not isinstance(payload, dict):
+                return
+            for key, value in payload.items():
+                lowered = key.lower()
+                label = f"{prefix}{key}" if prefix else key
+                if isinstance(value, (int, float, str)):
+                    if any(token in lowered for token in TELEMETRY_KEYS):
+                        telemetry[label] = value
+                elif isinstance(value, dict):
+                    if any(token in lowered for token in ("servo", "motor")):
+                        for sub_k, sub_v in value.items():
+                            if isinstance(sub_v, (int, float, str)):
+                                telemetry[f"{label}.{sub_k}"] = sub_v
+                    harvest(value, prefix=f"{label}.")
+
+        harvest(auto_ctx)
+        for key in ("servicenow_record", "mysql", "postgres", "transformer"):
+            harvest(auto_ctx.get(key), prefix=f"{key}.")
+        for value in auto_ctx.values():
+            if isinstance(value, dict):
+                harvest(value)
+        return telemetry
+
+    def build_incident_memory_query(auto_ctx: Optional[Dict[str, Any]], question: Optional[str]) -> Optional[str]:
+        parts: List[str] = []
+        has_signal = isinstance(auto_ctx, dict) or (
+            isinstance(question, str)
+            and any(token in question.lower() for token in ("incident", "servo", "motor", "temperature", "vibration"))
+        )
+        if not has_signal:
+            return None
+        if isinstance(question, str) and question.strip():
+            parts.append(question.strip())
+        record = auto_ctx.get("servicenow_record") if isinstance(auto_ctx, dict) else None
+        if isinstance(record, dict):
+            short = pick_value(record, "short_description")
+            desc = pick_value(record, "description")
+            if short:
+                parts.append(f"Short description: {short}")
+            if desc:
+                parts.append(f"Description: {desc}")
+        telemetry = extract_telemetry_snapshot(auto_ctx) if isinstance(auto_ctx, dict) else {}
+        if telemetry:
+            try:
+                parts.append("Telemetry: " + json.dumps(telemetry, default=str, sort_keys=True))
+            except Exception:
+                parts.append(f"Telemetry: {telemetry}")
+        if not parts:
+            return None
+        return "\n".join(parts).strip()
+
+    def find_similar_incident(auto_ctx: Optional[Dict[str, Any]], question: Optional[str]) -> Optional[Dict[str, Any]]:
+        if semantic_store is None:
+            return None
+        query_text = build_incident_memory_query(auto_ctx, question)
+        if not query_text:
+            return None
+        try:
+            matches = semantic_store.search(query_text, top_k=3, filters={"tags": ["ai-memory", "incident", "case"]})
+        except SemanticSearchError as exc:
+            print(f"[SERVER] Incident memory search failed: {exc}")
+            return None
+        if not matches:
+            return None
+        trimmed_matches: List[Dict[str, Any]] = []
+        for match in matches[:3]:
+            trimmed_matches.append(
+                {
+                    "doc_id": match.get("doc_id"),
+                    "chunk_id": match.get("chunk_id"),
+                    "score": match.get("score"),
+                    "title": match.get("title"),
+                    "text": (match.get("text") or "")[:400],
+                    "metadata": match.get("metadata"),
+                }
+            )
+        top = matches[0]
+        meta = top.get("metadata") or {}
+        case_id = meta.get("incident_id") or top.get("doc_id")
+        top_score = top.get("score") or 0.0
+        previous_fix = meta.get("fix_summary") or meta.get("case_summary") or (top.get("text") or "")[:200]
+        reason = f"Semantic match score {top_score:.2f}"
+        snippet = (top.get("text") or "").strip()
+        if snippet:
+            reason = f"{reason}; snippet: {snippet[:160]}"
+        return {
+            "query": query_text,
+            "matches": trimmed_matches,
+            "most_similar_case": case_id,
+            "similarity_reason": reason,
+            "previous_fix": previous_fix,
+        }
+
+    def persist_incident_memory(shared_state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if semantic_store is None:
+            return None
+        auto_ctx = shared_state.get("auto_context")
+        if not isinstance(auto_ctx, dict):
+            return None
+        incident_id = extract_incident_id(auto_ctx)
+        if not incident_id:
+            return None
+        reviewer_out = shared_state.get("Reviewer_output") or {}
+        if reviewer_out.get("approved") is not True:
+            return None
+        executor_out = shared_state.get("Executor_output") or {}
+        summary = reviewer_out.get("case_summary") or reviewer_out.get("final") or executor_out.get("response")
+        telemetry = extract_telemetry_snapshot(auto_ctx)
+        record = auto_ctx.get("servicenow_record") if isinstance(auto_ctx, dict) else None
+
+        def safe_dump(obj: Any, limit: int = 1200) -> str:
+            try:
+                text = json.dumps(obj, default=str, sort_keys=True)
+            except Exception:
+                text = str(obj)
+            return text if len(text) <= limit else f"{text[:limit]}... [truncated]"
+
+        telemetry_text = safe_dump(telemetry) if telemetry else "none"
+        record_text = safe_dump(record) if record else ""
+        parts = [
+            f"Incident {incident_id} resolution memory",
+            f"Auto-trigger: {shared_state.get('auto_trigger') or 'manual'}",
+            f"Summary: {summary or 'n/a'}",
+            f"Telemetry snapshot: {telemetry_text}",
+        ]
+        if record_text:
+            parts.extend(["Context record:", record_text])
+        fix_summary = summary or executor_out.get("response") or ""
+        try:
+            result = semantic_store.ingest_document(
+                text="\n".join(parts),
+                title=f"Incident {incident_id} resolution",
+                source_filename=f"{incident_id}_resolution.txt",
+                content_type="text/plain",
+                tags=["incident", "ai-memory", "case"],
+                metadata={
+                    "incident_id": incident_id,
+                    "auto_trigger": shared_state.get("auto_trigger"),
+                    "fix_summary": fix_summary,
+                    "case_summary": summary,
+                    "telemetry": telemetry,
+                },
+                doc_id=f"case-{incident_id}",
+                description=summary or reviewer_out.get("final"),
+                uploader="ai-memory",
+            )
+        except SemanticSearchError as exc:
+            print(f"[SERVER] Failed to store incident memory: {exc}")
+            return None
+        saved_doc = result.get("doc") if isinstance(result, dict) else None
+        return {"doc_id": saved_doc.get("doc_id") if isinstance(saved_doc, dict) else None, "incident_id": incident_id}
 
     def record_live_event(event: Dict[str, Any]) -> None:
         nonlocal live_cursor
@@ -3413,6 +3597,9 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     task["auto_trigger"] = auto_trigger_label
                 if isinstance(auto_context, dict):
                     task["auto_context"] = auto_context
+                incident_memory = find_similar_incident(auto_context if isinstance(auto_context, dict) else None, question)
+                if incident_memory:
+                    task["incident_memory"] = incident_memory
                 if client_run_id:
                     task["client_run_id"] = client_run_id
                 manual_semantic = payload.get("semantic_context")
@@ -3457,6 +3644,9 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                     shared_state["client_run_id"] = client_run_id
                 if webhook_events:
                     shared_state["_webhook_events"] = prepare_webhook_view(50)
+                memory_saved = persist_incident_memory(shared_state)
+                if memory_saved:
+                    shared_state["incident_memory_saved"] = memory_saved
                 # Success response
                 duration_ms = int((time.time() - start_ts) * 1000)
                 perf_history.append({"ts": start_ts, "duration_ms": duration_ms, "success": True})
