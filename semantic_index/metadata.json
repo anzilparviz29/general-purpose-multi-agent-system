@@ -30,6 +30,70 @@
       "uploader": null,
       "bytes": 1468,
       "metadata": {}
+    },
+    {
+      "doc_id": "case-SIM-125762",
+      "title": "Incident SIM-125762 resolution",
+      "source_filename": "SIM-125762_resolution.txt",
+      "content_type": "text/plain",
+      "tags": [
+        "incident",
+        "ai-memory",
+        "case"
+      ],
+      "chunk_count": 2,
+      "created_at": 1765125924.553463,
+      "last_updated": 1765125924.553463,
+      "summary": "Incident SIM-125762 resolution memory\nAuto-trigger: servicenow_mysql\nSummary: Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.\nTelemetry snapshot: {\"servicenow_record.u_movement\": 0, \"s...",
+      "description": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+      "uploader": "ai-memory",
+      "bytes": null,
+      "metadata": {
+        "incident_id": "SIM-125762",
+        "auto_trigger": "servicenow_mysql",
+        "fix_summary": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+        "case_summary": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+        "telemetry": {
+          "servicenow_record.u_temperature_c": 90,
+          "servicenow_record.u_vibration": 9.2,
+          "servicenow_record.u_movement": 0,
+          "u_temperature_c": 90,
+          "u_vibration": 9.2,
+          "u_movement": 0
+        }
+      }
+    },
+    {
+      "doc_id": "case-SIM-125990",
+      "title": "Incident SIM-125990 resolution",
+      "source_filename": "SIM-125990_resolution.txt",
+      "content_type": "text/plain",
+      "tags": [
+        "incident",
+        "ai-memory",
+        "case"
+      ],
+      "chunk_count": 2,
+      "created_at": 1765126064.695173,
+      "last_updated": 1765126064.695173,
+      "summary": "Incident SIM-125990 resolution memory\nAuto-trigger: servicenow_mysql\nSummary: ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.\nTelem...",
+      "description": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+      "uploader": "ai-memory",
+      "bytes": null,
+      "metadata": {
+        "incident_id": "SIM-125990",
+        "auto_trigger": "servicenow_mysql",
+        "fix_summary": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+        "case_summary": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+        "telemetry": {
+          "servicenow_record.u_temperature_c": 90,
+          "servicenow_record.u_vibration": 9.2,
+          "servicenow_record.u_movement": 0,
+          "u_temperature_c": 90,
+          "u_vibration": 9.2,
+          "u_movement": 0
+        }
+      }
     }
   ],
   "chunks": [
@@ -98,6 +162,102 @@
       "metadata": {},
       "chars": 444,
       "tokens": 111
+    },
+    {
+      "chunk_id": "40f03a3b9c804c40951bec1ac6dd72a6",
+      "doc_id": "case-SIM-125762",
+      "chunk_index": 0,
+      "text": "Incident SIM-125762 resolution memory\nAuto-trigger: servicenow_mysql\nSummary: Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.\nTelemetry snapshot: {\"servicenow_record.u_movement\": 0, \"servicenow_record.u_temperature_c\": 90, \"servicenow_record.u_vibration\": 9.2, \"u_movement\": 0, \"u_temperature_c\": 90, \"u_vibration\": 9.2}\nContext record:\n{\"category\": \"predictive_maintenance\", \"description\": \"Motor-01 thermal derate; throttle servo1 and adjust servo2\\n\\nPrediction: Auto-throttle per desk-procedures; update servo1 id=1, compensate servo2 id=2\\n\\nTelemetry: Temperature: 90 C | Vibration: 9.2 | Movement: stalled\\n\\nLogs:\\n[telemetry] temp=90C vibration=9.2mm/s movement=stalled\\n[anomaly] heat rising; similar to last week's failure\\n[safety] auto-throttle before shutdown\\n\\nSQL action requested: mysql update servo_settings set speed per desk-procedures; throttle id=1 to the computed band, boost id=2 if safe, verify both rows.\", \"number\": \"SIM-125762\", \"short",
+      "vector_id": 2174743505963867589,
+      "created_at": 1765125924.553463,
+      "metadata": {
+        "incident_id": "SIM-125762",
+        "auto_trigger": "servicenow_mysql",
+        "fix_summary": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+        "case_summary": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+        "telemetry": {
+          "servicenow_record.u_temperature_c": 90,
+          "servicenow_record.u_vibration": 9.2,
+          "servicenow_record.u_movement": 0,
+          "u_temperature_c": 90,
+          "u_vibration": 9.2,
+          "u_movement": 0
+        }
+      },
+      "chars": 1200,
+      "tokens": 300
+    },
+    {
+      "chunk_id": "b97957b8e5a84960bb534db04b0a3f1b",
+      "doc_id": "case-SIM-125762",
+      "chunk_index": 1,
+      "text": "shutdown\\n\\nSQL action requested: mysql update servo_settings set speed per desk-procedures; throttle id=1 to the computed band, boost id=2 if safe, verify both rows.\", \"number\": \"SIM-125762\", \"short_description\": \"Motor-01 predictive issue\", \"u_movement\": 0, \"u_prediction\": \"Auto-throttle per desk-procedures; update servo1 id=1, compensate servo2 id=2\", \"u_system_id\": \"Motor-01\", \"u_temperature_c\": 90, \"u_vibration\": 9.2}",
+      "vector_id": 1995404209508182012,
+      "created_at": 1765125924.553463,
+      "metadata": {
+        "incident_id": "SIM-125762",
+        "auto_trigger": "servicenow_mysql",
+        "fix_summary": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+        "case_summary": "Incident SIM-125762 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the row with id=1 was confirmed to exist. The temperature of 90°C necessitated setting the speed to 40. The update was executed and verified successfully.",
+        "telemetry": {
+          "servicenow_record.u_temperature_c": 90,
+          "servicenow_record.u_vibration": 9.2,
+          "servicenow_record.u_movement": 0,
+          "u_temperature_c": 90,
+          "u_vibration": 9.2,
+          "u_movement": 0
+        }
+      },
+      "chars": 426,
+      "tokens": 106
+    },
+    {
+      "chunk_id": "091dd59e7e4a49798e85b82be7cf9a7a",
+      "doc_id": "case-SIM-125990",
+      "chunk_index": 0,
+      "text": "Incident SIM-125990 resolution memory\nAuto-trigger: servicenow_mysql\nSummary: ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.\nTelemetry snapshot: {\"servicenow_record.u_movement\": 0, \"servicenow_record.u_temperature_c\": 90, \"servicenow_record.u_vibration\": 9.2, \"u_movement\": 0, \"u_temperature_c\": 90, \"u_vibration\": 9.2}\nContext record:\n{\"category\": \"predictive_maintenance\", \"description\": \"Motor-01 thermal derate; throttle servo1 and adjust servo2\\n\\nPrediction: Auto-throttle per desk-procedures; update servo1 id=1, compensate servo2 id=2\\n\\nTelemetry: Temperature: 90 C | Vibration: 9.2 | Movement: stalled\\n\\nLogs:\\n[telemetry] temp=90C vibration=9.2mm/s movement=stalled\\n[anomaly] heat rising; similar to last week's failure\\n[safety] auto-throttle before shutdown\\n\\nSQL action requested: mysql update servo_settings set speed per desk-procedures; throttle id=1 to the computed band, boost id=2 if saf",
+      "vector_id": 457697720487311073,
+      "created_at": 1765126064.695173,
+      "metadata": {
+        "incident_id": "SIM-125990",
+        "auto_trigger": "servicenow_mysql",
+        "fix_summary": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+        "case_summary": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+        "telemetry": {
+          "servicenow_record.u_temperature_c": 90,
+          "servicenow_record.u_vibration": 9.2,
+          "servicenow_record.u_movement": 0,
+          "u_temperature_c": 90,
+          "u_vibration": 9.2,
+          "u_movement": 0
+        }
+      },
+      "chars": 1200,
+      "tokens": 300
+    },
+    {
+      "chunk_id": "76c0108c706b431cbdd3ec7c749f4450",
+      "doc_id": "case-SIM-125990",
+      "chunk_index": 1,
+      "text": "to last week's failure\\n[safety] auto-throttle before shutdown\\n\\nSQL action requested: mysql update servo_settings set speed per desk-procedures; throttle id=1 to the computed band, boost id=2 if safe, verify both rows.\", \"number\": \"SIM-125990\", \"short_description\": \"Motor-01 predictive issue\", \"u_movement\": 0, \"u_prediction\": \"Auto-throttle per desk-procedures; update servo1 id=1, compensate servo2 id=2\", \"u_system_id\": \"Motor-01\", \"u_temperature_c\": 90, \"u_vibration\": 9.2}",
+      "vector_id": 53083153495079145,
+      "created_at": 1765126064.695173,
+      "metadata": {
+        "incident_id": "SIM-125990",
+        "auto_trigger": "servicenow_mysql",
+        "fix_summary": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+        "case_summary": "ServiceNow incident SIM-125990 required an update to the 'servo_settings' table in the 'multi' database. The table schema was verified, and the rows with id=1 and id=2 were updated and confirmed. The temperature of 90°C necessitated setting the speed to 80 for servo1 and 4 for servo2. The update was executed and verified successfully.",
+        "telemetry": {
+          "servicenow_record.u_temperature_c": 90,
+          "servicenow_record.u_vibration": 9.2,
+          "servicenow_record.u_movement": 0,
+          "u_temperature_c": 90,
+          "u_vibration": 9.2,
+          "u_movement": 0
+        }
+      },
+      "chars": 480,
+      "tokens": 120
     }
   ]
 }
