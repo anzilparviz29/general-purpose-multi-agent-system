@@ -3414,6 +3414,31 @@ def run_server(host: str, port: int, default_mock: bool, config_path: Optional[s
                         return
                     self._send(200, {"success": True, "doc": updated})
                     return
+                if self.path == "/knowledge/delete":
+                    if not self._require_admin():
+                        return
+                    store = require_semantic_store()
+                    if store is None:
+                        self._send(503, {"success": False, "error": "Semantic store unavailable."})
+                        return
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length else b"{}"
+                    try:
+                        payload = json.loads(raw.decode("utf-8") or "{}")
+                    except json.JSONDecodeError:
+                        self._send(400, {"success": False, "error": "Invalid JSON payload"})
+                        return
+                    doc_id = (payload.get("doc_id") or "").strip()
+                    if not doc_id:
+                        self._send(400, {"success": False, "error": "doc_id is required"})
+                        return
+                    try:
+                        store.delete_document(doc_id)
+                    except SemanticSearchError as exc:
+                        self._send(400, {"success": False, "error": str(exc)})
+                        return
+                    self._send(200, {"success": True, "doc_id": doc_id})
+                    return
                 if self.path == "/hooks/servicenow":
                     length = int(self.headers.get("Content-Length", "0"))
                     raw = self.rfile.read(length) if length else b"{}"

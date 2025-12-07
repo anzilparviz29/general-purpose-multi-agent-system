@@ -323,6 +323,26 @@ class SemanticStore:
         doc = self._docs.get(doc_id)
         return vars(doc) if doc else None
 
+    def delete_document(self, doc_id: str) -> None:
+        if not doc_id:
+            raise SemanticSearchError("doc_id is required.")
+        with self._lock:
+            if doc_id not in self._docs:
+                raise SemanticSearchError("Document not found.")
+            target_chunks = [chunk for chunk in self._chunks if chunk.get("doc_id") == doc_id]
+            if self._index and target_chunks:
+                ids = np.array([chunk["vector_id"] for chunk in target_chunks], dtype="int64")
+                try:
+                    self._index.remove_ids(ids)
+                except Exception:
+                    # Best effort; continue cleanup
+                    pass
+            self._chunks = [chunk for chunk in self._chunks if chunk.get("doc_id") != doc_id]
+            for chunk in target_chunks:
+                self._id_lookup.pop(int(chunk.get("vector_id")), None)
+            self._docs.pop(doc_id, None)
+            self._persist()
+
     def ingest_document(
         self,
         *,
