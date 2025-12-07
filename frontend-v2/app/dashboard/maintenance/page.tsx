@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { maintenanceService } from "@/lib/api/maintenance.service"
+import { MaintenanceDetailsDialog } from "./components/maintenance-details-dialog"
 import {
   MaintenanceRecord,
   MaintenanceSummary,
@@ -41,6 +42,8 @@ export default function MaintenancePage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
+  const [detailsDialogOpen, setDetailsDialogOpen] = useState(false)
+  const [selectedArm, setSelectedArm] = useState<{ id: string; name: string } | null>(null)
 
   useEffect(() => {
     fetchMaintenanceData()
@@ -62,6 +65,14 @@ export default function MaintenancePage() {
       
       // Import robotic arm service
       const { roboticArmService } = await import("@/lib/api/robotic-arm.service")
+      
+      // Update overdue records first
+      try {
+        await maintenanceService.updateOverdueRecords()
+      } catch (error) {
+        console.error("Failed to update overdue records:", error)
+        // Continue with data fetch even if overdue update fails
+      }
       
       // Fetch all data in parallel
       const [activities, upcoming, summaryData, armsResponse] = await Promise.all([
@@ -346,7 +357,14 @@ export default function MaintenancePage() {
           <CardContent>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {roboticArmsInMaintenance.map((arm) => (
-                <Card key={arm.id} className="border-yellow-200 bg-yellow-50/50 dark:border-yellow-800 dark:bg-yellow-950/20">
+                <Card 
+                  key={arm.id} 
+                  className="border-yellow-200 bg-yellow-50/50 dark:border-yellow-800 dark:bg-yellow-950/20 cursor-pointer hover:shadow-lg transition-shadow duration-200"
+                  onClick={() => {
+                    setSelectedArm({ id: arm.id, name: arm.name })
+                    setDetailsDialogOpen(true)
+                  }}
+                >
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
                       <Badge variant="default" className="bg-yellow-500 hover:bg-yellow-600">
@@ -515,6 +533,16 @@ export default function MaintenancePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Maintenance Details Dialog */}
+      {selectedArm && (
+        <MaintenanceDetailsDialog
+          open={detailsDialogOpen}
+          onOpenChange={setDetailsDialogOpen}
+          roboticArmId={selectedArm.id}
+          roboticArmName={selectedArm.name}
+        />
+      )}
     </div>
   )
 }

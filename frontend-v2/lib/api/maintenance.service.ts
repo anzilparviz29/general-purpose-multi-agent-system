@@ -209,4 +209,18 @@ export const maintenanceService = {
     }
     return response.json();
   },
+
+  /**
+   * Update overdue maintenance records
+   * Automatically updates status to OVERDUE for records past their due date
+   */
+  async updateOverdueRecords(): Promise<{ updated: number; records: any[] }> {
+    const response = await fetch(`${API_BASE_URL}/maintenance/update-overdue`, {
+      method: 'POST',
+    });
+    if (!response.ok) {
+      throw new Error('Failed to update overdue records');
+    }
+    return response.json();
+  },
 };

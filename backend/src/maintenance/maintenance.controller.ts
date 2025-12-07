@@ -98,6 +98,11 @@ export class MaintenanceController {
     return this.maintenanceService.calculateAvailability(id, 'arm');
   }
 
+  @Post('update-overdue')
+  updateOverdueRecords() {
+    return this.maintenanceService.updateOverdueRecords();
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.maintenanceService.findOne(id);

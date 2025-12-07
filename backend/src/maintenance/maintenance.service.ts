@@ -428,4 +428,55 @@ export class MaintenanceService {
       avgDowntime: Math.round(summary.avgDowntime * 100) / 100,
     };
   }
+
+  /**
+   * Update overdue maintenance records
+   * Checks all SCHEDULED and IN_PROGRESS records with due dates in the past
+   * and updates their status to OVERDUE
+   */
+  async updateOverdueRecords() {
+    const now = new Date();
+    
+    // Find all records that are overdue but not marked as such
+    const overdueRecords = await this.prisma.maintenanceRecord.findMany({
+      where: {
+        status: {
+          in: [MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS],
+        },
+        dueDate: {
+          not: null,
+          lt: now,
+        },
+      },
+    });
+
+    if (overdueRecords.length === 0) {
+      return {
+        updated: 0,
+        records: [],
+      };
+    }
+
+    // Update all overdue records in a transaction
+    const updatePromises = overdueRecords.map(record =>
+      this.prisma.maintenanceRecord.update({
+        where: { id: record.id },
+        data: { status: MaintenanceStatus.OVERDUE },
+      })
+    );
+
+    const updatedRecords = await Promise.all(updatePromises);
+
+    return {
+      updated: updatedRecords.length,
+      records: updatedRecords.map(r => ({
+        id: r.id,
+        activityId: r.activityId,
+        equipmentName: r.equipmentName,
+        dueDate: r.dueDate,
+        previousStatus: overdueRecords.find(or => or.id === r.id)?.status,
+        newStatus: r.status,
+      })),
+    };
+  }
 }

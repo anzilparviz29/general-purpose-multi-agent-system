@@ -5,12 +5,14 @@ import { useForm } from "react-hook-form"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { maintenanceService } from "@/lib/api/maintenance.service"
 import { MaintenanceStatus, MaintenanceRecord } from "@/lib/types/maintenance"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
+import { CheckCircle } from "lucide-react"
 
 interface UpdateMaintenanceDialogProps {
   open: boolean
@@ -25,6 +27,16 @@ interface UpdateMaintenanceFormData {
   notes: string
   actionsTaken: string
   rootCause: string
+  downtimeHours: number
+  technician: string
+  partsReplaced: string
+  laborCost: number
+  partsCost: number
+  totalCost: number
+  timeToRepairHours: number
+  nextMaintenanceDate: string
+  checklistCompleted: boolean
+  documentationUrl: string
 }
 
 export function UpdateMaintenanceDialog({
@@ -43,6 +55,7 @@ export function UpdateMaintenanceDialog({
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors },
   } = useForm<UpdateMaintenanceFormData>()
 
@@ -111,6 +124,18 @@ export function UpdateMaintenanceDialog({
         if (!maintenanceRecord.startedAt) {
           updateData.startedAt = new Date().toISOString()
         }
+        
+        // Add all required completion fields
+        updateData.downtimeHours = data.downtimeHours
+        updateData.technician = data.technician
+        updateData.partsReplaced = data.partsReplaced || undefined
+        updateData.laborCost = data.laborCost || 0
+        updateData.partsCost = data.partsCost || 0
+        updateData.totalCost = data.totalCost || (data.laborCost || 0) + (data.partsCost || 0)
+        updateData.timeToRepairHours = data.timeToRepairHours
+        updateData.nextMaintenanceDate = data.nextMaintenanceDate ? new Date(data.nextMaintenanceDate).toISOString() : undefined
+        updateData.checklistCompleted = data.checklistCompleted || false
+        updateData.documentationUrl = data.documentationUrl || undefined
       }
 
       // Update the maintenance record
@@ -280,6 +305,181 @@ export function UpdateMaintenanceDialog({
                   {...register("rootCause")}
                   rows={2}
                 />
+              </div>
+            )}
+
+            {/* Completion Fields - Only shown when status is COMPLETED */}
+            {selectedStatus === MaintenanceStatus.COMPLETED && (
+              <div className="space-y-4 border rounded-lg p-4 bg-muted/30">
+                <div className="flex items-center gap-2 mb-2">
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                  <h3 className="font-semibold">Completion Details (Required)</h3>
+                </div>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Please provide the following information to complete this maintenance record.
+                </p>
+
+                {/* Technician */}
+                <div className="space-y-2">
+                  <Label htmlFor="technician">Technician Name *</Label>
+                  <Input
+                    id="technician"
+                    placeholder="Enter technician name"
+                    {...register("technician", {
+                      required: selectedStatus === MaintenanceStatus.COMPLETED ? "Technician name is required" : false,
+                    })}
+                  />
+                  {errors.technician && (
+                    <p className="text-sm text-red-500">{errors.technician.message}</p>
+                  )}
+                </div>
+
+                {/* Downtime and Repair Time */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="downtimeHours">Actual Downtime (hours) *</Label>
+                    <Input
+                      id="downtimeHours"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      placeholder="0.0"
+                      {...register("downtimeHours", {
+                        required: selectedStatus === MaintenanceStatus.COMPLETED ? "Downtime is required" : false,
+                        min: { value: 0, message: "Downtime must be positive" },
+                        valueAsNumber: true,
+                      })}
+                    />
+                    {errors.downtimeHours && (
+                      <p className="text-sm text-red-500">{errors.downtimeHours.message}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="timeToRepairHours">Time to Repair (hours) *</Label>
+                    <Input
+                      id="timeToRepairHours"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      placeholder="0.0"
+                      {...register("timeToRepairHours", {
+                        required: selectedStatus === MaintenanceStatus.COMPLETED ? "Repair time is required" : false,
+                        min: { value: 0, message: "Repair time must be positive" },
+                        valueAsNumber: true,
+                      })}
+                    />
+                    {errors.timeToRepairHours && (
+                      <p className="text-sm text-red-500">{errors.timeToRepairHours.message}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Parts Replaced */}
+                <div className="space-y-2">
+                  <Label htmlFor="partsReplaced">Parts Replaced</Label>
+                  <Textarea
+                    id="partsReplaced"
+                    placeholder="List all parts that were replaced..."
+                    {...register("partsReplaced")}
+                    rows={2}
+                  />
+                </div>
+
+                {/* Costs */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="laborCost">Labor Cost ($)</Label>
+                    <Input
+                      id="laborCost"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      {...register("laborCost", {
+                        min: { value: 0, message: "Cost must be positive" },
+                        valueAsNumber: true,
+                      })}
+                    />
+                    {errors.laborCost && (
+                      <p className="text-sm text-red-500">{errors.laborCost.message}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="partsCost">Parts Cost ($)</Label>
+                    <Input
+                      id="partsCost"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      {...register("partsCost", {
+                        min: { value: 0, message: "Cost must be positive" },
+                        valueAsNumber: true,
+                      })}
+                    />
+                    {errors.partsCost && (
+                      <p className="text-sm text-red-500">{errors.partsCost.message}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Total Cost (calculated) */}
+                <div className="space-y-2">
+                  <Label htmlFor="totalCost">Total Cost ($)</Label>
+                  <Input
+                    id="totalCost"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    {...register("totalCost", {
+                      min: { value: 0, message: "Cost must be positive" },
+                      valueAsNumber: true,
+                    })}
+                    value={((watch("laborCost") || 0) + (watch("partsCost") || 0)).toFixed(2)}
+                    readOnly
+                    className="bg-muted"
+                  />
+                  <p className="text-xs text-muted-foreground">Auto-calculated from labor and parts cost</p>
+                </div>
+
+                {/* Next Maintenance Date */}
+                <div className="space-y-2">
+                  <Label htmlFor="nextMaintenanceDate">Next Maintenance Date</Label>
+                  <Input
+                    id="nextMaintenanceDate"
+                    type="date"
+                    {...register("nextMaintenanceDate")}
+                  />
+                </div>
+
+                {/* Checklist and Documentation */}
+                <div className="space-y-4">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      id="checklistCompleted"
+                      type="checkbox"
+                      {...register("checklistCompleted")}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="checklistCompleted" className="text-sm font-normal cursor-pointer">
+                      Maintenance checklist completed
+                    </Label>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="documentationUrl">Documentation URL</Label>
+                    <Input
+                      id="documentationUrl"
+                      type="url"
+                      placeholder="https://..."
+                      {...register("documentationUrl")}
+                    />
+                    <p className="text-xs text-muted-foreground">Link to maintenance report or documentation</p>
+                  </div>
+                </div>
               </div>
             )}
 
