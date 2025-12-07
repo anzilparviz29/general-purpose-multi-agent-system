@@ -106,6 +106,12 @@ export function MaintenanceDetailsDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Loading Maintenance Details</DialogTitle>
+            <DialogDescription>
+              Please wait while we load the maintenance details for {roboticArmName}
+            </DialogDescription>
+          </DialogHeader>
           <div className="flex items-center justify-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           </div>
