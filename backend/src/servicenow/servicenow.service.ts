@@ -1,8 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
+import { ModuleRef } from '@nestjs/core';
 import { firstValueFrom, catchError } from 'rxjs';
 import { AxiosError } from 'axios';
+import * as crypto from 'crypto';
 
 export interface ServiceNowIncident {
   number?: string;
@@ -21,6 +23,7 @@ export interface ServiceNowIncident {
   contact_type?: string;
   work_notes?: string;
   close_notes?: string;
+  resolution_code?: string; // Required when state = 6 (Resolved) or 7 (Closed)
   u_maintenance_activity_id?: string; // Custom field to link back to maintenance record
 }
 
@@ -54,6 +57,7 @@ export class ServiceNowService {
   constructor(
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
+    private readonly moduleRef: ModuleRef,
   ) {
     this.instanceUrl = this.configService.get<string>(
       'SERVICENOW_INSTANCE_URL',
@@ -141,6 +145,15 @@ export class ServiceNowService {
       if (data.state) updateData.state = data.state;
       if (data.work_notes) updateData.work_notes = data.work_notes;
       if (data.close_notes) updateData.close_notes = data.close_notes;
+      
+      // ServiceNow requires resolution_code when transitioning to Resolved (6) or Closed (7)
+      if (data.state === '6' || data.state === '7') {
+        if (!data.resolution_code) {
+          updateData.resolution_code = 'Solved (Permanently)'; // Default resolution code
+        } else {
+          updateData.resolution_code = data.resolution_code;
+        }
+      }
 
       const { data: response } = await firstValueFrom(
         this.httpService
@@ -246,5 +259,92 @@ export class ServiceNowService {
    */
   buildIncidentUrl(sysId: string): string {
     return `${this.instanceUrl}/incident.do?sys_id=${sysId}`;
+  }
+
+  /**
+   * Verify webhook signature from ServiceNow
+   * This is optional and depends on ServiceNow Business Rule configuration
+   */
+  async verifyWebhookSignature(payload: any, signature: string): Promise<boolean> {
+    try {
+      const webhookSecret = this.configService.get<string>('SERVICENOW_WEBHOOK_SECRET');
+      
+      if (!webhookSecret) {
+        this.logger.warn('SERVICENOW_WEBHOOK_SECRET not configured, skipping signature verification');
+        return true; // Allow if not configured
+      }
+
+      const hmac = crypto.createHmac('sha256', webhookSecret);
+      const calculatedSignature = hmac.update(JSON.stringify(payload)).digest('hex');
+      
+      return crypto.timingSafeEqual(
+        Buffer.from(signature),
+        Buffer.from(calculatedSignature),
+      );
+    } catch (error) {
+      this.logger.error('Error verifying webhook signature', error);
+      return false;
+    }
+  }
+
+  /**
+   * Process incoming webhook from ServiceNow
+   * This method is called when ServiceNow sends an update
+   */
+  async processWebhook(payload: any): Promise<void> {
+    const { sys_id, number, state, work_notes, u_maintenance_activity_id } = payload;
+
+    if (!u_maintenance_activity_id) {
+      this.logger.warn(`Webhook for incident ${number} has no maintenance activity ID, skipping sync`);
+      return;
+    }
+
+    this.logger.log(`Processing webhook for incident ${number}, maintenance: ${u_maintenance_activity_id}`);
+
+    // Get MaintenanceService dynamically to avoid circular dependency
+    const { MaintenanceService } = require('../maintenance/maintenance.service');
+    const maintenanceService = this.moduleRef.get(MaintenanceService, { strict: false });
+
+    // Sync the incident state to maintenance record
+    await maintenanceService.syncFromServiceNow({
+      maintenanceActivityId: u_maintenance_activity_id,
+      incidentState: state,
+      incidentSysId: sys_id,
+      incidentNumber: number,
+      workNotes: work_notes,
+    });
+  }
+
+  /**
+   * Manually sync an incident to its maintenance record
+   * Fetches latest data from ServiceNow and updates maintenance record
+   */
+  async syncIncidentToMaintenance(maintenanceId: string): Promise<void> {
+    this.logger.log(`Syncing incident data to maintenance ${maintenanceId}`);
+
+    // Get MaintenanceService dynamically to avoid circular dependency
+    const { MaintenanceService } = require('../maintenance/maintenance.service');
+    const maintenanceService = this.moduleRef.get(MaintenanceService, { strict: false });
+
+    // Get maintenance record to find incident sys_id
+    const maintenance = await maintenanceService.findOne(maintenanceId);
+
+    if (!maintenance.incidentSysId) {
+      throw new Error(`Maintenance ${maintenanceId} has no associated ServiceNow incident`);
+    }
+
+    // Fetch latest incident data from ServiceNow
+    const incident = await this.getIncident(maintenance.incidentSysId);
+
+    // Sync to maintenance record
+    await maintenanceService.syncFromServiceNow({
+      maintenanceActivityId: maintenance.activityId,
+      incidentState: incident.state,
+      incidentSysId: incident.sys_id,
+      incidentNumber: incident.number,
+      workNotes: incident.work_notes,
+    });
+
+    this.logger.log(`Successfully synced incident ${incident.number} to maintenance ${maintenanceId}`);
   }
 }

@@ -630,4 +630,82 @@ export class MaintenanceService {
       throw error;
     }
   }
+
+  /**
+   * Sync maintenance status from ServiceNow incident
+   * Called by webhook when ServiceNow incident is updated
+   */
+  async syncFromServiceNow(data: {
+    maintenanceActivityId: string;
+    incidentState: string;
+    incidentSysId: string;
+    incidentNumber: string;
+    workNotes?: string;
+  }) {
+    const { maintenanceActivityId, incidentState, incidentSysId, incidentNumber, workNotes } = data;
+
+    this.logger.log(`Syncing maintenance ${maintenanceActivityId} from ServiceNow incident ${incidentNumber}`);
+
+    // Find maintenance record by activity ID
+    const maintenanceRecord = await this.prisma.maintenanceRecord.findFirst({
+      where: { activityId: maintenanceActivityId },
+    });
+
+    if (!maintenanceRecord) {
+      this.logger.warn(`Maintenance record not found for activity ID ${maintenanceActivityId}`);
+      return;
+    }
+
+    // Map ServiceNow incident state to maintenance status
+    let newStatus: MaintenanceStatus | undefined;
+    
+    switch (incidentState) {
+      case '1': // New
+      case '2': // In Progress
+        newStatus = 'IN_PROGRESS';
+        break;
+      case '3': // On Hold
+        newStatus = 'ON_HOLD';
+        break;
+      case '6': // Resolved
+      case '7': // Closed
+        newStatus = 'COMPLETED';
+        break;
+      case '8': // Canceled
+        newStatus = 'CANCELLED';
+        break;
+      default:
+        this.logger.warn(`Unknown ServiceNow incident state: ${incidentState}`);
+    }
+
+    // Prepare update data
+    const updateData: any = {
+      incidentNumber,
+      incidentSysId,
+      incidentUrl: this.serviceNowService.buildIncidentUrl(incidentSysId),
+    };
+
+    if (newStatus && newStatus !== maintenanceRecord.status) {
+      updateData.status = newStatus;
+      this.logger.log(`Updating maintenance ${maintenanceActivityId} status from ${maintenanceRecord.status} to ${newStatus}`);
+    }
+
+    // If incident is resolved/closed, set completion data
+    if (incidentState === '6' || incidentState === '7') {
+      if (!maintenanceRecord.completedAt) {
+        updateData.completedAt = new Date();
+      }
+      if (workNotes && !maintenanceRecord.actionsTaken) {
+        updateData.actionsTaken = workNotes;
+      }
+    }
+
+    // Update maintenance record
+    await this.prisma.maintenanceRecord.update({
+      where: { id: maintenanceRecord.id },
+      data: updateData,
+    });
+
+    this.logger.log(`Successfully synced maintenance ${maintenanceActivityId} from ServiceNow incident ${incidentNumber}`);
+  }
 }
