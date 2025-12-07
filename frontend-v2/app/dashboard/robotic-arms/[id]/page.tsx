@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, TrendingUp, Thermometer, Activity, Clock, Wrench, AlertTriangle, Info, Settings, MoreVertical, Eye, Edit, Trash2 } from "lucide-react"
+import { ArrowLeft, TrendingUp, Thermometer, Activity, Clock, Wrench, AlertTriangle, Info, Settings, MoreVertical, Eye, Edit, Trash2, CheckCircle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -17,7 +17,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
+import { maintenanceService } from "@/lib/api/maintenance.service"
 import { RoboticArm, ArmStatus } from "@/lib/types/robotic-arm"
+import { MaintenanceRecord } from "@/lib/types/maintenance"
 import { DynamicFormDialog } from "@/components/dynamic-form-dialog"
 import { servoMotorFormConfig, roboticArmFormConfig } from "@/components/form-configs"
 import { servoMotorSchema } from "@/lib/validations/servo-motor.schema"
@@ -38,18 +40,19 @@ const mockServoMotors = [
   { id: "J6", joint: "J6 - Wrist Yaw", temp: 39, status: "Healthy", position: 0.0, load: 38, cycles: 45231 },
 ]
 
-const mockMaintenanceHistory = [
-  { date: "2025-11-15", type: "Preventive", description: "Routine inspection and lubrication", technician: "John Smith", duration: "2 hours" },
-  { date: "2025-10-10", type: "Corrective", description: "Replaced J2 bearing", technician: "Sarah Johnson", duration: "4 hours" },
-  { date: "2025-09-15", type: "Preventive", description: "Routine inspection and lubrication", technician: "John Smith", duration: "2 hours" },
-  { date: "2025-08-20", type: "Preventive", description: "Software update and calibration", technician: "Mike Davis", duration: "3 hours" },
-]
-
 export default function RoboticArmDetailPage({ params }: PageProps) {
   const router = useRouter()
   const [roboticArm, setRoboticArm] = useState<RoboticArm | null>(null)
   const [servoMotors, setServoMotors] = useState<any[]>([])
+  const [maintenanceHistory, setMaintenanceHistory] = useState<MaintenanceRecord[]>([])
+  const [alerts, setAlerts] = useState<Array<{
+    id: string
+    type: 'info' | 'warning' | 'error'
+    title: string
+    timestamp: Date
+  }>>([])
   const [isLoadingServos, setIsLoadingServos] = useState(false)
+  const [isLoadingMaintenance, setIsLoadingMaintenance] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [armId, setArmId] = useState<string>("")
@@ -83,6 +86,115 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
     }
   }, [])
 
+  // Generate alerts based on arm status and maintenance data
+  const generateAlerts = useCallback((arm: RoboticArm | null, maintenance: MaintenanceRecord[]) => {
+    const generatedAlerts: Array<{
+      id: string
+      type: 'info' | 'warning' | 'error'
+      title: string
+      timestamp: Date
+    }> = []
+
+    if (!arm) return generatedAlerts
+
+    // Alert for arm status
+    if (arm.status === 'ERROR') {
+      generatedAlerts.push({
+        id: 'status-error',
+        type: 'error',
+        title: `Robotic arm is in ERROR state - immediate attention required`,
+        timestamp: new Date(),
+      })
+    } else if (arm.status === 'MAINTENANCE') {
+      generatedAlerts.push({
+        id: 'status-maintenance',
+        type: 'warning',
+        title: `Robotic arm is currently under maintenance`,
+        timestamp: new Date(),
+      })
+    } else if (arm.status === 'OFFLINE') {
+      generatedAlerts.push({
+        id: 'status-offline',
+        type: 'warning',
+        title: `Robotic arm is offline`,
+        timestamp: new Date(),
+      })
+    }
+
+    // Check for overdue maintenance
+    const overdueMaintenance = maintenance.filter(m => m.status === 'OVERDUE')
+    if (overdueMaintenance.length > 0) {
+      overdueMaintenance.forEach(m => {
+        generatedAlerts.push({
+          id: `overdue-${m.id}`,
+          type: 'error',
+          title: `Maintenance overdue: ${m.description || m.type} (Due: ${new Date(m.dueDate || m.scheduledDate).toLocaleDateString()})`,
+          timestamp: new Date(m.dueDate || m.scheduledDate),
+        })
+      })
+    }
+
+    // Check for upcoming maintenance
+    const now = new Date()
+    const upcomingMaintenance = maintenance.filter(m => {
+      if (m.status !== 'SCHEDULED') return false
+      const scheduledDate = new Date(m.scheduledDate)
+      const daysUntil = Math.ceil((scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+      return daysUntil > 0 && daysUntil <= 30
+    })
+
+    if (upcomingMaintenance.length > 0) {
+      upcomingMaintenance.forEach(m => {
+        const scheduledDate = new Date(m.scheduledDate)
+        const daysUntil = Math.ceil((scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+        const type = daysUntil <= 7 ? 'warning' : 'info'
+        generatedAlerts.push({
+          id: `upcoming-${m.id}`,
+          type,
+          title: `Scheduled maintenance ${m.type.toLowerCase()} in ${daysUntil} day${daysUntil !== 1 ? 's' : ''}: ${m.description || m.type}`,
+          timestamp: scheduledDate,
+        })
+      })
+    }
+
+    // Check operational hours
+    if (arm.operationalHours > 8000) {
+      generatedAlerts.push({
+        id: 'high-hours',
+        type: 'warning',
+        title: `High operational hours (${arm.operationalHours.toFixed(0)}h) - consider preventive maintenance`,
+        timestamp: new Date(),
+      })
+    }
+
+    // Sort by priority (error > warning > info) and then by timestamp
+    const priorityOrder = { error: 0, warning: 1, info: 2 }
+    return generatedAlerts.sort((a, b) => {
+      if (a.type !== b.type) {
+        return priorityOrder[a.type] - priorityOrder[b.type]
+      }
+      return b.timestamp.getTime() - a.timestamp.getTime()
+    })
+  }, [])
+
+  // Fetch maintenance history for this robotic arm
+  const fetchMaintenanceHistory = useCallback(async (roboticArmId: string) => {
+    setIsLoadingMaintenance(true)
+    try {
+      const records = await maintenanceService.getAll({ roboticArmId })
+      // Sort by scheduled date, most recent first
+      const sortedRecords = records.sort((a, b) => 
+        new Date(b.scheduledDate).getTime() - new Date(a.scheduledDate).getTime()
+      )
+      setMaintenanceHistory(sortedRecords)
+    } catch (err) {
+      console.error("Error fetching maintenance history:", err)
+      setMaintenanceHistory([])
+    } finally {
+      setIsLoadingMaintenance(false)
+    }
+  }, [])
+
   // Fetch servo motors for this robotic arm
   const fetchServoMotors = useCallback(async (roboticArmId: string) => {
     setIsLoadingServos(true)
@@ -111,9 +223,18 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
       setArmId(resolvedParams.id)
       fetchRoboticArm(resolvedParams.id)
       fetchServoMotors(resolvedParams.id)
+      fetchMaintenanceHistory(resolvedParams.id)
     }
     loadParams()
-  }, [params, fetchRoboticArm, fetchServoMotors])
+  }, [params, fetchRoboticArm, fetchServoMotors, fetchMaintenanceHistory])
+
+  // Generate alerts when data changes
+  useEffect(() => {
+    if (roboticArm || maintenanceHistory.length > 0) {
+      const generatedAlerts = generateAlerts(roboticArm, maintenanceHistory)
+      setAlerts(generatedAlerts)
+    }
+  }, [roboticArm, maintenanceHistory, generateAlerts])
 
   // Calculate health and efficiency based on operational data
   const calculateHealth = (arm: RoboticArm) => {
@@ -760,8 +881,33 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                 <Wrench className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">Dec 15</div>
-                <p className="text-xs text-muted-foreground mt-1">In 12 days</p>
+                {(() => {
+                  const nextMaintenance = maintenanceHistory.find(m => 
+                    new Date(m.scheduledDate) > new Date() && 
+                    (m.status === 'SCHEDULED' || m.status === 'IN_PROGRESS')
+                  )
+                  if (nextMaintenance) {
+                    const daysUntil = Math.ceil(
+                      (new Date(nextMaintenance.scheduledDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
+                    )
+                    return (
+                      <>
+                        <div className="text-2xl font-bold">
+                          {new Date(nextMaintenance.scheduledDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {daysUntil > 0 ? `In ${daysUntil} days` : daysUntil === 0 ? 'Today' : `${Math.abs(daysUntil)} days overdue`}
+                        </p>
+                      </>
+                    )
+                  }
+                  return (
+                    <>
+                      <div className="text-2xl font-bold">-</div>
+                      <p className="text-xs text-muted-foreground mt-1">No scheduled</p>
+                    </>
+                  )
+                })()}
               </CardContent>
             </Card>
             <Card>
@@ -770,7 +916,7 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
                 <Wrench className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{mockMaintenanceHistory.length}</div>
+                <div className="text-2xl font-bold">{maintenanceHistory.length}</div>
                 <p className="text-xs text-muted-foreground mt-1">Total interventions</p>
               </CardContent>
             </Card>
@@ -779,52 +925,113 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
           <Card>
             <CardHeader>
               <CardTitle>Maintenance History</CardTitle>
-              <CardDescription>Recent maintenance activities and interventions</CardDescription>
+              <CardDescription>
+                {isLoadingMaintenance ? 'Loading maintenance records...' : `${maintenanceHistory.length} maintenance record(s)`}
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {mockMaintenanceHistory.map((maintenance, index) => (
-                  <div key={index}>
-                    {index > 0 && <div className="border-t my-4" />}
-                    <div className="flex gap-4">
-                      <div className="flex flex-col items-center">
-                        <div className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                          maintenance.type === "Corrective" ? "bg-red-500/10" : "bg-blue-500/10"
-                        }`}>
-                          <Wrench className={`h-4 w-4 ${
-                            maintenance.type === "Corrective" ? "text-red-600" : "text-blue-600"
-                          }`} />
-                        </div>
-                        {index < mockMaintenanceHistory.length - 1 && (
-                          <div className="w-0.5 flex-1 bg-border mt-2" style={{ minHeight: "40px" }} />
-                        )}
-                      </div>
-                      <div className="flex-1 space-y-2 pb-4">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="font-medium">{maintenance.description}</p>
-                            <p className="text-sm text-muted-foreground mt-1">
-                              {new Date(maintenance.date).toLocaleDateString("en-US", {
-                                year: "numeric",
-                                month: "long",
-                                day: "numeric",
-                              })}
-                            </p>
-                          </div>
-                          <Badge variant={maintenance.type === "Corrective" ? "destructive" : "outline"}>
-                            {maintenance.type}
-                          </Badge>
-                        </div>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <span>Technician: {maintenance.technician}</span>
-                          <span>•</span>
-                          <span>Duration: {maintenance.duration}</span>
-                        </div>
-                      </div>
-                    </div>
+              {isLoadingMaintenance ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="text-center">
+                    <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent" />
+                    <p className="mt-4 text-sm text-muted-foreground">Loading maintenance history...</p>
                   </div>
-                ))}
-              </div>
+                </div>
+              ) : maintenanceHistory.length === 0 ? (
+                <div className="text-center py-12">
+                  <Wrench className="h-12 w-12 mx-auto text-muted-foreground opacity-50" />
+                  <p className="text-muted-foreground mt-4">No maintenance records found.</p>
+                  <p className="text-sm text-muted-foreground mt-2">Maintenance activities will appear here once recorded.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {maintenanceHistory.map((maintenance, index) => {
+                    const getTypeColor = (type: string) => {
+                      switch (type) {
+                        case 'CORRECTIVE': return { bg: 'bg-red-500/10', text: 'text-red-600' }
+                        case 'EMERGENCY': return { bg: 'bg-orange-500/10', text: 'text-orange-600' }
+                        case 'PREDICTIVE': return { bg: 'bg-purple-500/10', text: 'text-purple-600' }
+                        case 'INSPECTION': return { bg: 'bg-green-500/10', text: 'text-green-600' }
+                        default: return { bg: 'bg-blue-500/10', text: 'text-blue-600' }
+                      }
+                    }
+                    const getStatusVariant = (status: string) => {
+                      switch (status) {
+                        case 'COMPLETED': return 'outline'
+                        case 'IN_PROGRESS': return 'default'
+                        case 'SCHEDULED': return 'secondary'
+                        case 'OVERDUE': return 'destructive'
+                        case 'CANCELLED': return 'outline'
+                        default: return 'outline'
+                      }
+                    }
+                    const colors = getTypeColor(maintenance.type)
+                    return (
+                      <div key={maintenance.id}>
+                        {index > 0 && <div className="border-t my-4" />}
+                        <div className="flex gap-4">
+                          <div className="flex flex-col items-center">
+                            <div className={`flex h-8 w-8 items-center justify-center rounded-full ${colors.bg}`}>
+                              <Wrench className={`h-4 w-4 ${colors.text}`} />
+                            </div>
+                            {index < maintenanceHistory.length - 1 && (
+                              <div className="w-0.5 flex-1 bg-border mt-2" style={{ minHeight: "40px" }} />
+                            )}
+                          </div>
+                          <div className="flex-1 space-y-2 pb-4">
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <p className="font-medium">{maintenance.description || `${maintenance.type} Maintenance`}</p>
+                                <p className="text-sm text-muted-foreground mt-1">
+                                  {new Date(maintenance.scheduledDate).toLocaleDateString("en-US", {
+                                    year: "numeric",
+                                    month: "long",
+                                    day: "numeric",
+                                  })}
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                <Badge variant={getStatusVariant(maintenance.status)}>
+                                  {maintenance.status}
+                                </Badge>
+                                <Badge variant="outline">
+                                  {maintenance.type}
+                                </Badge>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
+                              {maintenance.technician && (
+                                <>
+                                  <span>Technician: {maintenance.technician}</span>
+                                  <span>•</span>
+                                </>
+                              )}
+                              {maintenance.downtimeHours !== null && maintenance.downtimeHours !== undefined && (
+                                <>
+                                  <span>Downtime: {maintenance.downtimeHours.toFixed(1)}h</span>
+                                  <span>•</span>
+                                </>
+                              )}
+                              <span>Priority: {maintenance.priority}</span>
+                              {maintenance.totalCost !== null && maintenance.totalCost !== undefined && maintenance.totalCost > 0 && (
+                                <>
+                                  <span>•</span>
+                                  <span>Cost: ${maintenance.totalCost.toFixed(2)}</span>
+                                </>
+                              )}
+                            </div>
+                            {maintenance.actionsTaken && (
+                              <p className="text-sm text-muted-foreground mt-2">
+                                {maintenance.actionsTaken}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -834,28 +1041,88 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
             <CardHeader>
               <CardTitle>Active Alerts</CardTitle>
               <CardDescription>
-                Current alerts and notifications for this robotic arm
+                {alerts.length === 0 
+                  ? 'No active alerts for this robotic arm' 
+                  : `${alerts.length} active alert${alerts.length !== 1 ? 's' : ''} and notification${alerts.length !== 1 ? 's' : ''}`
+                }
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4">
-                <div className="flex items-start gap-3">
-                  <Info className="h-5 w-5 shrink-0 mt-0.5 text-blue-500" />
-                  <div className="flex-1 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <Badge variant="outline" className="bg-blue-500/10 text-blue-700 border-blue-500/20">
-                        Info
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        Nov 28, 09:30 AM
-                      </span>
-                    </div>
-                    <p className="text-sm font-medium mt-2">
-                      Scheduled maintenance due in 17 days
-                    </p>
-                  </div>
+              {alerts.length === 0 ? (
+                <div className="text-center py-12">
+                  <CheckCircle className="h-12 w-12 mx-auto text-green-500 opacity-50" />
+                  <p className="text-muted-foreground mt-4">All systems operational</p>
+                  <p className="text-sm text-muted-foreground mt-2">No alerts or warnings at this time</p>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  {alerts.map((alert) => {
+                    const getAlertConfig = (type: string) => {
+                      switch (type) {
+                        case 'error':
+                          return {
+                            icon: AlertTriangle,
+                            borderColor: 'border-red-500/30',
+                            bgColor: 'bg-red-500/5',
+                            iconColor: 'text-red-500',
+                            badgeClass: 'bg-red-500/10 text-red-700 border-red-500/20',
+                            label: 'Error',
+                          }
+                        case 'warning':
+                          return {
+                            icon: AlertTriangle,
+                            borderColor: 'border-yellow-500/30',
+                            bgColor: 'bg-yellow-500/5',
+                            iconColor: 'text-yellow-500',
+                            badgeClass: 'bg-yellow-500/10 text-yellow-700 border-yellow-500/20',
+                            label: 'Warning',
+                          }
+                        default:
+                          return {
+                            icon: Info,
+                            borderColor: 'border-blue-500/30',
+                            bgColor: 'bg-blue-500/5',
+                            iconColor: 'text-blue-500',
+                            badgeClass: 'bg-blue-500/10 text-blue-700 border-blue-500/20',
+                            label: 'Info',
+                          }
+                      }
+                    }
+
+                    const config = getAlertConfig(alert.type)
+                    const AlertIcon = config.icon
+
+                    return (
+                      <div
+                        key={alert.id}
+                        className={`rounded-lg border ${config.borderColor} ${config.bgColor} p-4`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <AlertIcon className={`h-5 w-5 shrink-0 mt-0.5 ${config.iconColor}`} />
+                          <div className="flex-1 space-y-1">
+                            <div className="flex items-center justify-between">
+                              <Badge variant="outline" className={config.badgeClass}>
+                                {config.label}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">
+                                {alert.timestamp.toLocaleDateString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-sm font-medium mt-2">
+                              {alert.title}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
