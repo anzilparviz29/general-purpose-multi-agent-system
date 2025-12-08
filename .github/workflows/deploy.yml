@@ -23,21 +23,24 @@ jobs:
           eval "$(ssh-agent -s)"
           ssh-add ~/anzil2/.ssh/id_ed25519
          
-          echo "Checking processes on port 8008."
-          sudo lsof -i :8008 || true
+          echo "Checking processes on port 8009."
+          sudo lsof -i :8009 || true
 
-          echo "Killing any process on port 8008.."
-          PIDS=$(sudo lsof -t -i:8008 || true)
+          echo "Killing any process on port 8009.."
+          PIDS=$(sudo lsof -t -i:8009 || true)
           if [ -n "$PIDS" ]; then
             echo "Killing PIDs: $PIDS"
             sudo kill -9 $PIDS
           else
-            echo "No process found on port 8008.."
+            echo "No process found on port 8009.."
           fi
 
           cd $GITHUB_WORKSPACE/frontend
 
-          # Fresh install and production build (served at domain root
+          # Remove any stale build artifacts that could confuse Next.js routing
+          rm -rf .next node_modules
+
+          # Fresh install and production build (served at domain root)
           npm ci || npm install
           npm run build
 
