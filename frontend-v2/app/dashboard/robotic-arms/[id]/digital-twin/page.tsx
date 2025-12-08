@@ -335,6 +335,9 @@ export default function DigitalTwinPage() {
       [joint]: { ...prev[joint], [field]: value },
     }))
 
+    // Reset completion flag to show Play button when parameters change
+    setHasCompleted(false)
+
     // Auto-adjust target angle if it's outside the new DoF range
     if (field === "minAngle" || field === "maxAngle") {
       setTargetAngles((prevTargets) => {
@@ -355,12 +358,15 @@ export default function DigitalTwinPage() {
 
   const handleTargetAngleChange = (joint: keyof JointControls, value: number[]) => {
     setTargetAngles((prev) => ({ ...prev, [joint]: value[0] }))
+    setHasCompleted(false) // Reset completion flag to show Play button
   }
 
   const handleReset = () => {
     setIsPlaying(false)
     setCurrentTime(0)
     setHasCompleted(false)
+    
+    // Reset all joint angles to default
     setJointAngles({
       base: 0,
       shoulder: 45,
@@ -369,6 +375,8 @@ export default function DigitalTwinPage() {
       wristPitch: 20,
       wristYaw: 0,
     })
+    
+    // Reset all target angles to default
     setTargetAngles({
       base: 0,
       shoulder: 45,
@@ -376,6 +384,16 @@ export default function DigitalTwinPage() {
       wristRoll: 0,
       wristPitch: 20,
       wristYaw: 0,
+    })
+    
+    // Reset all servo configurations to default
+    setServoConfigs({
+      base: { minAngle: -180, maxAngle: 180, speed: 45, triggerTime: 0 },
+      shoulder: { minAngle: -90, maxAngle: 90, speed: 30, triggerTime: 0.5 },
+      elbow: { minAngle: -90, maxAngle: 90, speed: 40, triggerTime: 1.0 },
+      wristRoll: { minAngle: -180, maxAngle: 180, speed: 60, triggerTime: 1.5 },
+      wristPitch: { minAngle: -45, maxAngle: 45, speed: 50, triggerTime: 2.0 },
+      wristYaw: { minAngle: -180, maxAngle: 180, speed: 55, triggerTime: 2.5 },
     })
   }
 
