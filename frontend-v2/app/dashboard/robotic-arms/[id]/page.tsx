@@ -25,7 +25,7 @@ import { servoMotorFormConfig, roboticArmFormConfig } from "@/components/form-co
 import { servoMotorSchema } from "@/lib/validations/servo-motor.schema"
 import { roboticArmSchema } from "@/lib/validations/robotic-arm.schema"
 import { AddServoMotorDialog } from "../components/add-servo-motor-dialog"
-import { DigitalTwinDialog } from "../components/digital-twin-dialog"
+import { Box } from "lucide-react"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -488,15 +488,14 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <DigitalTwinDialog 
-            roboticArm={{
-              name: roboticArm.name,
-              status: roboticArm.status,
-              temperature: temperature,
-              efficiency: efficiency,
-              powerConsumption: roboticArm.powerConsumption,
-            }}
-          />
+          <Button 
+            size="lg" 
+            className="gap-2 rounded" 
+            onClick={() => router.push(`/dashboard/robotic-arms/${armId}/digital-twin`)}
+          >
+            <Box className="h-4 w-4" />
+            Digital Twin
+          </Button>
           <DynamicFormDialog
             config={{
               ...roboticArmFormConfig,
