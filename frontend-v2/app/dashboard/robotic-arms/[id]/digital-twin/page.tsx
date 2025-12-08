@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { Canvas, useFrame } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, Grid } from "@react-three/drei"
+import { OrbitControls, PerspectiveCamera, Environment, Grid, Html } from "@react-three/drei"
 import { ArrowLeft, Play, Pause, RotateCcw, Settings, Zap, Gauge, RotateCw } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -45,10 +45,14 @@ interface RoboticArmModelProps {
   status: ArmStatus
   jointAngles: JointControls
   isAnimating: boolean
+  jointPowerUsage: Record<keyof JointControls, number>
+  jointCO2Emissions: Record<keyof JointControls, number>
+  carbonSimulating: boolean
+  isPlaying: boolean
 }
 
 // 3D Robotic Arm Model with Controllable Joints
-function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelProps) {
+function RoboticArmModel({ status, jointAngles, isAnimating, jointPowerUsage, jointCO2Emissions, carbonSimulating, isPlaying }: RoboticArmModelProps) {
   const baseRef = useRef<THREE.Group>(null)
   const shoulderRef = useRef<THREE.Group>(null)
   const elbowRef = useRef<THREE.Group>(null)
@@ -86,6 +90,82 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
   }
 
   const statusColor = getStatusColor()
+  
+  // Helper to get emission color based on power usage
+  const getEmissionColor = (power: number) => {
+    if (power > 100) return "#ef4444" // Red for high power
+    if (power > 50) return "#f59e0b" // Orange for medium
+    if (power > 10) return "#10b981" // Green for low
+    return "#6b7280" // Gray for idle
+  }
+  
+  // Helper to get emission intensity
+  const getEmissionIntensity = (power: number) => {
+    return Math.min(power / 150, 1) // Normalize to 0-1 range
+  }
+  
+  // Carbon emission indicator component
+  const CarbonIndicator = ({ joint, position }: { joint: keyof JointControls; position: [number, number, number] }) => {
+    // Only show when carbon simulation is active AND animation is playing
+    if (!carbonSimulating || !isPlaying) return null
+    
+    const power = jointPowerUsage[joint]
+    const co2 = jointCO2Emissions[joint]
+    const color = getEmissionColor(power)
+    const intensity = getEmissionIntensity(power)
+    
+    return (
+      <group position={position}>
+        {/* Emission glow effect */}
+        {power > 10 && (
+          <mesh>
+            <sphereGeometry args={[0.15, 16, 16]} />
+            <meshBasicMaterial
+              color={color}
+              transparent
+              opacity={intensity * 0.3}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+        {/* HTML label with CO2 data */}
+        <Html
+          center
+          distanceFactor={8}
+          style={{
+            transition: 'all 0.2s',
+            opacity: (carbonSimulating && isPlaying) ? 1 : 0,
+            transform: 'translate(-50%, -50%)',
+          }}
+        >
+          <div
+            style={{
+              background: 'rgba(0, 0, 0, 0.8)',
+              color: color,
+              padding: '6px 10px',
+              borderRadius: '6px',
+              fontSize: '11px',
+              fontWeight: '600',
+              whiteSpace: 'nowrap',
+              border: `1px solid ${color}`,
+              boxShadow: `0 0 10px ${color}40`,
+              backdropFilter: 'blur(4px)',
+            }}
+          >
+            <div style={{ marginBottom: '2px', textTransform: 'capitalize', fontSize: '9px', opacity: 0.8 }}>
+              {joint}
+            </div>
+            <div style={{ fontSize: '12px', fontWeight: '700' }}>
+              {co2.toFixed(4)} kg
+            </div>
+            <div style={{ fontSize: '9px', opacity: 0.7, marginTop: '2px' }}>
+              {power.toFixed(0)}W
+            </div>
+          </div>
+        </Html>
+      </group>
+    )
+  }
 
   return (
     <group position={[0, -1, 0]}>
@@ -130,13 +210,16 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
       {/* Base Joint - Rotates around Y axis */}
       <group ref={baseRef} position={[0, 0.15, 0]}>
+        {/* Carbon emission indicator for base */}
+        <CarbonIndicator joint="base" position={[0, 0.15, 0.4]} />
+        
         {/* Base Joint Sphere with improved material */}
         <mesh position={[0, 0.15, 0]} castShadow receiveShadow>
           <sphereGeometry args={[0.25, 64, 64]} />
           <meshStandardMaterial 
             color={statusColor} 
-            emissive={statusColor} 
-            emissiveIntensity={0.6}
+            emissive={carbonSimulating ? getEmissionColor(jointPowerUsage.base) : statusColor} 
+            emissiveIntensity={carbonSimulating ? 0.6 + getEmissionIntensity(jointPowerUsage.base) * 0.4 : 0.6}
             metalness={0.3}
             roughness={0.5}
             envMapIntensity={1.4}
@@ -233,6 +316,9 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
         {/* Shoulder Group - Rotates around Z axis at shoulder joint */}
         <group ref={shoulderRef} position={[0, 0.55, 0]}>
+          {/* Carbon emission indicator for shoulder */}
+          <CarbonIndicator joint="shoulder" position={[0, 1.0, 0.35]} />
+          
           {/* Shoulder Arm Segment - Industrial design */}
           <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
             <boxGeometry args={[0.22, 1.0, 0.22]} />
@@ -302,8 +388,8 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
             <sphereGeometry args={[0.22, 32, 32]} />
             <meshStandardMaterial 
               color={statusColor} 
-              emissive={statusColor} 
-              emissiveIntensity={0.4}
+              emissive={carbonSimulating ? getEmissionColor(jointPowerUsage.shoulder) : statusColor} 
+              emissiveIntensity={carbonSimulating ? 0.4 + getEmissionIntensity(jointPowerUsage.shoulder) * 0.6 : 0.4}
               metalness={0.5}
               roughness={0.5}
             />
@@ -322,6 +408,9 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
           {/* Elbow Group - Rotates around Z axis at elbow joint */}
           <group ref={elbowRef} position={[0, 1.0, 0]}>
+            {/* Carbon emission indicator for elbow */}
+            <CarbonIndicator joint="elbow" position={[0, 1.0, 0.3]} />
+            
             {/* Elbow Arm Segment - Tapered design */}
             <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
               <boxGeometry args={[0.19, 1.0, 0.19]} />
@@ -397,8 +486,8 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
               <sphereGeometry args={[0.2, 64, 64]} />
               <meshPhysicalMaterial 
                 color={statusColor} 
-                emissive={statusColor} 
-                emissiveIntensity={0.5}
+                emissive={carbonSimulating ? getEmissionColor(jointPowerUsage.elbow) : statusColor} 
+                emissiveIntensity={carbonSimulating ? 0.5 + getEmissionIntensity(jointPowerUsage.elbow) * 0.5 : 0.5}
                 metalness={0.5}
                 roughness={0.3}
                 clearcoat={1.0}
@@ -414,6 +503,9 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
             {/* Wrist Roll Group - Rotates around X axis */}
             <group ref={wristRollRef} position={[0, 1.0, 0]}>
+              {/* Carbon emission indicator for wrist roll */}
+              <CarbonIndicator joint="wristRoll" position={[0.2, 0.4, 0]} />
+              
               {/* Wrist Roll Segment - Precision component */}
               <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
                 <cylinderGeometry args={[0.09, 0.07, 0.4, 24]} />
@@ -484,6 +576,9 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
               {/* Wrist Pitch Group - Rotates around Z axis */}
               <group ref={wristPitchRef} position={[0, 0.4, 0]}>
+                {/* Carbon emission indicator for wrist pitch */}
+                <CarbonIndicator joint="wristPitch" position={[0.2, 0.3, 0]} />
+                
                 {/* Wrist Pitch Segment - Compact actuator */}
                 <mesh position={[0, 0.15, 0]} castShadow receiveShadow>
                   <boxGeometry args={[0.13, 0.3, 0.13]} />
@@ -539,6 +634,9 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
                 {/* Wrist Yaw Group - Rotates around Y axis */}
                 <group ref={wristYawRef} position={[0, 0.3, 0]}>
+                  {/* Carbon emission indicator for wrist yaw */}
+                  <CarbonIndicator joint="wristYaw" position={[0, 0.2, 0.2]} />
+                  
                   {/* Wrist Yaw Segment - Precision bearing */}
                   <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
                     <cylinderGeometry args={[0.11, 0.09, 0.2, 24]} />
@@ -605,8 +703,8 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
                     <sphereGeometry args={[0.13, 24, 24]} />
                     <meshStandardMaterial 
                       color={statusColor} 
-                      emissive={statusColor} 
-                      emissiveIntensity={0.3}
+                      emissive={carbonSimulating ? getEmissionColor(jointPowerUsage.wristYaw) : statusColor} 
+                      emissiveIntensity={carbonSimulating ? 0.3 + getEmissionIntensity(jointPowerUsage.wristYaw) * 0.4 : 0.3}
                       metalness={0.7}
                       roughness={0.3}
                     />
@@ -786,6 +884,33 @@ export default function DigitalTwinPage() {
   const [currentTime, setCurrentTime] = useState(0)
   const [hasCompleted, setHasCompleted] = useState(false)
   
+  // Carbon footprint simulation states
+  const [carbonData, setCarbonData] = useState({
+    totalCO2: 0, // kg CO2
+    energyConsumed: 0, // kWh
+    operatingTime: 0, // hours
+    avgPower: 0, // watts
+    carbonRate: 0.417, // US average kg CO2/kWh
+    isSimulating: false,
+    sessionStartTime: null as number | null,
+  })
+  const [jointPowerUsage, setJointPowerUsage] = useState<Record<keyof JointControls, number>>({
+    base: 0,
+    shoulder: 0,
+    elbow: 0,
+    wristRoll: 0,
+    wristPitch: 0,
+    wristYaw: 0,
+  })
+  const [jointCO2Emissions, setJointCO2Emissions] = useState<Record<keyof JointControls, number>>({
+    base: 0,
+    shoulder: 0,
+    elbow: 0,
+    wristRoll: 0,
+    wristPitch: 0,
+    wristYaw: 0,
+  })
+  
   const [jointAngles, setJointAngles] = useState<JointControls>({
     base: 0,
     shoulder: 45,
@@ -844,6 +969,44 @@ export default function DigitalTwinPage() {
     fetchRoboticArm()
   }, [params.id])
 
+  // Carbon footprint simulation system
+  useEffect(() => {
+    if (!isPlaying || !carbonData.isSimulating) return
+
+    const carbonInterval = setInterval(() => {
+      setCarbonData((prev) => {
+        const deltaTime = 0.05 / 3600 // Convert 50ms to hours
+        const currentPower = Object.values(jointPowerUsage).reduce((sum, power) => sum + power, 0)
+        const energyDelta = (currentPower / 1000) * deltaTime // Convert watts to kWh
+        const co2Delta = energyDelta * prev.carbonRate
+        
+        return {
+          ...prev,
+          energyConsumed: prev.energyConsumed + energyDelta,
+          totalCO2: prev.totalCO2 + co2Delta,
+          operatingTime: prev.operatingTime + deltaTime,
+          avgPower: currentPower,
+        }
+      })
+      
+      // Update per-joint CO2 emissions
+      setJointCO2Emissions((prev) => {
+        const deltaTime = 0.05 / 3600 // Convert 50ms to hours
+        const newEmissions = { ...prev }
+        Object.keys(jointPowerUsage).forEach((joint) => {
+          const key = joint as keyof JointControls
+          const power = jointPowerUsage[key]
+          const energy = (power / 1000) * deltaTime // kWh
+          const co2 = energy * carbonData.carbonRate
+          newEmissions[key] = prev[key] + co2
+        })
+        return newEmissions
+      })
+    }, 50)
+
+    return () => clearInterval(carbonInterval)
+  }, [isPlaying, carbonData.isSimulating, jointPowerUsage, carbonData.carbonRate])
+
   // Timeline-based animation system
   useEffect(() => {
     if (!isPlaying) return
@@ -869,6 +1032,14 @@ export default function DigitalTwinPage() {
       // Update joint angles based on current time
       setJointAngles((currentAngles) => {
         const newAngles = { ...currentAngles }
+        const newPowerUsage: Record<keyof JointControls, number> = {
+          base: 0,
+          shoulder: 0,
+          elbow: 0,
+          wristRoll: 0,
+          wristPitch: 0,
+          wristYaw: 0,
+        }
         let hasActiveMovement = false
         
         setCurrentTime((currentTime) => {
@@ -892,11 +1063,31 @@ export default function DigitalTwinPage() {
                 config.minAngle,
                 Math.min(config.maxAngle, current + moveAmount)
               )
+              
+              // Calculate power consumption based on speed and load
+              // Base power: 50W, Speed multiplier, Load factor based on joint
+              const loadFactors = {
+                base: 1.5,
+                shoulder: 2.0,
+                elbow: 1.8,
+                wristRoll: 0.8,
+                wristPitch: 0.6,
+                wristYaw: 0.5,
+              }
+              const basePower = 50
+              const speedFactor = Math.abs(moveAmount) / maxMove
+              newPowerUsage[key] = basePower * loadFactors[key] * speedFactor
             } else if (Math.abs(diff) <= 0.5) {
               // Snap to target when very close to prevent wobbling
               newAngles[key] = target
+              newPowerUsage[key] = 10 // Holding power
+            } else {
+              newPowerUsage[key] = 10 // Idle power
             }
           })
+          
+          // Update power usage for carbon calculation
+          setJointPowerUsage(newPowerUsage)
           
           // Stop animation when no joints are moving
           if (!hasActiveMovement) {
@@ -1039,6 +1230,62 @@ export default function DigitalTwinPage() {
     setCurrentTime(0)
     setHasCompleted(false)
     setIsPlaying(true)
+    
+    // Start carbon simulation if enabled
+    if (carbonData.isSimulating && !carbonData.sessionStartTime) {
+      setCarbonData((prev) => ({
+        ...prev,
+        sessionStartTime: Date.now(),
+      }))
+    }
+  }
+
+  const toggleCarbonSimulation = () => {
+    setCarbonData((prev) => {
+      if (prev.isSimulating) {
+        // Stop simulation
+        return {
+          ...prev,
+          isSimulating: false,
+          sessionStartTime: null,
+        }
+      } else {
+        // Start simulation
+        return {
+          ...prev,
+          isSimulating: true,
+          sessionStartTime: isPlaying ? Date.now() : null,
+        }
+      }
+    })
+  }
+
+  const resetCarbonData = () => {
+    setCarbonData({
+      totalCO2: 0,
+      energyConsumed: 0,
+      operatingTime: 0,
+      avgPower: 0,
+      carbonRate: 0.417,
+      isSimulating: carbonData.isSimulating,
+      sessionStartTime: null,
+    })
+    setJointPowerUsage({
+      base: 0,
+      shoulder: 0,
+      elbow: 0,
+      wristRoll: 0,
+      wristPitch: 0,
+      wristYaw: 0,
+    })
+    setJointCO2Emissions({
+      base: 0,
+      shoulder: 0,
+      elbow: 0,
+      wristRoll: 0,
+      wristPitch: 0,
+      wristYaw: 0,
+    })
   }
 
   const handleReplay = () => {
@@ -1177,6 +1424,10 @@ export default function DigitalTwinPage() {
                 status={roboticArm.status}
                 jointAngles={jointAngles}
                 isAnimating={false}
+                jointPowerUsage={jointPowerUsage}
+                jointCO2Emissions={jointCO2Emissions}
+                carbonSimulating={carbonData.isSimulating}
+                isPlaying={isPlaying}
               />
             </Suspense>
           </Canvas>
@@ -1254,6 +1505,141 @@ export default function DigitalTwinPage() {
                   <Zap className="h-4 w-4 mr-2" />
                   Random Target Pose
                 </Button>
+              </CardContent>
+            </Card>
+
+            <Separator />
+
+            {/* Carbon Footprint Simulation */}
+            <Card className={carbonData.isSimulating ? "border-green-500" : ""}>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83" />
+                  </svg>
+                  Carbon Footprint Simulation
+                  {carbonData.isSimulating && (
+                    <Badge variant="outline" className="ml-auto">
+                      <span className="animate-pulse">●</span>
+                      <span className="ml-1">Active</span>
+                    </Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>Real-time CO₂ emissions tracking</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant={carbonData.isSimulating ? "destructive" : "default"}
+                    size="sm"
+                    onClick={toggleCarbonSimulation}
+                    className="flex-1"
+                  >
+                    {carbonData.isSimulating ? "Stop Simulation" : "Start Simulation"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={resetCarbonData}
+                    disabled={carbonData.totalCO2 === 0}
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                {/* CO2 Emissions Display */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs text-muted-foreground">Total CO₂ Emissions</Label>
+                    <span className="text-2xl font-bold text-green-600">
+                      {carbonData.totalCO2.toFixed(4)} kg
+                    </span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-2">
+                    <div
+                      className="bg-gradient-to-r from-green-500 to-emerald-600 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${Math.min((carbonData.totalCO2 / 0.1) * 100, 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Metrics Grid */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1 p-3 bg-muted/50 rounded-lg">
+                    <Label className="text-xs text-muted-foreground">Energy Used</Label>
+                    <div className="text-lg font-semibold">
+                      {carbonData.energyConsumed.toFixed(4)} kWh
+                    </div>
+                  </div>
+                  <div className="space-y-1 p-3 bg-muted/50 rounded-lg">
+                    <Label className="text-xs text-muted-foreground">Avg Power</Label>
+                    <div className="text-lg font-semibold">
+                      {carbonData.avgPower.toFixed(1)} W
+                    </div>
+                  </div>
+                  <div className="space-y-1 p-3 bg-muted/50 rounded-lg">
+                    <Label className="text-xs text-muted-foreground">Operating Time</Label>
+                    <div className="text-lg font-semibold">
+                      {(carbonData.operatingTime * 60).toFixed(2)} min
+                    </div>
+                  </div>
+                  <div className="space-y-1 p-3 bg-muted/50 rounded-lg">
+                    <Label className="text-xs text-muted-foreground">CO₂ Rate</Label>
+                    <div className="text-lg font-semibold">
+                      {carbonData.carbonRate} kg/kWh
+                    </div>
+                  </div>
+                </div>
+
+                {/* Joint Power Consumption & CO2 Emissions */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Joint Power & CO₂ Emissions</Label>
+                  <div className="space-y-2">
+                    {Object.entries(jointPowerUsage).map(([joint, power]) => {
+                      const co2 = jointCO2Emissions[joint as keyof JointControls]
+                      const emissionColor = power > 100 ? 'from-red-500 to-red-600' : power > 50 ? 'from-orange-500 to-amber-500' : power > 10 ? 'from-green-500 to-emerald-500' : 'from-gray-500 to-gray-600'
+                      return (
+                        <div key={joint} className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs w-20 text-muted-foreground capitalize font-medium">
+                              {joint}
+                            </span>
+                            <div className="flex-1 bg-muted rounded-full h-2">
+                              <div
+                                className={`bg-gradient-to-r ${emissionColor} h-2 rounded-full transition-all duration-200`}
+                                style={{ width: `${Math.min((power / 150) * 100, 100)}%` }}
+                              />
+                            </div>
+                            <span className="text-xs font-mono w-12 text-right">
+                              {power.toFixed(1)}W
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-end gap-2 pl-24">
+                            <span className="text-[10px] text-muted-foreground">
+                              CO₂:
+                            </span>
+                            <span className="text-[10px] font-mono font-semibold text-green-600 dark:text-green-400">
+                              {co2.toFixed(4)} kg
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Environmental Impact */}
+                <div className="p-3 bg-green-500/10 border border-green-500/20 rounded-lg space-y-1">
+                  <div className="text-xs font-medium text-green-700 dark:text-green-400">
+                    Environmental Impact
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Equivalent to {(carbonData.totalCO2 * 4.5).toFixed(2)} km driven in a car
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {(carbonData.totalCO2 * 0.021).toFixed(3)} trees needed to offset
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
