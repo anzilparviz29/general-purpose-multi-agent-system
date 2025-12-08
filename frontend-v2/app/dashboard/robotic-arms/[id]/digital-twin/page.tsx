@@ -11,9 +11,17 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { roboticArmService } from "@/lib/api/robotic-arm.service"
 import { RoboticArm, ArmStatus } from "@/lib/types/robotic-arm"
 import * as THREE from "three"
+
+interface ServoMotorConfig {
+  minAngle: number
+  maxAngle: number
+  speed: number // degrees per second
+  triggerTime: number // seconds
+}
 
 interface JointControls {
   base: number
@@ -24,15 +32,23 @@ interface JointControls {
   wristYaw: number
 }
 
+interface ServoConfigs {
+  base: ServoMotorConfig
+  shoulder: ServoMotorConfig
+  elbow: ServoMotorConfig
+  wristRoll: ServoMotorConfig
+  wristPitch: ServoMotorConfig
+  wristYaw: ServoMotorConfig
+}
+
 interface RoboticArmModelProps {
   status: ArmStatus
   jointAngles: JointControls
-  animationSpeed: number
   isAnimating: boolean
 }
 
 // 3D Robotic Arm Model with Controllable Joints
-function RoboticArmModel({ status, jointAngles, animationSpeed, isAnimating }: RoboticArmModelProps) {
+function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelProps) {
   const baseRef = useRef<THREE.Group>(null)
   const shoulderRef = useRef<THREE.Group>(null)
   const elbowRef = useRef<THREE.Group>(null)
@@ -40,65 +56,18 @@ function RoboticArmModel({ status, jointAngles, animationSpeed, isAnimating }: R
   const wristPitchRef = useRef<THREE.Group>(null)
   const wristYawRef = useRef<THREE.Group>(null)
 
-  // Apply joint angles from controls
-  useFrame((state, delta) => {
+  // Apply joint angles from controls (animation is handled by timeline system)
+  useFrame(() => {
     // Convert degrees to radians
     const toRad = (deg: number) => (deg * Math.PI) / 180
 
-    if (isAnimating) {
-      // Smooth animation with lerp
-      const speed = animationSpeed * delta * 5 // Multiply for smoother interpolation
-      if (baseRef.current) {
-        baseRef.current.rotation.y = THREE.MathUtils.lerp(
-          baseRef.current.rotation.y,
-          toRad(jointAngles.base),
-          speed
-        )
-      }
-      if (shoulderRef.current) {
-        shoulderRef.current.rotation.z = THREE.MathUtils.lerp(
-          shoulderRef.current.rotation.z,
-          toRad(jointAngles.shoulder),
-          speed
-        )
-      }
-      if (elbowRef.current) {
-        elbowRef.current.rotation.z = THREE.MathUtils.lerp(
-          elbowRef.current.rotation.z,
-          toRad(jointAngles.elbow),
-          speed
-        )
-      }
-      if (wristRollRef.current) {
-        wristRollRef.current.rotation.x = THREE.MathUtils.lerp(
-          wristRollRef.current.rotation.x,
-          toRad(jointAngles.wristRoll),
-          speed
-        )
-      }
-      if (wristPitchRef.current) {
-        wristPitchRef.current.rotation.z = THREE.MathUtils.lerp(
-          wristPitchRef.current.rotation.z,
-          toRad(jointAngles.wristPitch),
-          speed
-        )
-      }
-      if (wristYawRef.current) {
-        wristYawRef.current.rotation.y = THREE.MathUtils.lerp(
-          wristYawRef.current.rotation.y,
-          toRad(jointAngles.wristYaw),
-          speed
-        )
-      }
-    } else {
-      // Instant positioning
-      if (baseRef.current) baseRef.current.rotation.y = toRad(jointAngles.base)
-      if (shoulderRef.current) shoulderRef.current.rotation.z = toRad(jointAngles.shoulder)
-      if (elbowRef.current) elbowRef.current.rotation.z = toRad(jointAngles.elbow)
-      if (wristRollRef.current) wristRollRef.current.rotation.x = toRad(jointAngles.wristRoll)
-      if (wristPitchRef.current) wristPitchRef.current.rotation.z = toRad(jointAngles.wristPitch)
-      if (wristYawRef.current) wristYawRef.current.rotation.y = toRad(jointAngles.wristYaw)
-    }
+    // Direct positioning - smooth movement is achieved by the timeline system updating jointAngles
+    if (baseRef.current) baseRef.current.rotation.y = toRad(jointAngles.base)
+    if (shoulderRef.current) shoulderRef.current.rotation.z = toRad(jointAngles.shoulder)
+    if (elbowRef.current) elbowRef.current.rotation.z = toRad(jointAngles.elbow)
+    if (wristRollRef.current) wristRollRef.current.rotation.x = toRad(jointAngles.wristRoll)
+    if (wristPitchRef.current) wristPitchRef.current.rotation.z = toRad(jointAngles.wristPitch)
+    if (wristYawRef.current) wristYawRef.current.rotation.y = toRad(jointAngles.wristYaw)
   })
 
   const getStatusColor = () => {
@@ -233,10 +202,28 @@ export default function DigitalTwinPage() {
   const params = useParams()
   const [roboticArm, setRoboticArm] = useState<RoboticArm | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [isAnimating, setIsAnimating] = useState(true)
-  const [animationSpeed, setAnimationSpeed] = useState(2)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
   
   const [jointAngles, setJointAngles] = useState<JointControls>({
+    base: 0,
+    shoulder: 45,
+    elbow: -30,
+    wristRoll: 0,
+    wristPitch: 20,
+    wristYaw: 0,
+  })
+
+  const [servoConfigs, setServoConfigs] = useState<ServoConfigs>({
+    base: { minAngle: -180, maxAngle: 180, speed: 45, triggerTime: 0 },
+    shoulder: { minAngle: -90, maxAngle: 90, speed: 30, triggerTime: 0.5 },
+    elbow: { minAngle: -90, maxAngle: 90, speed: 40, triggerTime: 1.0 },
+    wristRoll: { minAngle: -180, maxAngle: 180, speed: 60, triggerTime: 1.5 },
+    wristPitch: { minAngle: -45, maxAngle: 45, speed: 50, triggerTime: 2.0 },
+    wristYaw: { minAngle: -180, maxAngle: 180, speed: 55, triggerTime: 2.5 },
+  })
+
+  const [targetAngles, setTargetAngles] = useState<JointControls>({
     base: 0,
     shoulder: 45,
     elbow: -30,
@@ -263,12 +250,122 @@ export default function DigitalTwinPage() {
     fetchRoboticArm()
   }, [params.id])
 
-  const handleJointChange = (joint: keyof JointControls, value: number[]) => {
-    setJointAngles((prev) => ({ ...prev, [joint]: value[0] }))
+  // Timeline-based animation system
+  useEffect(() => {
+    if (!isPlaying) return
+
+    let animationStopped = false
+
+    const interval = setInterval(() => {
+      if (animationStopped) return
+
+      setCurrentTime((prevTime) => {
+        const newTime = prevTime + 0.05 // 50ms intervals
+        
+        if (newTime > 10) {
+          animationStopped = true
+          setIsPlaying(false)
+          return 0
+        }
+        
+        return newTime
+      })
+      
+      // Update joint angles based on current time
+      setJointAngles((currentAngles) => {
+        const newAngles = { ...currentAngles }
+        let hasActiveMovement = false
+        
+        setCurrentTime((currentTime) => {
+          Object.keys(servoConfigs).forEach((jointKey) => {
+            const key = jointKey as keyof ServoConfigs
+            const config = servoConfigs[key]
+            const target = targetAngles[key]
+            const current = currentAngles[key]
+            const diff = target - current
+            
+            // Only animate if triggered and not yet at target
+            if (currentTime >= config.triggerTime && Math.abs(diff) > 0.5) {
+              hasActiveMovement = true
+              
+              // Calculate smooth movement with speed limit
+              const maxMove = config.speed * 0.05 // Max degrees per frame
+              const moveAmount = Math.sign(diff) * Math.min(Math.abs(diff), maxMove)
+              
+              // Apply movement with DoF constraints
+              newAngles[key] = Math.max(
+                config.minAngle,
+                Math.min(config.maxAngle, current + moveAmount)
+              )
+            } else if (Math.abs(diff) <= 0.5) {
+              // Snap to target when very close to prevent wobbling
+              newAngles[key] = target
+            }
+          })
+          
+          // Stop animation when no joints are moving
+          if (!hasActiveMovement) {
+            animationStopped = true
+            setIsPlaying(false)
+          }
+          
+          return currentTime
+        })
+        
+        return newAngles
+      })
+    }, 50)
+
+    return () => {
+      clearInterval(interval)
+      animationStopped = true
+    }
+  }, [isPlaying, targetAngles, servoConfigs])
+
+  const handleServoConfigChange = (
+    joint: keyof ServoConfigs,
+    field: keyof ServoMotorConfig,
+    value: number
+  ) => {
+    setServoConfigs((prev) => ({
+      ...prev,
+      [joint]: { ...prev[joint], [field]: value },
+    }))
+
+    // Auto-adjust target angle if it's outside the new DoF range
+    if (field === "minAngle" || field === "maxAngle") {
+      setTargetAngles((prevTargets) => {
+        const currentTarget = prevTargets[joint]
+        const updatedConfig = { ...servoConfigs[joint], [field]: value }
+        
+        // Clamp target angle to new DoF range
+        if (currentTarget < updatedConfig.minAngle) {
+          return { ...prevTargets, [joint]: updatedConfig.minAngle }
+        } else if (currentTarget > updatedConfig.maxAngle) {
+          return { ...prevTargets, [joint]: updatedConfig.maxAngle }
+        }
+        
+        return prevTargets
+      })
+    }
+  }
+
+  const handleTargetAngleChange = (joint: keyof JointControls, value: number[]) => {
+    setTargetAngles((prev) => ({ ...prev, [joint]: value[0] }))
   }
 
   const handleReset = () => {
+    setIsPlaying(false)
+    setCurrentTime(0)
     setJointAngles({
+      base: 0,
+      shoulder: 45,
+      elbow: -30,
+      wristRoll: 0,
+      wristPitch: 20,
+      wristYaw: 0,
+    })
+    setTargetAngles({
       base: 0,
       shoulder: 45,
       elbow: -30,
@@ -279,14 +376,25 @@ export default function DigitalTwinPage() {
   }
 
   const handleRandomPose = () => {
-    setJointAngles({
+    const randomAngles = {
       base: Math.random() * 360 - 180,
       shoulder: Math.random() * 180 - 90,
       elbow: Math.random() * 180 - 90,
       wristRoll: Math.random() * 360 - 180,
       wristPitch: Math.random() * 90 - 45,
       wristYaw: Math.random() * 360 - 180,
-    })
+    }
+    setTargetAngles(randomAngles)
+  }
+
+  const handlePlay = () => {
+    setCurrentTime(0)
+    setIsPlaying(true)
+  }
+
+  const handleStop = () => {
+    setIsPlaying(false)
+    setCurrentTime(0)
   }
 
   if (isLoading || !roboticArm) {
@@ -375,8 +483,7 @@ export default function DigitalTwinPage() {
               <RoboticArmModel
                 status={roboticArm.status}
                 jointAngles={jointAngles}
-                animationSpeed={animationSpeed}
-                isAnimating={isAnimating}
+                isAnimating={false}
               />
             </Suspense>
           </Canvas>
@@ -385,33 +492,35 @@ export default function DigitalTwinPage() {
         {/* Control Panel */}
         <div className="w-96 border-l bg-background overflow-y-auto">
           <div className="p-6 space-y-6">
-            {/* Animation Controls */}
+            {/* Timeline Controls */}
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
                   <Settings className="h-4 w-4" />
-                  Animation Controls
+                  Timeline Controls
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center gap-2">
                   <Button
-                    variant={isAnimating ? "default" : "outline"}
+                    variant={isPlaying ? "default" : "outline"}
                     size="sm"
-                    onClick={() => setIsAnimating(!isAnimating)}
+                    onClick={handlePlay}
+                    disabled={isPlaying}
                     className="flex-1"
                   >
-                    {isAnimating ? (
-                      <>
-                        <Pause className="h-4 w-4 mr-2" />
-                        Pause
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-4 w-4 mr-2" />
-                        Play
-                      </>
-                    )}
+                    <Play className="h-4 w-4 mr-2" />
+                    Play
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleStop}
+                    disabled={!isPlaying}
+                    className="flex-1"
+                  >
+                    <Pause className="h-4 w-4 mr-2" />
+                    Stop
                   </Button>
                   <Button variant="outline" size="sm" onClick={handleReset}>
                     <RotateCcw className="h-4 w-4" />
@@ -422,125 +531,509 @@ export default function DigitalTwinPage() {
                   <div className="flex items-center justify-between">
                     <Label className="text-sm flex items-center gap-2">
                       <Gauge className="h-3 w-3" />
-                      Speed
+                      Timeline
                     </Label>
-                    <span className="text-sm text-muted-foreground">{animationSpeed.toFixed(1)}x</span>
+                    <span className="text-sm text-muted-foreground">{currentTime.toFixed(2)}s / 10s</span>
                   </div>
-                  <Slider
-                    value={[animationSpeed]}
-                    onValueChange={(v) => setAnimationSpeed(v[0])}
-                    min={0.1}
-                    max={5}
-                    step={0.1}
-                    className="w-full"
-                  />
+                  <div className="w-full bg-muted rounded-full h-2">
+                    <div
+                      className="bg-primary h-2 rounded-full transition-all duration-100"
+                      style={{ width: `${(currentTime / 10) * 100}%` }}
+                    />
+                  </div>
                 </div>
 
                 <Button variant="secondary" size="sm" onClick={handleRandomPose} className="w-full">
                   <Zap className="h-4 w-4 mr-2" />
-                  Random Pose
+                  Random Target Pose
                 </Button>
               </CardContent>
             </Card>
 
             <Separator />
 
-            {/* Joint Controls */}
+            {/* Servo Motor Controls */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Joint Controls</CardTitle>
-                <CardDescription>Adjust individual joint angles</CardDescription>
+                <CardTitle className="text-base">Servo Motor Controls</CardTitle>
+                <CardDescription>Configure each joint&apos;s servo parameters</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-6">
-                {/* Base Rotation */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Base (J1)</Label>
-                    <span className="text-sm text-muted-foreground">{jointAngles.base.toFixed(0)}°</span>
-                  </div>
-                  <Slider
-                    value={[jointAngles.base]}
-                    onValueChange={(v) => handleJointChange("base", v)}
-                    min={-180}
-                    max={180}
-                    step={1}
-                  />
-                </div>
+              <CardContent>
+                <Accordion type="multiple" className="w-full">
+                  {/* Base (J1) */}
+                  <AccordionItem value="base">
+                    <AccordionTrigger className="text-sm font-medium">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <span>Base (J1)</span>
+                        <span className="text-muted-foreground text-xs">
+                          {jointAngles.base.toFixed(0)}° → {targetAngles.base.toFixed(0)}°
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-4 pt-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Target Angle</Label>
+                          <span className="text-xs text-muted-foreground">{targetAngles.base.toFixed(0)}°</span>
+                        </div>
+                        <Slider
+                          value={[targetAngles.base]}
+                          onValueChange={(v) => handleTargetAngleChange("base", v)}
+                          min={servoConfigs.base.minAngle}
+                          max={servoConfigs.base.maxAngle}
+                          step={1}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Min Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.base.minAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.base.minAngle]}
+                          onValueChange={(v) => handleServoConfigChange("base", "minAngle", v[0])}
+                          min={-180}
+                          max={0}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Max Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.base.maxAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.base.maxAngle]}
+                          onValueChange={(v) => handleServoConfigChange("base", "maxAngle", v[0])}
+                          min={0}
+                          max={180}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.base.speed}°/s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.base.speed]}
+                          onValueChange={(v) => handleServoConfigChange("base", "speed", v[0])}
+                          min={5}
+                          max={120}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Trigger Time</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.base.triggerTime.toFixed(1)}s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.base.triggerTime]}
+                          onValueChange={(v) => handleServoConfigChange("base", "triggerTime", v[0])}
+                          min={0}
+                          max={9}
+                          step={0.1}
+                        />
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
 
-                {/* Shoulder */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Shoulder (J2)</Label>
-                    <span className="text-sm text-muted-foreground">{jointAngles.shoulder.toFixed(0)}°</span>
-                  </div>
-                  <Slider
-                    value={[jointAngles.shoulder]}
-                    onValueChange={(v) => handleJointChange("shoulder", v)}
-                    min={-90}
-                    max={90}
-                    step={1}
-                  />
-                </div>
+                  {/* Shoulder (J2) */}
+                  <AccordionItem value="shoulder">
+                    <AccordionTrigger className="text-sm font-medium">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <span>Shoulder (J2)</span>
+                        <span className="text-muted-foreground text-xs">
+                          {jointAngles.shoulder.toFixed(0)}° → {targetAngles.shoulder.toFixed(0)}°
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-4 pt-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Target Angle</Label>
+                          <span className="text-xs text-muted-foreground">{targetAngles.shoulder.toFixed(0)}°</span>
+                        </div>
+                        <Slider
+                          value={[targetAngles.shoulder]}
+                          onValueChange={(v) => handleTargetAngleChange("shoulder", v)}
+                          min={servoConfigs.shoulder.minAngle}
+                          max={servoConfigs.shoulder.maxAngle}
+                          step={1}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Min Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.shoulder.minAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.shoulder.minAngle]}
+                          onValueChange={(v) => handleServoConfigChange("shoulder", "minAngle", v[0])}
+                          min={-90}
+                          max={0}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Max Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.shoulder.maxAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.shoulder.maxAngle]}
+                          onValueChange={(v) => handleServoConfigChange("shoulder", "maxAngle", v[0])}
+                          min={0}
+                          max={90}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.shoulder.speed}°/s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.shoulder.speed]}
+                          onValueChange={(v) => handleServoConfigChange("shoulder", "speed", v[0])}
+                          min={5}
+                          max={120}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Trigger Time</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.shoulder.triggerTime.toFixed(1)}s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.shoulder.triggerTime]}
+                          onValueChange={(v) => handleServoConfigChange("shoulder", "triggerTime", v[0])}
+                          min={0}
+                          max={9}
+                          step={0.1}
+                        />
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
 
-                {/* Elbow */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Elbow (J3)</Label>
-                    <span className="text-sm text-muted-foreground">{jointAngles.elbow.toFixed(0)}°</span>
-                  </div>
-                  <Slider
-                    value={[jointAngles.elbow]}
-                    onValueChange={(v) => handleJointChange("elbow", v)}
-                    min={-90}
-                    max={90}
-                    step={1}
-                  />
-                </div>
+                  {/* Elbow (J3) */}
+                  <AccordionItem value="elbow">
+                    <AccordionTrigger className="text-sm font-medium">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <span>Elbow (J3)</span>
+                        <span className="text-muted-foreground text-xs">
+                          {jointAngles.elbow.toFixed(0)}° → {targetAngles.elbow.toFixed(0)}°
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-4 pt-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Target Angle</Label>
+                          <span className="text-xs text-muted-foreground">{targetAngles.elbow.toFixed(0)}°</span>
+                        </div>
+                        <Slider
+                          value={[targetAngles.elbow]}
+                          onValueChange={(v) => handleTargetAngleChange("elbow", v)}
+                          min={servoConfigs.elbow.minAngle}
+                          max={servoConfigs.elbow.maxAngle}
+                          step={1}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Min Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.elbow.minAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.elbow.minAngle]}
+                          onValueChange={(v) => handleServoConfigChange("elbow", "minAngle", v[0])}
+                          min={-90}
+                          max={0}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Max Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.elbow.maxAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.elbow.maxAngle]}
+                          onValueChange={(v) => handleServoConfigChange("elbow", "maxAngle", v[0])}
+                          min={0}
+                          max={90}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.elbow.speed}°/s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.elbow.speed]}
+                          onValueChange={(v) => handleServoConfigChange("elbow", "speed", v[0])}
+                          min={5}
+                          max={120}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Trigger Time</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.elbow.triggerTime.toFixed(1)}s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.elbow.triggerTime]}
+                          onValueChange={(v) => handleServoConfigChange("elbow", "triggerTime", v[0])}
+                          min={0}
+                          max={9}
+                          step={0.1}
+                        />
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
 
-                {/* Wrist Roll */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Wrist Roll (J4)</Label>
-                    <span className="text-sm text-muted-foreground">{jointAngles.wristRoll.toFixed(0)}°</span>
-                  </div>
-                  <Slider
-                    value={[jointAngles.wristRoll]}
-                    onValueChange={(v) => handleJointChange("wristRoll", v)}
-                    min={-180}
-                    max={180}
-                    step={1}
-                  />
-                </div>
+                  {/* Wrist Roll (J4) */}
+                  <AccordionItem value="wristRoll">
+                    <AccordionTrigger className="text-sm font-medium">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <span>Wrist Roll (J4)</span>
+                        <span className="text-muted-foreground text-xs">
+                          {jointAngles.wristRoll.toFixed(0)}° → {targetAngles.wristRoll.toFixed(0)}°
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-4 pt-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Target Angle</Label>
+                          <span className="text-xs text-muted-foreground">{targetAngles.wristRoll.toFixed(0)}°</span>
+                        </div>
+                        <Slider
+                          value={[targetAngles.wristRoll]}
+                          onValueChange={(v) => handleTargetAngleChange("wristRoll", v)}
+                          min={servoConfigs.wristRoll.minAngle}
+                          max={servoConfigs.wristRoll.maxAngle}
+                          step={1}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Min Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristRoll.minAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristRoll.minAngle]}
+                          onValueChange={(v) => handleServoConfigChange("wristRoll", "minAngle", v[0])}
+                          min={-180}
+                          max={0}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Max Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristRoll.maxAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristRoll.maxAngle]}
+                          onValueChange={(v) => handleServoConfigChange("wristRoll", "maxAngle", v[0])}
+                          min={0}
+                          max={180}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristRoll.speed}°/s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristRoll.speed]}
+                          onValueChange={(v) => handleServoConfigChange("wristRoll", "speed", v[0])}
+                          min={5}
+                          max={120}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Trigger Time</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristRoll.triggerTime.toFixed(1)}s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristRoll.triggerTime]}
+                          onValueChange={(v) => handleServoConfigChange("wristRoll", "triggerTime", v[0])}
+                          min={0}
+                          max={9}
+                          step={0.1}
+                        />
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
 
-                {/* Wrist Pitch */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Wrist Pitch (J5)</Label>
-                    <span className="text-sm text-muted-foreground">{jointAngles.wristPitch.toFixed(0)}°</span>
-                  </div>
-                  <Slider
-                    value={[jointAngles.wristPitch]}
-                    onValueChange={(v) => handleJointChange("wristPitch", v)}
-                    min={-45}
-                    max={45}
-                    step={1}
-                  />
-                </div>
+                  {/* Wrist Pitch (J5) */}
+                  <AccordionItem value="wristPitch">
+                    <AccordionTrigger className="text-sm font-medium">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <span>Wrist Pitch (J5)</span>
+                        <span className="text-muted-foreground text-xs">
+                          {jointAngles.wristPitch.toFixed(0)}° → {targetAngles.wristPitch.toFixed(0)}°
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-4 pt-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Target Angle</Label>
+                          <span className="text-xs text-muted-foreground">{targetAngles.wristPitch.toFixed(0)}°</span>
+                        </div>
+                        <Slider
+                          value={[targetAngles.wristPitch]}
+                          onValueChange={(v) => handleTargetAngleChange("wristPitch", v)}
+                          min={servoConfigs.wristPitch.minAngle}
+                          max={servoConfigs.wristPitch.maxAngle}
+                          step={1}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Min Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristPitch.minAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristPitch.minAngle]}
+                          onValueChange={(v) => handleServoConfigChange("wristPitch", "minAngle", v[0])}
+                          min={-45}
+                          max={0}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Max Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristPitch.maxAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristPitch.maxAngle]}
+                          onValueChange={(v) => handleServoConfigChange("wristPitch", "maxAngle", v[0])}
+                          min={0}
+                          max={45}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristPitch.speed}°/s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristPitch.speed]}
+                          onValueChange={(v) => handleServoConfigChange("wristPitch", "speed", v[0])}
+                          min={5}
+                          max={120}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Trigger Time</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristPitch.triggerTime.toFixed(1)}s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristPitch.triggerTime]}
+                          onValueChange={(v) => handleServoConfigChange("wristPitch", "triggerTime", v[0])}
+                          min={0}
+                          max={9}
+                          step={0.1}
+                        />
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
 
-                {/* Wrist Yaw */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Wrist Yaw (J6)</Label>
-                    <span className="text-sm text-muted-foreground">{jointAngles.wristYaw.toFixed(0)}°</span>
-                  </div>
-                  <Slider
-                    value={[jointAngles.wristYaw]}
-                    onValueChange={(v) => handleJointChange("wristYaw", v)}
-                    min={-180}
-                    max={180}
-                    step={1}
-                  />
-                </div>
+                  {/* Wrist Yaw (J6) */}
+                  <AccordionItem value="wristYaw">
+                    <AccordionTrigger className="text-sm font-medium">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <span>Wrist Yaw (J6)</span>
+                        <span className="text-muted-foreground text-xs">
+                          {jointAngles.wristYaw.toFixed(0)}° → {targetAngles.wristYaw.toFixed(0)}°
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="space-y-4 pt-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Target Angle</Label>
+                          <span className="text-xs text-muted-foreground">{targetAngles.wristYaw.toFixed(0)}°</span>
+                        </div>
+                        <Slider
+                          value={[targetAngles.wristYaw]}
+                          onValueChange={(v) => handleTargetAngleChange("wristYaw", v)}
+                          min={servoConfigs.wristYaw.minAngle}
+                          max={servoConfigs.wristYaw.maxAngle}
+                          step={1}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Min Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristYaw.minAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristYaw.minAngle]}
+                          onValueChange={(v) => handleServoConfigChange("wristYaw", "minAngle", v[0])}
+                          min={-180}
+                          max={0}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Max Angle (DoF)</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristYaw.maxAngle}°</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristYaw.maxAngle]}
+                          onValueChange={(v) => handleServoConfigChange("wristYaw", "maxAngle", v[0])}
+                          min={0}
+                          max={180}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristYaw.speed}°/s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristYaw.speed]}
+                          onValueChange={(v) => handleServoConfigChange("wristYaw", "speed", v[0])}
+                          min={5}
+                          max={120}
+                          step={5}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs">Trigger Time</Label>
+                          <span className="text-xs text-muted-foreground">{servoConfigs.wristYaw.triggerTime.toFixed(1)}s</span>
+                        </div>
+                        <Slider
+                          value={[servoConfigs.wristYaw.triggerTime]}
+                          onValueChange={(v) => handleServoConfigChange("wristYaw", "triggerTime", v[0])}
+                          min={0}
+                          max={9}
+                          step={0.1}
+                        />
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
               </CardContent>
             </Card>
 
