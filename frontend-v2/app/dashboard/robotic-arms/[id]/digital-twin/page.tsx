@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, Suspense } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { Canvas, useFrame } from "@react-three/fiber"
 import { OrbitControls, PerspectiveCamera, Environment, Grid } from "@react-three/drei"
-import { ArrowLeft, Play, Pause, RotateCcw, Settings, Zap, Gauge } from "lucide-react"
+import { ArrowLeft, Play, Pause, RotateCcw, Settings, Zap, Gauge, RotateCw } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -204,6 +204,7 @@ export default function DigitalTwinPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
+  const [hasCompleted, setHasCompleted] = useState(false)
   
   const [jointAngles, setJointAngles] = useState<JointControls>({
     base: 0,
@@ -265,7 +266,8 @@ export default function DigitalTwinPage() {
         if (newTime > 10) {
           animationStopped = true
           setIsPlaying(false)
-          return 0
+          setHasCompleted(true)
+          return 10
         }
         
         return newTime
@@ -307,6 +309,7 @@ export default function DigitalTwinPage() {
           if (!hasActiveMovement) {
             animationStopped = true
             setIsPlaying(false)
+            setHasCompleted(true)
           }
           
           return currentTime
@@ -357,6 +360,7 @@ export default function DigitalTwinPage() {
   const handleReset = () => {
     setIsPlaying(false)
     setCurrentTime(0)
+    setHasCompleted(false)
     setJointAngles({
       base: 0,
       shoulder: 45,
@@ -385,16 +389,34 @@ export default function DigitalTwinPage() {
       wristYaw: Math.random() * 360 - 180,
     }
     setTargetAngles(randomAngles)
+    setHasCompleted(false) // Reset completion flag to show Play button
   }
 
   const handlePlay = () => {
     setCurrentTime(0)
+    setHasCompleted(false)
+    setIsPlaying(true)
+  }
+
+  const handleReplay = () => {
+    // Reset to default pose first
+    setJointAngles({
+      base: 0,
+      shoulder: 45,
+      elbow: -30,
+      wristRoll: 0,
+      wristPitch: 20,
+      wristYaw: 0,
+    })
+    setCurrentTime(0)
+    setHasCompleted(false)
     setIsPlaying(true)
   }
 
   const handleStop = () => {
     setIsPlaying(false)
     setCurrentTime(0)
+    setHasCompleted(false)
   }
 
   if (isLoading || !roboticArm) {
@@ -502,26 +524,40 @@ export default function DigitalTwinPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant={isPlaying ? "default" : "outline"}
-                    size="sm"
-                    onClick={handlePlay}
-                    disabled={isPlaying}
-                    className="flex-1"
-                  >
-                    <Play className="h-4 w-4 mr-2" />
-                    Play
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleStop}
-                    disabled={!isPlaying}
-                    className="flex-1"
-                  >
-                    <Pause className="h-4 w-4 mr-2" />
-                    Stop
-                  </Button>
+                  {hasCompleted && !isPlaying ? (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={handleReplay}
+                      className="flex-1"
+                    >
+                      <RotateCw className="h-4 w-4 mr-2" />
+                      Replay
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant={isPlaying ? "default" : "outline"}
+                        size="sm"
+                        onClick={handlePlay}
+                        disabled={isPlaying}
+                        className="flex-1"
+                      >
+                        <Play className="h-4 w-4 mr-2" />
+                        Play
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleStop}
+                        disabled={!isPlaying}
+                        className="flex-1"
+                      >
+                        <Pause className="h-4 w-4 mr-2" />
+                        Stop
+                      </Button>
+                    </>
+                  )}
                   <Button variant="outline" size="sm" onClick={handleReset}>
                     <RotateCcw className="h-4 w-4" />
                   </Button>
