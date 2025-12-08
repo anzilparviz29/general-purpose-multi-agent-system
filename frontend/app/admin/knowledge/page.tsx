@@ -74,6 +74,7 @@ export default function KnowledgeAdmin() {
   const [editSource, setEditSource] = useState("");
   const [editContent, setEditContent] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     const cached = window.localStorage.getItem(STORAGE_KEY) || "";
@@ -158,6 +159,41 @@ export default function KnowledgeAdmin() {
       }
     },
     [API_BASE, adminToken, authHeaders, contentCache],
+  );
+
+  const deleteDoc = useCallback(
+    async (docId: string) => {
+      if (!adminToken.trim()) {
+        setError("Enter your admin token to continue.");
+        return;
+      }
+      if (!window.confirm("Delete this document from the semantic store? This cannot be undone.")) {
+        return;
+      }
+      setDeletingId(docId);
+      setError(null);
+      try {
+        const headers = new Headers(authHeaders);
+        headers.set("Content-Type", "application/json");
+        const response = await fetch(`${API_BASE}/knowledge/delete`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ doc_id: docId })
+        });
+        const payload = await response.json();
+        if (!response.ok || payload.success === false) {
+          throw new Error(payload.error || "Unable to delete document");
+        }
+        setStatus(`Deleted ${docId}`);
+        await fetchDocs();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unable to delete document";
+        setError(message);
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [API_BASE, adminToken, authHeaders, fetchDocs],
   );
 
   const openEdit = useCallback((doc: KnowledgeDoc) => {
@@ -631,6 +667,15 @@ export default function KnowledgeAdmin() {
                   }
                 >
                   Edit
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => deleteDoc(doc.doc_id)}
+                  disabled={deletingId === doc.doc_id}
+                  title="Delete from semantic store"
+                >
+                  {deletingId === doc.doc_id ? "Deleting…" : "Delete"}
                 </button>
               </div>
             </article>

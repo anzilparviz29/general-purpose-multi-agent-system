@@ -78,6 +78,23 @@ const PRESETS: Preset[] = [
     ].join("\n"),
     sqlAction:
       "Alter table telemetry_rollups add column vibration_peak float null, add column movement_state varchar(16) null; then insert a backfill row for Motor-01 with the latest temperature and vibration metrics."
+  },
+  {
+    id: "servo_dual_throttle",
+    label: "Servo dual-motor throttle",
+    systemId: "Motor-01",
+    issue: "Motor-01 thermal derate; throttle servo1 and adjust servo2",
+    temperature: 90,
+    vibration: 9.2,
+    movement: 0,
+    prediction: "Auto-throttle per desk-procedures; update servo1 id=1, compensate servo2 id=2",
+    logs: [
+      "[telemetry] temp=90C vibration=9.2mm/s movement=stalled",
+      "[anomaly] heat rising; similar to last week's failure",
+      "[safety] auto-throttle before shutdown"
+    ].join("\n"),
+    sqlAction:
+      "mysql update servo_settings set speed per desk-procedures; throttle id=1 to the computed band, boost id=2 if safe, verify both rows."
   }
 ];
 
@@ -129,7 +146,7 @@ export default function IssueInjector() {
   const [autoRunEnabled, setAutoRunEnabled] = useState(true);
   const [autoRunLoading, setAutoRunLoading] = useState(true);
   const [autoRunError, setAutoRunError] = useState<string | null>(null);
-  const [createRemote, setCreateRemote] = useState(true);
+  const [createRemote, setCreateRemote] = useState(false);
 
   const activePreset = useMemo(() => PRESETS.find((p) => p.id === presetId) ?? PRESETS[0], [presetId]);
 
@@ -461,7 +478,7 @@ export default function IssueInjector() {
                 checked={createRemote}
                 onChange={(e) => setCreateRemote(e.target.checked)}
               />
-              Create incident in ServiceNow (if credentials are configured)
+              Create incident in ServiceNow (if credentials are configured). Leave off to inject locally for auto-run.
             </label>
 
             <label className="inject-field">
