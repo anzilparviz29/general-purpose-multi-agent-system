@@ -25,6 +25,7 @@ import { servoMotorFormConfig, roboticArmFormConfig } from "@/components/form-co
 import { servoMotorSchema } from "@/lib/validations/servo-motor.schema"
 import { roboticArmSchema } from "@/lib/validations/robotic-arm.schema"
 import { AddServoMotorDialog } from "../components/add-servo-motor-dialog"
+import { DigitalTwinDialog } from "../components/digital-twin-dialog"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -487,6 +488,15 @@ export default function RoboticArmDetailPage({ params }: PageProps) {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <DigitalTwinDialog 
+            roboticArm={{
+              name: roboticArm.name,
+              status: roboticArm.status,
+              temperature: temperature,
+              efficiency: efficiency,
+              powerConsumption: roboticArm.powerConsumption,
+            }}
+          />
           <DynamicFormDialog
             config={{
               ...roboticArmFormConfig,
