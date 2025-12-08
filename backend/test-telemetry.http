@@ -1,0 +1,112 @@
+# Telemetry API Test Requests
+# Use with REST Client extension in VS Code
+
+@baseUrl = http://localhost:3001
+@servoMotorId = servo-motor-id-here
+
+### Create Telemetry Data
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+
+{
+  "servoMotorId": "{{servoMotorId}}",
+  "speed": 120.5,
+  "vibration": 3.2,
+  "temperature": 45.8
+}
+
+### Create Batch Telemetry Data
+POST {{baseUrl}}/telemetry/batch
+Content-Type: application/json
+
+[
+  {
+    "servoMotorId": "{{servoMotorId}}",
+    "speed": 115.2,
+    "vibration": 2.8,
+    "temperature": 43.5
+  },
+  {
+    "servoMotorId": "{{servoMotorId}}",
+    "speed": 118.7,
+    "vibration": 3.1,
+    "temperature": 44.2
+  },
+  {
+    "servoMotorId": "{{servoMotorId}}",
+    "speed": 122.3,
+    "vibration": 3.5,
+    "temperature": 46.1
+  }
+]
+
+### Get Telemetry Data by Servo Motor (with limit)
+GET {{baseUrl}}/telemetry/servo-motor/{{servoMotorId}}?limit=50
+
+### Get Telemetry Data with Date Range
+GET {{baseUrl}}/telemetry/servo-motor/{{servoMotorId}}?limit=100&startDate=2025-12-01&endDate=2025-12-31
+
+### Get Latest Telemetry Data
+GET {{baseUrl}}/telemetry/servo-motor/{{servoMotorId}}/latest
+
+### Get Telemetry Statistics (24 hours)
+GET {{baseUrl}}/telemetry/servo-motor/{{servoMotorId}}/statistics?hours=24
+
+### Get Telemetry Statistics (7 days)
+GET {{baseUrl}}/telemetry/servo-motor/{{servoMotorId}}/statistics?hours=168
+
+### Test Validation Errors
+
+# Speed out of range (max 10000)
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+
+{
+  "servoMotorId": "{{servoMotorId}}",
+  "speed": 15000,
+  "vibration": 3.2,
+  "temperature": 45.8
+}
+
+### Vibration out of range (max 100)
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+
+{
+  "servoMotorId": "{{servoMotorId}}",
+  "speed": 120,
+  "vibration": 150,
+  "temperature": 45.8
+}
+
+### Temperature out of range (min -50, max 200)
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+
+{
+  "servoMotorId": "{{servoMotorId}}",
+  "speed": 120,
+  "vibration": 3.2,
+  "temperature": 250
+}
+
+### Missing required field
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+
+{
+  "servoMotorId": "{{servoMotorId}}",
+  "speed": 120,
+  "vibration": 3.2
+}
+
+### Invalid servo motor ID (non-existent)
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+
+{
+  "servoMotorId": "invalid-servo-id",
+  "speed": 120,
+  "vibration": 3.2,
+  "temperature": 45.8
+}

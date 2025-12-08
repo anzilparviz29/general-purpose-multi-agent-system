@@ -1,0 +1,140 @@
+### Test Bi-Directional Sync
+
+# This file tests the ServiceNow bi-directional synchronization
+# Make sure backend is running on http://localhost:3000
+
+### 1. Create Maintenance (Auto-creates ServiceNow Incident)
+POST http://localhost:3000/maintenance
+Content-Type: application/json
+
+{
+  "activityId": "MAINT-TEST-SYNC-001",
+  "type": "PREVENTIVE",
+  "priority": "HIGH",
+  "status": "SCHEDULED",
+  "description": "Testing bi-directional sync with ServiceNow",
+  "roboticArmId": "YOUR_ROBOTIC_ARM_ID",
+  "scheduledDate": "2025-12-08T10:00:00Z"
+}
+
+###
+
+### 2. Update Maintenance Status (Should sync to ServiceNow)
+# Replace :id with the maintenance ID from step 1
+PATCH http://localhost:3000/maintenance/:id
+Content-Type: application/json
+
+{
+  "status": "IN_PROGRESS"
+}
+
+###
+
+### 3. Complete Maintenance (Should close ServiceNow incident)
+# Replace :id with the maintenance ID from step 1
+PATCH http://localhost:3000/maintenance/:id
+Content-Type: application/json
+
+{
+  "status": "COMPLETED",
+  "actionsTaken": "Successfully completed maintenance task",
+  "completedAt": "2025-12-08T14:00:00Z"
+}
+
+###
+
+### 4. Simulate ServiceNow Webhook (Update from ServiceNow)
+POST http://localhost:3000/servicenow/webhook
+Content-Type: application/json
+
+{
+  "sys_id": "test-sys-id-123",
+  "number": "INC0010040",
+  "state": "3",
+  "short_description": "Test incident",
+  "work_notes": "Updated from ServiceNow - putting on hold",
+  "u_maintenance_activity_id": "MAINT-TEST-SYNC-001",
+  "priority": "2",
+  "sys_updated_on": "2025-12-08 12:00:00",
+  "sys_updated_by": "admin"
+}
+
+###
+
+### 5. Manual Sync from ServiceNow
+# Replace :maintenanceId with the maintenance ID from step 1
+POST http://localhost:3000/servicenow/sync/:maintenanceId
+
+###
+
+### 6. Get Maintenance Details (Check synced data)
+# Replace :id with the maintenance ID from step 1
+GET http://localhost:3000/maintenance/:id
+
+###
+
+### 7. Get ServiceNow Incident Details
+# Replace :id with the maintenance ID from step 1
+GET http://localhost:3000/maintenance/:id/incident
+
+###
+
+### Test Status Mappings
+
+### ServiceNow State 2 (In Progress) → Dashboard IN_PROGRESS
+POST http://localhost:3000/servicenow/webhook
+Content-Type: application/json
+
+{
+  "sys_id": "test-sys-id-123",
+  "number": "INC0010041",
+  "state": "2",
+  "work_notes": "Incident in progress",
+  "u_maintenance_activity_id": "MAINT-TEST-SYNC-002"
+}
+
+###
+
+### ServiceNow State 3 (On Hold) → Dashboard ON_HOLD
+POST http://localhost:3000/servicenow/webhook
+Content-Type: application/json
+
+{
+  "sys_id": "test-sys-id-123",
+  "number": "INC0010041",
+  "state": "3",
+  "work_notes": "Incident on hold",
+  "u_maintenance_activity_id": "MAINT-TEST-SYNC-002"
+}
+
+###
+
+### ServiceNow State 6 (Resolved) → Dashboard COMPLETED
+POST http://localhost:3000/servicenow/webhook
+Content-Type: application/json
+
+{
+  "sys_id": "test-sys-id-123",
+  "number": "INC0010041",
+  "state": "6",
+  "work_notes": "Incident resolved",
+  "close_notes": "Issue fixed",
+  "u_maintenance_activity_id": "MAINT-TEST-SYNC-002"
+}
+
+###
+
+### ServiceNow State 8 (Canceled) → Dashboard CANCELLED
+POST http://localhost:3000/servicenow/webhook
+Content-Type: application/json
+
+{
+  "sys_id": "test-sys-id-123",
+  "number": "INC0010041",
+  "state": "8",
+  "work_notes": "Incident canceled",
+  "close_notes": "No longer needed",
+  "u_maintenance_activity_id": "MAINT-TEST-SYNC-002"
+}
+
+###

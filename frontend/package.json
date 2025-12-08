@@ -5,9 +5,6 @@
   "scripts": {
     "dev": "concurrently \"npm run dev:ui\" \"npm run dev:api\"",
     "dev:ui": "next dev -H 0.0.0.0 -p 5018",
-    
-
-
     "build": "next build",
     "start": "concurrently -k \"npm run start:ui\" \"npm run start:api\"",
     "start:ui": "next start -H 0.0.0.0 -p 5018",

@@ -1,0 +1,65 @@
+### Production Line API Testing
+
+# Get all production lines
+GET http://localhost:3001/production-lines
+
+###
+
+# Create a new production line
+POST http://localhost:3001/production-lines
+Content-Type: application/json
+
+{
+  "lineId": "line-e",
+  "lineName": "Line E - Testing",
+  "lineType": "Testing",
+  "status": "ACTIVE",
+  "location": "Building B, Floor 1",
+  "targetOutput": 500,
+  "currentOutput": 0,
+  "efficiency": 0,
+  "numberOfStations": 6,
+  "shiftSchedule": "2-shift",
+  "supervisor": "Jane Smith",
+  "commissionDate": "2025-12-04",
+  "specifications": "Advanced testing line with automated quality control systems"
+}
+
+###
+
+# Get production line by ID (replace with actual ID)
+GET http://localhost:3001/production-lines/cm4r1a2b3c4d5e6f7g8h9i0j
+
+###
+
+# Get production line by lineId
+GET http://localhost:3001/production-lines/by-line-id/line-e
+
+###
+
+# Update a production line (replace with actual ID)
+PATCH http://localhost:3001/production-lines/cm4r1a2b3c4d5e6f7g8h9i0j
+Content-Type: application/json
+
+{
+  "currentOutput": 245,
+  "efficiency": 89.5,
+  "status": "ACTIVE"
+}
+
+###
+
+# Get production lines by status
+GET http://localhost:3001/production-lines?status=ACTIVE
+
+###
+
+# Get production lines by type
+GET http://localhost:3001/production-lines?lineType=Testing
+
+###
+
+# Delete a production line (replace with actual ID)
+DELETE http://localhost:3001/production-lines/cm4r1a2b3c4d5e6f7g8h9i0j
+
+###

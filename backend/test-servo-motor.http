@@ -1,0 +1,103 @@
+### Servo Motor API Tests
+
+# Get existing robotic arms to use for testing
+GET http://localhost:3001/robotic-arms
+
+###
+
+# Create a new servo motor
+POST http://localhost:3001/servo-motors
+Content-Type: application/json
+
+{
+  "motorId": "SM-TEST-001",
+  "motorName": "Test Joint 1 Servo",
+  "roboticArmId": "cm4ta6a850000n59c85lbbdm1",
+  "jointPosition": "J1",
+  "model": "Yaskawa SGM7G",
+  "manufacturer": "Yaskawa",
+  "maxTorque": 20,
+  "maxSpeed": 180,
+  "ratedVoltage": "24V DC",
+  "ratedCurrent": "3.5A",
+  "encoderResolution": "4096 ppr",
+  "gearRatio": "100:1",
+  "serialNumber": "YSK-2025-TEST",
+  "installationDate": "2025-01-15T00:00:00.000Z",
+  "notes": "Test servo motor"
+}
+
+###
+
+# Get all servo motors
+GET http://localhost:3001/servo-motors
+
+###
+
+# Get servo motors by robotic arm
+GET http://localhost:3001/servo-motors?roboticArmId=cm4ta6a850000n59c85lbbdm1
+
+###
+
+# Get servo motor by ID
+GET http://localhost:3001/servo-motors/motor-id-here
+
+###
+
+# Get servo motor by motor ID
+GET http://localhost:3001/servo-motors/motor/SM-TEST-001
+
+###
+
+# Update servo motor
+PATCH http://localhost:3001/servo-motors/motor-id-here
+Content-Type: application/json
+
+{
+  "motorName": "Updated Test Servo",
+  "maxTorque": 22,
+  "notes": "Updated notes"
+}
+
+###
+
+# Delete servo motor
+DELETE http://localhost:3001/servo-motors/motor-id-here
+
+###
+
+# Test validation errors - Missing required fields
+POST http://localhost:3001/servo-motors
+Content-Type: application/json
+
+{
+  "motorName": "Test"
+}
+
+###
+
+# Test validation errors - Invalid joint position
+POST http://localhost:3001/servo-motors
+Content-Type: application/json
+
+{
+  "motorId": "SM-TEST-002",
+  "motorName": "Test Joint 7 Servo",
+  "roboticArmId": "cm4ta6a850000n59c85lbbdm1",
+  "jointPosition": "J7",
+  "model": "Yaskawa SGM7G"
+}
+
+###
+
+# Test duplicate motor ID
+POST http://localhost:3001/servo-motors
+Content-Type: application/json
+
+{
+  "motorId": "SM-TEST-001",
+  "motorName": "Duplicate Motor ID",
+  "roboticArmId": "cm4ta6a850000n59c85lbbdm1",
+  "jointPosition": "J2",
+  "model": "Yaskawa SGM7G"
+}

@@ -1,0 +1,133 @@
+### Test ServiceNow Integration with Maintenance Records
+
+@baseUrl = http://localhost:3000
+
+###############################################
+# 1. Create a new maintenance record
+# This will automatically create a ServiceNow incident
+###############################################
+
+POST {{baseUrl}}/maintenance
+Content-Type: application/json
+
+{
+  "activityId": "MA-2025-TEST-001",
+  "equipmentName": "Test Robotic Arm Joint Motor",
+  "type": "CORRECTIVE",
+  "status": "SCHEDULED",
+  "priority": "HIGH",
+  "description": "Motor showing signs of overheating and unusual vibrations. Requires immediate inspection and potential replacement.",
+  "scheduledDate": "2025-12-08T10:00:00Z",
+  "dueDate": "2025-12-10T17:00:00Z",
+  "technician": "John Smith",
+  "roboticArmId": "YOUR_ROBOTIC_ARM_ID_HERE"
+}
+
+###############################################
+# 2. Get all maintenance records
+# Check for incidentNumber and incidentUrl fields
+###############################################
+
+GET {{baseUrl}}/maintenance
+
+###############################################
+# 3. Get specific maintenance record by ID
+# Replace {id} with the actual maintenance record ID
+###############################################
+
+GET {{baseUrl}}/maintenance/{id}
+
+###############################################
+# 4. Get ServiceNow incident details for a maintenance record
+# Replace {id} with the actual maintenance record ID
+###############################################
+
+GET {{baseUrl}}/maintenance/{id}/incident
+
+###############################################
+# 5. Update maintenance status (will sync to ServiceNow)
+# Replace {id} with the actual maintenance record ID
+###############################################
+
+PATCH {{baseUrl}}/maintenance/{id}
+Content-Type: application/json
+
+{
+  "status": "IN_PROGRESS",
+  "startedAt": "2025-12-08T10:30:00Z",
+  "actionsTaken": "Started motor inspection. Removed cover and checking internal components."
+}
+
+###############################################
+# 6. Complete maintenance (will resolve ServiceNow incident)
+# Replace {id} with the actual maintenance record ID
+###############################################
+
+PATCH {{baseUrl}}/maintenance/{id}
+Content-Type: application/json
+
+{
+  "status": "COMPLETED",
+  "completedAt": "2025-12-08T14:30:00Z",
+  "actionsTaken": "Replaced motor bearings and lubricated joints. Tested under load - performance normal.",
+  "rootCause": "Worn bearings due to extended operation hours",
+  "partsReplaced": "Motor bearings (Model: XYZ-123)",
+  "laborCost": 150.00,
+  "partsCost": 75.50,
+  "totalCost": 225.50,
+  "downtimeHours": 4.0,
+  "timeToRepairHours": 3.5,
+  "checklistCompleted": true
+}
+
+###############################################
+# 7. Cancel maintenance (will cancel ServiceNow incident)
+# Replace {id} with the actual maintenance record ID
+###############################################
+
+PATCH {{baseUrl}}/maintenance/{id}
+Content-Type: application/json
+
+{
+  "status": "CANCELLED",
+  "notes": "Maintenance cancelled - equipment replaced with new unit"
+}
+
+###############################################
+# 8. Manually create ServiceNow incident for existing maintenance
+# Use this for maintenance records that don't have an incident yet
+# Replace {id} with the actual maintenance record ID
+###############################################
+
+POST {{baseUrl}}/maintenance/{id}/create-incident
+
+###############################################
+# 9. Get maintenance records with filters
+###############################################
+
+GET {{baseUrl}}/maintenance?status=SCHEDULED&priority=HIGH
+
+###############################################
+# SERVICENOW DIRECT ACCESS
+# After creating maintenance, check the incident in ServiceNow:
+# URL Format: https://dev305852.service-now.com/incident.do?sys_id={incident_sys_id}
+# Or use the incidentUrl field from the maintenance record response
+###############################################
+
+###############################################
+# TESTING WORKFLOW:
+# 
+# 1. Start the backend server: npm run start:dev
+# 2. Create a maintenance record using request #1
+# 3. Note the returned incidentNumber and incidentUrl
+# 4. Open the incidentUrl in your browser to view in ServiceNow
+# 5. Update the maintenance status using request #5
+# 6. Refresh ServiceNow to see the updated status and work notes
+# 7. Complete the maintenance using request #6
+# 8. Check ServiceNow - incident should be marked as Resolved
+#
+# CREDENTIALS:
+# Instance: https://dev305852.service-now.com
+# Username: admin
+# Password: ZO$+5Nik9rdM
+###############################################

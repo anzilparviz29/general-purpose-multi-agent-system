@@ -1,0 +1,38 @@
+### Production Line - Robotic Arm Assignment Testing
+
+@baseUrl = http://localhost:3001
+@productionLineId = <replace-with-actual-id>
+@roboticArmId1 = <replace-with-actual-id>
+@roboticArmId2 = <replace-with-actual-id>
+
+### Get all production lines (with robotic arms)
+GET {{baseUrl}}/production-lines
+Content-Type: application/json
+
+### Get production line by ID (with robotic arms)
+GET {{baseUrl}}/production-lines/{{productionLineId}}
+Content-Type: application/json
+
+### Get all robotic arms
+GET {{baseUrl}}/robotic-arms
+Content-Type: application/json
+
+### Assign robotic arms to production line
+POST {{baseUrl}}/production-lines/{{productionLineId}}/robotic-arms
+Content-Type: application/json
+
+{
+  "roboticArmIds": ["{{roboticArmId1}}", "{{roboticArmId2}}"]
+}
+
+### Unassign robotic arms from production line
+DELETE {{baseUrl}}/production-lines/{{productionLineId}}/robotic-arms
+Content-Type: application/json
+
+{
+  "roboticArmIds": ["{{roboticArmId1}}"]
+}
+
+### Get production line again to verify changes
+GET {{baseUrl}}/production-lines/{{productionLineId}}
+Content-Type: application/json
