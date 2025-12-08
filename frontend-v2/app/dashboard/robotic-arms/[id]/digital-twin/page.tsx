@@ -89,93 +89,673 @@ function RoboticArmModel({ status, jointAngles, isAnimating }: RoboticArmModelPr
 
   return (
     <group position={[0, -1, 0]}>
-      {/* Base Platform (Fixed) */}
+      {/* Base Platform (Fixed) - Heavy industrial base */}
       <mesh position={[0, 0, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[1, 1.2, 0.3, 32]} />
-        <meshStandardMaterial color="#2a2a2a" metalness={0.8} roughness={0.2} />
+        <cylinderGeometry args={[1, 1.2, 0.3, 64]} />
+        <meshStandardMaterial 
+          color="#0f0f0f" 
+          metalness={0.95} 
+          roughness={0.35}
+          envMapIntensity={1.2}
+          emissive="#0a0a0a"
+          emissiveIntensity={0.05}
+        />
+      </mesh>
+      {/* Base mounting bolts for realism */}
+      {[0, 90, 180, 270].map((angle) => (
+        <mesh 
+          key={angle}
+          position={[
+            Math.cos((angle * Math.PI) / 180) * 0.9,
+            0.16,
+            Math.sin((angle * Math.PI) / 180) * 0.9
+          ]}
+          castShadow
+          receiveShadow
+        >
+          <cylinderGeometry args={[0.05, 0.05, 0.05, 24]} />
+          <meshStandardMaterial 
+            color="#2a2a2a" 
+            metalness={0.98} 
+            roughness={0.25}
+            envMapIntensity={1.3}
+          />
+        </mesh>
+      ))}
+      {/* Warning stripes on base */}
+      <mesh position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.95, 1.05, 32]} />
+        <meshStandardMaterial color="#fbbf24" metalness={0.3} roughness={0.7} />
       </mesh>
 
       {/* Base Joint - Rotates around Y axis */}
       <group ref={baseRef} position={[0, 0.15, 0]}>
-        {/* Base Joint Sphere */}
-        <mesh position={[0, 0.15, 0]} castShadow>
-          <sphereGeometry args={[0.25, 32, 32]} />
-          <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={0.3} />
+        {/* Base Joint Sphere with improved material */}
+        <mesh position={[0, 0.15, 0]} castShadow receiveShadow>
+          <sphereGeometry args={[0.25, 64, 64]} />
+          <meshStandardMaterial 
+            color={statusColor} 
+            emissive={statusColor} 
+            emissiveIntensity={0.6}
+            metalness={0.3}
+            roughness={0.5}
+            envMapIntensity={1.4}
+          />
         </mesh>
+        {/* Joint housing */}
+        <mesh position={[0, 0.15, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.28, 0.28, 0.15, 32]} />
+          <meshStandardMaterial 
+            color="#2d3748" 
+            metalness={0.8} 
+            roughness={0.3}
+            envMapIntensity={1.0}
+          />
+        </mesh>
+        {/* Servo motor body */}
+        <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.22, 0.24, 0.18, 32]} />
+          <meshStandardMaterial 
+            color="#1a1a1a" 
+            metalness={0.85} 
+            roughness={0.35}
+            envMapIntensity={1.1}
+          />
+        </mesh>
+        {/* Encoder disk with markers */}
+        <mesh position={[0, 0.16, 0]} castShadow>
+          <cylinderGeometry args={[0.19, 0.19, 0.02, 64]} />
+          <meshStandardMaterial 
+            color="#fbbf24" 
+            metalness={0.4} 
+            roughness={0.6}
+            emissive="#fbbf24"
+            emissiveIntensity={0.2}
+          />
+        </mesh>
+        {/* Encoder markers */}
+        {[...Array(12)].map((_, i) => {
+          const angle = (i * 30 * Math.PI) / 180
+          return (
+            <mesh 
+              key={`enc-${i}`}
+              position={[
+                Math.cos(angle) * 0.16,
+                0.17,
+                Math.sin(angle) * 0.16
+              ]}
+              castShadow
+            >
+              <boxGeometry args={[0.02, 0.01, 0.03]} />
+              <meshStandardMaterial color="#1a1a1a" metalness={0.9} roughness={0.2} />
+            </mesh>
+          )
+        })}
+        {/* Cooling vents */}
+        {[0, 120, 240].map((angle) => (
+          <mesh 
+            key={`vent-${angle}`}
+            position={[
+              Math.cos((angle * Math.PI) / 180) * 0.26,
+              0.08,
+              Math.sin((angle * Math.PI) / 180) * 0.26
+            ]}
+            rotation={[0, (angle * Math.PI) / 180, 0]}
+            castShadow
+          >
+            <boxGeometry args={[0.03, 0.12, 0.01]} />
+            <meshStandardMaterial color="#1a1a1a" metalness={0.3} roughness={0.8} />
+          </mesh>
+        ))}
 
-        {/* Connecting piece from base to shoulder */}
+        {/* Connecting piece from base to shoulder with hydraulic detail */}
         <mesh position={[0, 0.4, 0]} castShadow>
           <cylinderGeometry args={[0.15, 0.15, 0.3, 16]} />
-          <meshStandardMaterial color="#3a3a3a" metalness={0.7} roughness={0.3} />
+          <meshStandardMaterial 
+            color="#3a4556" 
+            metalness={0.85} 
+            roughness={0.25}
+            envMapIntensity={1.2}
+          />
         </mesh>
+        {/* Hydraulic pistons */}
+        {[-0.15, 0.15].map((xOffset) => (
+          <mesh key={xOffset} position={[xOffset, 0.4, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.03, 0.03, 0.25, 16]} />
+            <meshStandardMaterial 
+              color="#cbd5e1" 
+              metalness={0.95} 
+              roughness={0.15}
+              envMapIntensity={1.5}
+            />
+          </mesh>
+        ))}
 
         {/* Shoulder Group - Rotates around Z axis at shoulder joint */}
         <group ref={shoulderRef} position={[0, 0.55, 0]}>
-          {/* Shoulder Arm Segment */}
-          <mesh position={[0, 0.5, 0]} castShadow>
-            <boxGeometry args={[0.2, 1.0, 0.2]} />
-            <meshStandardMaterial color="#4a5568" metalness={0.6} roughness={0.3} />
+          {/* Shoulder Arm Segment - Industrial design */}
+          <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.22, 1.0, 0.22]} />
+            <meshStandardMaterial 
+              color="#475569" 
+              metalness={0.85} 
+              roughness={0.3}
+              envMapIntensity={1.3}
+              emissive="#1e293b"
+              emissiveIntensity={0.03}
+            />
           </mesh>
+          {/* Reinforcement plates */}
+          {[0.25, 0.5, 0.75].map((yPos) => (
+            <mesh key={yPos} position={[0, yPos, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.24, 0.05, 0.24]} />
+              <meshStandardMaterial 
+                color="#1e293b" 
+                metalness={0.9} 
+                roughness={0.25}
+                envMapIntensity={1.4}
+              />
+            </mesh>
+          ))}
+          {/* Main cable conduit */}
+          <mesh position={[0.14, 0.5, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.02, 0.02, 0.95, 16]} />
+            <meshStandardMaterial 
+              color="#1a1a1a" 
+              metalness={0.5} 
+              roughness={0.6}
+              envMapIntensity={0.8}
+            />
+          </mesh>
+          {/* Secondary cable bundle */}
+          <mesh position={[-0.14, 0.5, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.015, 0.015, 0.95, 12]} />
+            <meshStandardMaterial color="#374151" metalness={0.4} roughness={0.7} />
+          </mesh>
+          {/* Cable connectors */}
+          {[0.2, 0.6].map((yPos) => (
+            <mesh key={`conn-${yPos}`} position={[0.14, yPos, 0]} castShadow>
+              <cylinderGeometry args={[0.03, 0.03, 0.04, 16]} />
+              <meshStandardMaterial 
+                color="#fbbf24" 
+                metalness={0.7} 
+                roughness={0.3}
+                emissive="#b45309"
+                emissiveIntensity={0.15}
+              />
+            </mesh>
+          ))}
+          {/* Protective bellows sections */}
+          {[0.3, 0.45, 0.6, 0.75].map((yPos) => (
+            <mesh key={`bellow-${yPos}`} position={[0, yPos, 0]} castShadow>
+              <torusGeometry args={[0.12, 0.015, 12, 24]} />
+              <meshStandardMaterial 
+                color="#1a1a1a" 
+                metalness={0.2} 
+                roughness={0.9}
+              />
+            </mesh>
+          ))}
 
-          {/* Shoulder Joint Sphere */}
+          {/* Shoulder Joint Sphere with housing */}
           <mesh position={[0, 1.0, 0]} castShadow>
-            <sphereGeometry args={[0.2, 32, 32]} />
-            <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={0.2} />
+            <sphereGeometry args={[0.22, 32, 32]} />
+            <meshStandardMaterial 
+              color={statusColor} 
+              emissive={statusColor} 
+              emissiveIntensity={0.4}
+              metalness={0.5}
+              roughness={0.5}
+            />
+          </mesh>
+          {/* Joint protective cover */}
+          <mesh position={[0, 1.0, 0]} castShadow>
+            <cylinderGeometry args={[0.25, 0.25, 0.12, 32]} />
+            <meshStandardMaterial 
+              color="#2d3748" 
+              metalness={0.8} 
+              roughness={0.3}
+              transparent={true}
+              opacity={0.9}
+            />
           </mesh>
 
           {/* Elbow Group - Rotates around Z axis at elbow joint */}
           <group ref={elbowRef} position={[0, 1.0, 0]}>
-            {/* Elbow Arm Segment */}
-            <mesh position={[0, 0.5, 0]} castShadow>
-              <boxGeometry args={[0.18, 1.0, 0.18]} />
-              <meshStandardMaterial color="#5a6c7d" metalness={0.6} roughness={0.3} />
+            {/* Elbow Arm Segment - Tapered design */}
+            <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.19, 1.0, 0.19]} />
+              <meshStandardMaterial 
+                color="#5a6c7d" 
+                metalness={0.8} 
+                roughness={0.3}
+                envMapIntensity={1.2}
+              />
+            </mesh>
+            {/* Reinforcement rings with sensors */}
+            {[0.2, 0.8].map((yPos) => (
+              <group key={yPos}>
+                <mesh position={[0, yPos, 0]} castShadow receiveShadow>
+                  <cylinderGeometry args={[0.11, 0.11, 0.04, 32]} />
+                  <meshStandardMaterial 
+                    color="#2d3748" 
+                    metalness={0.9} 
+                    roughness={0.25}
+                    envMapIntensity={1.3}
+                  />
+                </mesh>
+                {/* Strain gauge sensors */}
+                {[0, 90, 180, 270].map((angle) => (
+                  <mesh 
+                    key={`strain-${angle}`}
+                    position={[
+                      Math.cos((angle * Math.PI) / 180) * 0.11,
+                      yPos,
+                      Math.sin((angle * Math.PI) / 180) * 0.11
+                    ]}
+                    rotation={[0, (angle * Math.PI) / 180, 0]}
+                    castShadow
+                  >
+                    <boxGeometry args={[0.025, 0.015, 0.005]} />
+                    <meshStandardMaterial 
+                      color="#10b981" 
+                      metalness={0.6} 
+                      roughness={0.4}
+                      emissive="#059669"
+                      emissiveIntensity={0.3}
+                    />
+                  </mesh>
+                ))}
+              </group>
+            ))}
+            {/* Pneumatic tubes */}
+            <mesh position={[-0.12, 0.5, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.015, 0.015, 0.95, 16]} />
+              <meshStandardMaterial 
+                color="#dc2626" 
+                metalness={0.6} 
+                roughness={0.3}
+                envMapIntensity={1.1}
+                emissive="#991b1b"
+                emissiveIntensity={0.1}
+              />
+            </mesh>
+            <mesh position={[0.12, 0.5, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.015, 0.015, 0.95, 16]} />
+              <meshStandardMaterial 
+                color="#2563eb" 
+                metalness={0.6} 
+                roughness={0.3}
+                envMapIntensity={1.1}
+                emissive="#1e40af"
+                emissiveIntensity={0.1}
+              />
             </mesh>
 
-            {/* Elbow Joint Sphere */}
+            {/* Elbow Joint Sphere with enhanced detail */}
+            <mesh position={[0, 1.0, 0]} castShadow receiveShadow>
+              <sphereGeometry args={[0.2, 64, 64]} />
+              <meshPhysicalMaterial 
+                color={statusColor} 
+                emissive={statusColor} 
+                emissiveIntensity={0.5}
+                metalness={0.5}
+                roughness={0.3}
+                clearcoat={1.0}
+                clearcoatRoughness={0.1}
+                envMapIntensity={1.5}
+              />
+            </mesh>
+            {/* Joint cover ring */}
             <mesh position={[0, 1.0, 0]} castShadow>
-              <sphereGeometry args={[0.18, 32, 32]} />
-              <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={0.2} />
+              <torusGeometry args={[0.21, 0.03, 16, 32]} />
+              <meshStandardMaterial color="#1a1a1a" metalness={0.95} roughness={0.2} />
             </mesh>
 
             {/* Wrist Roll Group - Rotates around X axis */}
             <group ref={wristRollRef} position={[0, 1.0, 0]}>
-              {/* Wrist Roll Segment */}
+              {/* Wrist Roll Segment - Precision component */}
+              <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
+                <cylinderGeometry args={[0.09, 0.07, 0.4, 24]} />
+                <meshStandardMaterial 
+                  color="#6b7c8d" 
+                  metalness={0.85} 
+                  roughness={0.2}
+                  envMapIntensity={1.3}
+                />
+              </mesh>
+              {/* Wiring harness */}
               <mesh position={[0, 0.2, 0]} castShadow>
-                <cylinderGeometry args={[0.08, 0.08, 0.4, 16]} />
-                <meshStandardMaterial color="#6b7c8d" metalness={0.7} roughness={0.2} />
+                <torusGeometry args={[0.085, 0.01, 8, 24]} />
+                <meshStandardMaterial color="#1a1a1a" metalness={0.4} roughness={0.7} />
+              </mesh>
+              {/* Rotation markers with LEDs */}
+              {[0, 90, 180, 270].map((angle) => (
+                <group key={angle}>
+                  <mesh 
+                    position={[
+                      Math.cos((angle * Math.PI) / 180) * 0.09,
+                      0.38,
+                      Math.sin((angle * Math.PI) / 180) * 0.09
+                    ]}
+                    castShadow
+                  >
+                    <boxGeometry args={[0.01, 0.02, 0.01]} />
+                    <meshStandardMaterial color="#fbbf24" metalness={0.3} roughness={0.6} />
+                  </mesh>
+                  {/* Status LED */}
+                  <mesh 
+                    position={[
+                      Math.cos((angle * Math.PI) / 180) * 0.095,
+                      0.35,
+                      Math.sin((angle * Math.PI) / 180) * 0.095
+                    ]}
+                  >
+                    <sphereGeometry args={[0.005, 12, 12]} />
+                    <meshStandardMaterial 
+                      color="#22c55e" 
+                      emissive="#22c55e" 
+                      emissiveIntensity={1.0}
+                      metalness={0.1}
+                      roughness={0.2}
+                    />
+                  </mesh>
+                </group>
+              ))}
+              {/* Circuit board compartment */}
+              <mesh position={[0, 0.25, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.12, 0.08, 0.12]} />
+                <meshStandardMaterial 
+                  color="#1a1a1a" 
+                  metalness={0.85} 
+                  roughness={0.3}
+                  envMapIntensity={1.1}
+                />
+              </mesh>
+              {/* PCB access panel */}
+              <mesh position={[0, 0.25, 0.061]} castShadow>
+                <boxGeometry args={[0.1, 0.06, 0.002]} />
+                <meshStandardMaterial 
+                  color="#065f46" 
+                  metalness={0.3} 
+                  roughness={0.7}
+                />
               </mesh>
 
               {/* Wrist Pitch Group - Rotates around Z axis */}
               <group ref={wristPitchRef} position={[0, 0.4, 0]}>
-                {/* Wrist Pitch Segment */}
-                <mesh position={[0, 0.15, 0]} castShadow>
-                  <boxGeometry args={[0.12, 0.3, 0.12]} />
-                  <meshStandardMaterial color="#7b8c9d" metalness={0.7} roughness={0.2} />
+                {/* Wrist Pitch Segment - Compact actuator */}
+                <mesh position={[0, 0.15, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[0.13, 0.3, 0.13]} />
+                  <meshStandardMaterial 
+                    color="#7b8c9d" 
+                    metalness={0.85} 
+                    roughness={0.25}
+                    envMapIntensity={1.25}
+                  />
+                </mesh>
+                {/* Sensor band with pressure sensors */}
+                <mesh position={[0, 0.25, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[0.14, 0.03, 0.14]} />
+                  <meshStandardMaterial 
+                    color="#1a1a1a" 
+                    metalness={0.9} 
+                    roughness={0.3}
+                    envMapIntensity={1.2}
+                  />
+                </mesh>
+                {/* Pressure sensors */}
+                {[45, 135, 225, 315].map((angle) => (
+                  <mesh 
+                    key={`pressure-${angle}`}
+                    position={[
+                      Math.cos((angle * Math.PI) / 180) * 0.06,
+                      0.25,
+                      Math.sin((angle * Math.PI) / 180) * 0.06
+                    ]}
+                    castShadow
+                  >
+                    <cylinderGeometry args={[0.008, 0.008, 0.032, 16]} />
+                    <meshStandardMaterial 
+                      color="#3b82f6" 
+                      metalness={0.8} 
+                      roughness={0.2}
+                      emissive="#1d4ed8"
+                      emissiveIntensity={0.2}
+                    />
+                  </mesh>
+                ))}
+                {/* Emergency stop button */}
+                <mesh position={[0, 0.28, 0.08]} castShadow>
+                  <cylinderGeometry args={[0.02, 0.02, 0.015, 24]} />
+                  <meshStandardMaterial 
+                    color="#dc2626" 
+                    metalness={0.4} 
+                    roughness={0.5}
+                    emissive="#991b1b"
+                    emissiveIntensity={0.3}
+                  />
                 </mesh>
 
                 {/* Wrist Yaw Group - Rotates around Y axis */}
                 <group ref={wristYawRef} position={[0, 0.3, 0]}>
-                  {/* Wrist Yaw Segment */}
-                  <mesh position={[0, 0.1, 0]} castShadow>
-                    <cylinderGeometry args={[0.1, 0.1, 0.2, 16]} />
-                    <meshStandardMaterial color="#8b9aab" metalness={0.8} roughness={0.2} />
+                  {/* Wrist Yaw Segment - Precision bearing */}
+                  <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
+                    <cylinderGeometry args={[0.11, 0.09, 0.2, 24]} />
+                    <meshStandardMaterial 
+                      color="#8b9aab" 
+                      metalness={0.9} 
+                      roughness={0.2}
+                      envMapIntensity={1.4}
+                    />
                   </mesh>
-
-                  {/* End Effector Joint */}
-                  <mesh position={[0, 0.2, 0]} castShadow>
-                    <sphereGeometry args={[0.12, 16, 16]} />
-                    <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={0.15} />
+                  {/* Mounting flange with quick-change system */}
+                  <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+                    <cylinderGeometry args={[0.12, 0.12, 0.04, 32]} />
+                    <meshStandardMaterial 
+                      color="#2d3748" 
+                      metalness={0.85} 
+                      roughness={0.3}
+                      envMapIntensity={1.3}
+                    />
                   </mesh>
-
-                  {/* Gripper */}
-                  <group position={[0, 0.3, 0]}>
-                    <mesh position={[-0.08, 0.1, 0]} castShadow>
-                      <boxGeometry args={[0.04, 0.3, 0.08]} />
-                      <meshStandardMaterial color="#9baabb" metalness={0.8} roughness={0.2} />
+                  {/* Quick-change locating pins */}
+                  {[0, 120, 240].map((angle) => (
+                    <mesh 
+                      key={`pin-${angle}`}
+                      position={[
+                        Math.cos((angle * Math.PI) / 180) * 0.09,
+                        0.18,
+                        Math.sin((angle * Math.PI) / 180) * 0.09
+                      ]}
+                      castShadow
+                    >
+                      <cylinderGeometry args={[0.008, 0.008, 0.045, 16]} />
+                      <meshStandardMaterial 
+                        color="#e5e7eb" 
+                        metalness={0.95} 
+                        roughness={0.15}
+                        envMapIntensity={1.5}
+                      />
                     </mesh>
-                    <mesh position={[0.08, 0.1, 0]} castShadow>
-                      <boxGeometry args={[0.04, 0.3, 0.08]} />
-                      <meshStandardMaterial color="#9baabb" metalness={0.8} roughness={0.2} />
+                  ))}
+                  {/* Pneumatic connectors */}
+                  {[60, 180, 300].map((angle) => (
+                    <group key={`pneum-${angle}`}>
+                      <mesh 
+                        position={[
+                          Math.cos((angle * Math.PI) / 180) * 0.11,
+                          0.195,
+                          Math.sin((angle * Math.PI) / 180) * 0.11
+                        ]}
+                        castShadow
+                      >
+                        <cylinderGeometry args={[0.01, 0.012, 0.02, 16]} />
+                        <meshStandardMaterial 
+                          color="#fbbf24" 
+                          metalness={0.8} 
+                          roughness={0.25}
+                        />
+                      </mesh>
+                    </group>
+                  ))}
+
+                  {/* End Effector Joint - Tool mount */}
+                  <mesh position={[0, 0.2, 0]} castShadow>
+                    <sphereGeometry args={[0.13, 24, 24]} />
+                    <meshStandardMaterial 
+                      color={statusColor} 
+                      emissive={statusColor} 
+                      emissiveIntensity={0.3}
+                      metalness={0.7}
+                      roughness={0.3}
+                    />
+                  </mesh>
+                  {/* LED indicator ring */}
+                  <mesh position={[0, 0.2, 0]}>
+                    <torusGeometry args={[0.135, 0.01, 12, 32]} />
+                    <meshStandardMaterial 
+                      color={statusColor} 
+                      emissive={statusColor} 
+                      emissiveIntensity={0.8}
+                    />
+                  </mesh>
+
+                  {/* Gripper - Parallel jaw design with sensors */}
+                  <group position={[0, 0.3, 0]}>
+                    {/* Gripper servo motor */}
+                    <mesh position={[0, -0.02, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[0.08, 0.06, 0.08]} />
+                      <meshStandardMaterial 
+                        color="#1a1a1a" 
+                        metalness={0.9} 
+                        roughness={0.25}
+                        envMapIntensity={1.3}
+                      />
+                    </mesh>
+                    {/* Servo motor cooling fan */}
+                    <mesh position={[0, -0.02, 0.041]} castShadow>
+                      <cylinderGeometry args={[0.025, 0.025, 0.005, 8]} />
+                      <meshStandardMaterial 
+                        color="#374151" 
+                        metalness={0.5} 
+                        roughness={0.6}
+                      />
+                    </mesh>
+                    {/* Left jaw with articulation */}
+                    <mesh position={[-0.08, 0.1, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[0.05, 0.3, 0.09]} />
+                      <meshStandardMaterial 
+                        color="#94a3b8" 
+                        metalness={0.85} 
+                        roughness={0.25}
+                        envMapIntensity={1.2}
+                      />
+                    </mesh>
+                    {/* Left jaw grip pad with texture */}
+                    <mesh position={[-0.06, 0.1, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[0.01, 0.25, 0.08]} />
+                      <meshStandardMaterial 
+                        color="#1a1a1a" 
+                        metalness={0.1} 
+                        roughness={0.95}
+                      />
+                    </mesh>
+                    {/* Force sensors on left jaw */}
+                    {[0.05, 0.15].map((yOffset) => (
+                      <mesh key={`lforce-${yOffset}`} position={[-0.055, yOffset, 0]} castShadow>
+                        <boxGeometry args={[0.008, 0.015, 0.015]} />
+                        <meshStandardMaterial 
+                          color="#3b82f6" 
+                          metalness={0.7} 
+                          roughness={0.3}
+                          emissive="#2563eb"
+                          emissiveIntensity={0.4}
+                        />
+                      </mesh>
+                    ))}
+                    {/* Finger joint pin */}
+                    <mesh position={[-0.08, 0.24, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+                      <cylinderGeometry args={[0.008, 0.008, 0.06, 16]} />
+                      <meshStandardMaterial 
+                        color="#cbd5e1" 
+                        metalness={0.95} 
+                        roughness={0.15}
+                      />
+                    </mesh>
+                    
+                    {/* Right jaw with articulation */}
+                    <mesh position={[0.08, 0.1, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[0.05, 0.3, 0.09]} />
+                      <meshStandardMaterial 
+                        color="#94a3b8" 
+                        metalness={0.85} 
+                        roughness={0.25}
+                        envMapIntensity={1.2}
+                      />
+                    </mesh>
+                    {/* Right jaw grip pad with texture */}
+                    <mesh position={[0.06, 0.1, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[0.01, 0.25, 0.08]} />
+                      <meshStandardMaterial 
+                        color="#1a1a1a" 
+                        metalness={0.1} 
+                        roughness={0.95}
+                      />
+                    </mesh>
+                    {/* Force sensors on right jaw */}
+                    {[0.05, 0.15].map((yOffset) => (
+                      <mesh key={`rforce-${yOffset}`} position={[0.055, yOffset, 0]} castShadow>
+                        <boxGeometry args={[0.008, 0.015, 0.015]} />
+                        <meshStandardMaterial 
+                          color="#3b82f6" 
+                          metalness={0.7} 
+                          roughness={0.3}
+                          emissive="#2563eb"
+                          emissiveIntensity={0.4}
+                        />
+                      </mesh>
+                    ))}
+                    {/* Finger joint pin */}
+                    <mesh position={[0.08, 0.24, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+                      <cylinderGeometry args={[0.008, 0.008, 0.06, 16]} />
+                      <meshStandardMaterial 
+                        color="#cbd5e1" 
+                        metalness={0.95} 
+                        roughness={0.15}
+                      />
+                    </mesh>
+                    
+                    {/* Gripper mounting bracket */}
+                    <mesh position={[0, 0, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[0.18, 0.05, 0.1]} />
+                      <meshStandardMaterial 
+                        color="#475569" 
+                        metalness={0.8} 
+                        roughness={0.3}
+                        envMapIntensity={1.2}
+                      />
+                    </mesh>
+                    {/* Linear guide rails */}
+                    {[-0.07, 0.07].map((xOffset) => (
+                      <mesh key={`rail-${xOffset}`} position={[xOffset, 0.02, 0]} castShadow>
+                        <boxGeometry args={[0.012, 0.008, 0.095]} />
+                        <meshStandardMaterial 
+                          color="#e5e7eb" 
+                          metalness={0.95} 
+                          roughness={0.1}
+                          envMapIntensity={1.4}
+                        />
+                      </mesh>
+                    ))}
+                    {/* Cable routing channels */}
+                    <mesh position={[0, 0.026, -0.052]} castShadow>
+                      <boxGeometry args={[0.16, 0.004, 0.006]} />
+                      <meshStandardMaterial 
+                        color="#1a1a1a" 
+                        metalness={0.3} 
+                        roughness={0.8}
+                      />
                     </mesh>
                   </group>
                 </group>
@@ -233,6 +813,19 @@ export default function DigitalTwinPage() {
     wristYaw: 0,
   })
 
+  // Use refs to store latest values without triggering effect re-runs
+  const targetAnglesRef = useRef(targetAngles)
+  const servoConfigsRef = useRef(servoConfigs)
+
+  // Update refs whenever state changes
+  useEffect(() => {
+    targetAnglesRef.current = targetAngles
+  }, [targetAngles])
+
+  useEffect(() => {
+    servoConfigsRef.current = servoConfigs
+  }, [servoConfigs])
+
   useEffect(() => {
     const fetchRoboticArm = async () => {
       try {
@@ -279,10 +872,10 @@ export default function DigitalTwinPage() {
         let hasActiveMovement = false
         
         setCurrentTime((currentTime) => {
-          Object.keys(servoConfigs).forEach((jointKey) => {
+          Object.keys(servoConfigsRef.current).forEach((jointKey) => {
             const key = jointKey as keyof ServoConfigs
-            const config = servoConfigs[key]
-            const target = targetAngles[key]
+            const config = servoConfigsRef.current[key]
+            const target = targetAnglesRef.current[key]
             const current = currentAngles[key]
             const diff = target - current
             
@@ -323,42 +916,70 @@ export default function DigitalTwinPage() {
       clearInterval(interval)
       animationStopped = true
     }
-  }, [isPlaying, targetAngles, servoConfigs])
+  }, [isPlaying])
 
   const handleServoConfigChange = (
     joint: keyof ServoConfigs,
     field: keyof ServoMotorConfig,
     value: number
   ) => {
-    setServoConfigs((prev) => ({
-      ...prev,
-      [joint]: { ...prev[joint], [field]: value },
-    }))
+    // Update servo config with functional update to get latest state
+    setServoConfigs((prev) => {
+      const updated = {
+        ...prev,
+        [joint]: { ...prev[joint], [field]: value },
+      }
+      
+      // Update ref immediately with new config
+      servoConfigsRef.current = updated
+      
+      return updated
+    })
 
-    // Reset completion flag to show Play button when parameters change
+    // Stop animation and reset for fresh start when parameters change
+    setIsPlaying(false)
+    setCurrentTime(0)
     setHasCompleted(false)
 
     // Auto-adjust target angle if it's outside the new DoF range
     if (field === "minAngle" || field === "maxAngle") {
-      setTargetAngles((prevTargets) => {
-        const currentTarget = prevTargets[joint]
-        const updatedConfig = { ...servoConfigs[joint], [field]: value }
-        
-        // Clamp target angle to new DoF range
-        if (currentTarget < updatedConfig.minAngle) {
-          return { ...prevTargets, [joint]: updatedConfig.minAngle }
-        } else if (currentTarget > updatedConfig.maxAngle) {
-          return { ...prevTargets, [joint]: updatedConfig.maxAngle }
-        }
-        
-        return prevTargets
-      })
+      // Use setTimeout to ensure we're working with the updated servoConfigs state
+      setTimeout(() => {
+        setTargetAngles((prevTargets) => {
+          const newTargets = { ...prevTargets }
+          let hasChanges = false
+          
+          // Use the ref which has the latest values
+          const currentConfigs = servoConfigsRef.current
+          
+          // Check all joints and clamp targets to their DoF ranges
+          Object.keys(currentConfigs).forEach((jointKey) => {
+            const key = jointKey as keyof ServoConfigs
+            const config = currentConfigs[key]
+            const currentTarget = prevTargets[key]
+            
+            // Clamp target to DoF range
+            if (currentTarget < config.minAngle) {
+              newTargets[key] = config.minAngle
+              hasChanges = true
+            } else if (currentTarget > config.maxAngle) {
+              newTargets[key] = config.maxAngle
+              hasChanges = true
+            }
+          })
+          
+          return hasChanges ? newTargets : prevTargets
+        })
+      }, 0)
     }
   }
 
   const handleTargetAngleChange = (joint: keyof JointControls, value: number[]) => {
     setTargetAngles((prev) => ({ ...prev, [joint]: value[0] }))
-    setHasCompleted(false) // Reset completion flag to show Play button
+    // Stop animation and reset for fresh start when target changes
+    setIsPlaying(false)
+    setCurrentTime(0)
+    setHasCompleted(false)
   }
 
   const handleReset = () => {
@@ -398,16 +1019,20 @@ export default function DigitalTwinPage() {
   }
 
   const handleRandomPose = () => {
+    // Generate random angles within current DoF constraints
     const randomAngles = {
-      base: Math.random() * 360 - 180,
-      shoulder: Math.random() * 180 - 90,
-      elbow: Math.random() * 180 - 90,
-      wristRoll: Math.random() * 360 - 180,
-      wristPitch: Math.random() * 90 - 45,
-      wristYaw: Math.random() * 360 - 180,
+      base: Math.random() * (servoConfigs.base.maxAngle - servoConfigs.base.minAngle) + servoConfigs.base.minAngle,
+      shoulder: Math.random() * (servoConfigs.shoulder.maxAngle - servoConfigs.shoulder.minAngle) + servoConfigs.shoulder.minAngle,
+      elbow: Math.random() * (servoConfigs.elbow.maxAngle - servoConfigs.elbow.minAngle) + servoConfigs.elbow.minAngle,
+      wristRoll: Math.random() * (servoConfigs.wristRoll.maxAngle - servoConfigs.wristRoll.minAngle) + servoConfigs.wristRoll.minAngle,
+      wristPitch: Math.random() * (servoConfigs.wristPitch.maxAngle - servoConfigs.wristPitch.minAngle) + servoConfigs.wristPitch.minAngle,
+      wristYaw: Math.random() * (servoConfigs.wristYaw.maxAngle - servoConfigs.wristYaw.minAngle) + servoConfigs.wristYaw.minAngle,
     }
     setTargetAngles(randomAngles)
-    setHasCompleted(false) // Reset completion flag to show Play button
+    // Stop animation and reset for fresh start
+    setIsPlaying(false)
+    setCurrentTime(0)
+    setHasCompleted(false)
   }
 
   const handlePlay = () => {
@@ -467,7 +1092,16 @@ export default function DigitalTwinPage() {
       <div className="flex flex-1 overflow-hidden">
         {/* 3D Viewport */}
         <div className="flex-1 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-          <Canvas shadows dpr={[1, 2]} camera={{ position: [5, 4, 5], fov: 50 }}>
+          <Canvas 
+            shadows="soft" 
+            dpr={[1, 2]} 
+            camera={{ position: [5, 4, 5], fov: 50 }}
+            gl={{
+              antialias: true,
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.2
+            }}
+          >
             <PerspectiveCamera makeDefault position={[5, 4, 5]} />
             <OrbitControls
               enablePan={true}
@@ -478,22 +1112,36 @@ export default function DigitalTwinPage() {
               maxPolarAngle={Math.PI / 2}
             />
 
-            {/* Lighting */}
-            <ambientLight intensity={0.4} />
+            {/* Lighting - Enhanced PBR setup */}
+            <ambientLight intensity={0.3} color="#ffffff" />
+            <hemisphereLight
+              args={["#87ceeb", "#1a1a1a", 0.5]}
+              position={[0, 10, 0]}
+            />
             <directionalLight
-              position={[8, 8, 8]}
-              intensity={1.2}
+              position={[8, 10, 6]}
+              intensity={2.0}
               castShadow
-              shadow-mapSize-width={2048}
-              shadow-mapSize-height={2048}
+              shadow-mapSize={[4096, 4096]}
               shadow-camera-far={50}
               shadow-camera-left={-10}
               shadow-camera-right={10}
               shadow-camera-top={10}
               shadow-camera-bottom={-10}
+              shadow-bias={-0.0001}
+              shadow-normalBias={0.02}
             />
-            <spotLight position={[-5, 8, 3]} angle={0.3} penumbra={1} intensity={0.6} castShadow />
-            <pointLight position={[0, 10, 0]} intensity={0.3} />
+            <spotLight 
+              position={[-5, 8, 3]} 
+              angle={0.4} 
+              penumbra={0.8} 
+              intensity={1.5}
+              color="#ffffff"
+              castShadow
+              shadow-mapSize={[2048, 2048]}
+            />
+            <pointLight position={[0, 8, 0]} intensity={0.4} color="#fef3c7" />
+            <pointLight position={[5, 3, -5]} intensity={0.3} color="#93c5fd" />
 
             {/* Environment */}
             <Environment preset="warehouse" />
@@ -501,7 +1149,12 @@ export default function DigitalTwinPage() {
             {/* Ground */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]} receiveShadow>
               <planeGeometry args={[20, 20]} />
-              <meshStandardMaterial color="#1a1a1a" metalness={0.1} roughness={0.8} />
+              <meshStandardMaterial 
+                color="#0a0a0a" 
+                metalness={0.05} 
+                roughness={0.9}
+                envMapIntensity={0.3}
+              />
             </mesh>
 
             {/* Grid */}
