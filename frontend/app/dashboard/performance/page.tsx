@@ -1,3 +1,6 @@
+"use client"
+
+import { useState, useEffect } from "react"
 import { TrendingUp, Activity, Zap, Clock } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -10,8 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-export default function PerformancePage() {
-  const performanceMetrics = [
+// Initial base data
+const initialMetrics = [
     {
       equipment: "RA-01",
       line: "Line A - Assembly",
@@ -94,6 +97,51 @@ export default function PerformancePage() {
     },
   ]
 
+export default function PerformancePage() {
+  const [performanceMetrics, setPerformanceMetrics] = useState(initialMetrics)
+
+  // Highly fluctuating data with multiple randomization layers
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setPerformanceMetrics((prevMetrics) =>
+        prevMetrics.map((metric) => {
+          // Multi-layered randomization for extreme fluctuation
+          const volatility = Math.random() * 1.5 // 0 to 1.5, increased intensity
+          const direction = Math.random() > 0.5 ? 1 : -1
+          const turbulence = Math.random() * 2 - 1 // -1 to +1 additional chaos
+          
+          // Aggressive changes with high variability
+          const oeeChange = (direction * volatility * 8) + turbulence * 3 // More dramatic swings
+          const availChange = (direction * volatility * 6) + turbulence * 2.5
+          const perfChange = (direction * volatility * 5) + turbulence * 2
+          const qualityChange = (direction * volatility * 3) + turbulence * 1.5
+          const mtbfChange = (direction * volatility * 120) + turbulence * 50
+          const mttrChange = (direction * volatility * 1.2) + turbulence * 0.5
+
+          // More frequent spike events (10% chance) with higher multipliers
+          const hasSpike = Math.random() < 0.1
+          const spikeMultiplier = hasSpike ? (Math.random() > 0.5 ? 2.5 : -2.5) : 1
+
+          // Random acceleration (8% chance) - causes rapid continuous change
+          const hasAcceleration = Math.random() < 0.08
+          const accelerationFactor = hasAcceleration ? (1 + Math.random() * 2) : 1
+
+          return {
+            ...metric,
+            oee: Math.max(30, Math.min(100, metric.oee + (oeeChange * spikeMultiplier * accelerationFactor))),
+            availability: Math.max(40, Math.min(100, metric.availability + (availChange * spikeMultiplier * accelerationFactor))),
+            performance: Math.max(60, Math.min(100, metric.performance + (perfChange * spikeMultiplier * accelerationFactor))),
+            quality: Math.max(90, Math.min(100, metric.quality + (qualityChange * spikeMultiplier * accelerationFactor))),
+            mtbf: Math.max(200, Math.min(1700, metric.mtbf + (mtbfChange * spikeMultiplier * accelerationFactor))),
+            mttr: Math.max(0.5, Math.min(10.0, metric.mttr + (mttrChange * spikeMultiplier * accelerationFactor))),
+          }
+        })
+      )
+    }, 1500) // Faster updates: every 1.5 seconds
+
+    return () => clearInterval(interval)
+  }, [])
+
   const getOEEColor = (oee: number) => {
     if (oee >= 85) return "bg-green-500"
     if (oee >= 70) return "bg-yellow-500"
@@ -102,16 +150,16 @@ export default function PerformancePage() {
   }
 
   const avgOEE = Math.round(
-    performanceMetrics.reduce((sum, m) => sum + m.oee, 0) / performanceMetrics.length
+    performanceMetrics.reduce((sum: number, m) => sum + m.oee, 0) / performanceMetrics.length
   )
   const avgAvailability = Math.round(
-    performanceMetrics.reduce((sum, m) => sum + m.availability, 0) / performanceMetrics.length
+    performanceMetrics.reduce((sum: number, m) => sum + m.availability, 0) / performanceMetrics.length
   )
   const avgPerformance = Math.round(
-    performanceMetrics.reduce((sum, m) => sum + m.performance, 0) / performanceMetrics.length
+    performanceMetrics.reduce((sum: number, m) => sum + m.performance, 0) / performanceMetrics.length
   )
   const avgQuality = Math.round(
-    performanceMetrics.reduce((sum, m) => sum + m.quality, 0) / performanceMetrics.length
+    performanceMetrics.reduce((sum: number, m) => sum + m.quality, 0) / performanceMetrics.length
   )
 
   return (
@@ -132,8 +180,8 @@ export default function PerformancePage() {
             <TrendingUp className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{avgOEE}%</div>
-            <Progress value={avgOEE} className="mt-2" />
+            <div className="text-2xl font-bold transition-all duration-500">{avgOEE}%</div>
+            <Progress value={avgOEE} className="mt-2 transition-all duration-500" />
             <p className="text-muted-foreground mt-2 text-xs">World-class: 85%+</p>
           </CardContent>
         </Card>
@@ -143,8 +191,8 @@ export default function PerformancePage() {
             <Activity className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{avgAvailability}%</div>
-            <Progress value={avgAvailability} className="mt-2" />
+            <div className="text-2xl font-bold transition-all duration-500">{avgAvailability}%</div>
+            <Progress value={avgAvailability} className="mt-2 transition-all duration-500" />
             <p className="text-muted-foreground mt-2 text-xs">Uptime vs. planned production</p>
           </CardContent>
         </Card>
@@ -154,8 +202,8 @@ export default function PerformancePage() {
             <Zap className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{avgPerformance}%</div>
-            <Progress value={avgPerformance} className="mt-2" />
+            <div className="text-2xl font-bold transition-all duration-500">{avgPerformance}%</div>
+            <Progress value={avgPerformance} className="mt-2 transition-all duration-500" />
             <p className="text-muted-foreground mt-2 text-xs">Actual vs. ideal cycle time</p>
           </CardContent>
         </Card>
@@ -165,8 +213,8 @@ export default function PerformancePage() {
             <Clock className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{avgQuality}%</div>
-            <Progress value={avgQuality} className="mt-2" />
+            <div className="text-2xl font-bold transition-all duration-500">{avgQuality}%</div>
+            <Progress value={avgQuality} className="mt-2 transition-all duration-500" />
             <p className="text-muted-foreground mt-2 text-xs">Good units vs. total units</p>
           </CardContent>
         </Card>
@@ -200,20 +248,20 @@ export default function PerformancePage() {
                   <TableCell className="text-sm">{metric.line}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold">{metric.oee}%</span>
+                      <span className="font-semibold">{Math.round(metric.oee)}%</span>
                       <div className="h-2 w-16 rounded-full bg-muted">
                         <div
-                          className={`h-2 rounded-full ${getOEEColor(metric.oee)}`}
-                          style={{ width: `${metric.oee}%` }}
+                          className={`h-2 rounded-full transition-all duration-500 ${getOEEColor(metric.oee)}`}
+                          style={{ width: `${Math.round(metric.oee)}%` }}
                         />
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>{metric.availability}%</TableCell>
-                  <TableCell>{metric.performance}%</TableCell>
-                  <TableCell>{metric.quality}%</TableCell>
-                  <TableCell>{metric.mtbf}</TableCell>
-                  <TableCell>{metric.mttr}</TableCell>
+                  <TableCell>{Math.round(metric.availability)}%</TableCell>
+                  <TableCell>{Math.round(metric.performance)}%</TableCell>
+                  <TableCell>{Math.round(metric.quality)}%</TableCell>
+                  <TableCell>{Math.round(metric.mtbf)}</TableCell>
+                  <TableCell>{metric.mttr.toFixed(1)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -231,12 +279,12 @@ export default function PerformancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm">World-Class (≥ 85%)</span>
-                <span className="text-sm font-medium">
+                <span className="text-sm font-medium transition-all duration-500">
                   {performanceMetrics.filter((m) => m.oee >= 85).length} units
                 </span>
               </div>
               <div
-                className="h-2 rounded-full bg-green-500"
+                className="h-2 rounded-full bg-green-500 transition-all duration-500"
                 style={{
                   width: `${(performanceMetrics.filter((m) => m.oee >= 85).length / performanceMetrics.length) * 100}%`,
                 }}
@@ -245,12 +293,12 @@ export default function PerformancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm">Good (70-84%)</span>
-                <span className="text-sm font-medium">
+                <span className="text-sm font-medium transition-all duration-500">
                   {performanceMetrics.filter((m) => m.oee >= 70 && m.oee < 85).length} units
                 </span>
               </div>
               <div
-                className="h-2 rounded-full bg-yellow-500"
+                className="h-2 rounded-full bg-yellow-500 transition-all duration-500"
                 style={{
                   width: `${(performanceMetrics.filter((m) => m.oee >= 70 && m.oee < 85).length / performanceMetrics.length) * 100}%`,
                 }}
@@ -259,12 +307,12 @@ export default function PerformancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm">Fair (50-69%)</span>
-                <span className="text-sm font-medium">
+                <span className="text-sm font-medium transition-all duration-500">
                   {performanceMetrics.filter((m) => m.oee >= 50 && m.oee < 70).length} units
                 </span>
               </div>
               <div
-                className="h-2 rounded-full bg-orange-500"
+                className="h-2 rounded-full bg-orange-500 transition-all duration-500"
                 style={{
                   width: `${(performanceMetrics.filter((m) => m.oee >= 50 && m.oee < 70).length / performanceMetrics.length) * 100}%`,
                 }}
@@ -273,12 +321,12 @@ export default function PerformancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm">Poor (&lt; 50%)</span>
-                <span className="text-sm font-medium">
+                <span className="text-sm font-medium transition-all duration-500">
                   {performanceMetrics.filter((m) => m.oee < 50).length} units
                 </span>
               </div>
               <div
-                className="h-2 rounded-full bg-red-500"
+                className="h-2 rounded-full bg-red-500 transition-all duration-500"
                 style={{
                   width: `${(performanceMetrics.filter((m) => m.oee < 50).length / performanceMetrics.length) * 100}%`,
                 }}
@@ -296,7 +344,7 @@ export default function PerformancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium">Average MTBF</span>
-                <span className="text-2xl font-bold">
+                <span className="text-2xl font-bold transition-all duration-500">
                   {Math.round(
                     performanceMetrics.reduce((sum, m) => sum + m.mtbf, 0) /
                       performanceMetrics.length
@@ -311,7 +359,7 @@ export default function PerformancePage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium">Average MTTR</span>
-                <span className="text-2xl font-bold">
+                <span className="text-2xl font-bold transition-all duration-500">
                   {(
                     performanceMetrics.reduce((sum, m) => sum + m.mttr, 0) /
                     performanceMetrics.length
@@ -326,14 +374,14 @@ export default function PerformancePage() {
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div className="rounded-lg border p-3">
                 <p className="text-muted-foreground text-xs">Best MTBF</p>
-                <p className="text-lg font-semibold">
-                  {Math.max(...performanceMetrics.map((m) => m.mtbf))} hrs
+                <p className="text-lg font-semibold transition-all duration-500">
+                  {Math.round(Math.max(...performanceMetrics.map((m) => m.mtbf)))} hrs
                 </p>
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-muted-foreground text-xs">Best MTTR</p>
-                <p className="text-lg font-semibold">
-                  {Math.min(...performanceMetrics.map((m) => m.mttr))} hrs
+                <p className="text-lg font-semibold transition-all duration-500">
+                  {Math.min(...performanceMetrics.map((m) => m.mttr)).toFixed(1)} hrs
                 </p>
               </div>
             </div>
