@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { PWAInstallButton } from "@/components/pwa-install-button"
 import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 
@@ -324,7 +325,8 @@ export default function Home() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <PWAInstallButton />
             <ThemeToggle />
             <Button asChild className="bg-black dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-200 text-white dark:text-black font-semibold">
               <Link href="/dashboard">
@@ -349,47 +351,47 @@ export default function Home() {
             {/* Main heading with GSAP-style typography */}
             <div className="space-y-6">
               <h1 className="hero-title text-6xl sm:text-7xl md:text-8xl lg:text-9xl font-black tracking-tighter leading-none">
-                <span className="hero-title-line-1 block text-black dark:text-white">Predict</span>
+                <span className="hero-title-line-1 block text-black dark:text-white">Multi-Agent</span>
                 <span className="hero-title-line-2 block bg-gradient-to-r from-gray-700 via-gray-500 to-gray-600 dark:from-white dark:via-gray-100 dark:to-gray-300 bg-clip-text text-transparent">
-                  Anything
+                  Intelligence
                 </span>
               </h1>
               
               <div className="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gray-300 dark:border-white/30 bg-gray-100 dark:bg-white/10 backdrop-blur-sm">
                 <div className="h-2 w-2 rounded-full bg-black dark:bg-white animate-pulse" />
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-100">AI-Powered Predictive Maintenance</span>
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-100">Autonomous Predictive Maintenance System</span>
               </div>
             </div>
             
             <p className="hero-description mx-auto max-w-3xl text-xl sm:text-2xl text-gray-600 dark:text-gray-400 font-light leading-relaxed">
-              Agent X allows you to effortlessly predict equipment failures before they happen.
-              Delivering silky-smooth operations and unmatched reliability so you can focus on production.
+              Harness the power of collaborative AI agents to predict equipment failures, optimize maintenance schedules, and prevent costly downtime.
+              Real-time monitoring, intelligent anomaly detection, and automated decision-making for industrial operations.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-6 justify-center items-center pt-4">
               <Button size="lg" asChild className="hero-button text-lg px-8 py-6 bg-black dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-200 text-white dark:text-black font-bold rounded-full transition-all hover:scale-105">
                 <Link href="/dashboard">
-                  Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
+                  View Dashboard <ArrowRight className="ml-2 h-5 w-5" />
                 </Link>
               </Button>
               <Button size="lg" variant="ghost" asChild className="hero-button text-lg px-8 py-6 text-black dark:text-white hover:text-gray-700 dark:hover:text-gray-300 font-semibold rounded-full border border-gray-300 dark:border-white/20 hover:border-gray-400 dark:hover:border-white/50 transition-all">
-                <Link href="#features">Explore Features</Link>
+                <Link href="#features">See How It Works</Link>
               </Button>
             </div>
 
             {/* Stats with minimal design */}
             <div ref={statsRef} className="grid grid-cols-3 gap-12 pt-20 max-w-3xl mx-auto">
               <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-black dark:text-white">70%</p>
-                <p className="text-sm text-gray-500 uppercase tracking-wider">Downtime Reduced</p>
+                <p className="text-5xl font-black text-black dark:text-white">85%</p>
+                <p className="text-sm text-gray-500 uppercase tracking-wider">Failure Prediction</p>
               </div>
               <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-black dark:text-white">40%</p>
-                <p className="text-sm text-gray-500 uppercase tracking-wider">Efficiency Boost</p>
+                <p className="text-5xl font-black text-black dark:text-white">60%</p>
+                <p className="text-sm text-gray-500 uppercase tracking-wider">Cost Reduction</p>
               </div>
               <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-black dark:text-white">95%</p>
-                <p className="text-sm text-gray-500 uppercase tracking-wider">Accuracy</p>
+                <p className="text-5xl font-black text-black dark:text-white">24/7</p>
+                <p className="text-sm text-gray-500 uppercase tracking-wider">Monitoring</p>
               </div>
             </div>
           </div>
@@ -415,9 +417,9 @@ export default function Home() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
                   <Bot className="h-7 w-7 text-black dark:text-white" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">AI Predictions</CardTitle>
+                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Multi-Agent AI System</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Machine learning models predict failures 14 days in advance with 95% accuracy
+                  Collaborative AI agents work together to predict failures 14 days in advance with 85% accuracy
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -427,9 +429,9 @@ export default function Home() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
                   <TrendingUp className="h-7 w-7 text-black dark:text-white" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Real-Time Monitoring</CardTitle>
+                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Digital Twin Technology</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Track temperature, vibration, load, and performance metrics across all robotic arms
+                  Create virtual replicas of physical assets for real-time simulation and predictive analysis
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -439,9 +441,9 @@ export default function Home() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
                   <Shield className="h-7 w-7 text-black dark:text-white" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Automated Alerts</CardTitle>
+                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Incident Management</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Get instant notifications when anomalies are detected before they become failures
+                  Automated incident tracking, root cause analysis, and resolution workflows for faster response
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -451,9 +453,9 @@ export default function Home() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
                   <BarChart3 className="h-7 w-7 text-black dark:text-white" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Performance Analytics</CardTitle>
+                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Carbon Footprint Tracking</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Comprehensive dashboards with efficiency metrics and historical trend analysis
+                  Monitor and reduce environmental impact with real-time carbon emissions analytics
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -463,9 +465,9 @@ export default function Home() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
                   <Clock className="h-7 w-7 text-black dark:text-white" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Maintenance Scheduling</CardTitle>
+                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Smart Maintenance Scheduling</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Optimize maintenance windows based on predicted wear and production schedules
+                  AI-driven scheduling optimizes maintenance windows based on equipment health and production demand
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -475,9 +477,9 @@ export default function Home() {
                 <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
                   <Zap className="h-7 w-7 text-black dark:text-white" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Energy Optimization</CardTitle>
+                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Real-Time Monitoring</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Reduce energy consumption by identifying inefficient operation patterns
+                  24/7 monitoring of temperature, vibration, load, and performance across all production lines
                 </CardDescription>
               </CardHeader>
             </Card>

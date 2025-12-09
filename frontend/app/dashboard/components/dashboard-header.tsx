@@ -11,6 +11,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { ThemeToggle } from "./theme-toggle"
+import { PWAInstallButton } from "@/components/pwa-install-button"
 import { usePathname } from "next/navigation"
 
 export function DashboardHeader() {
@@ -45,7 +46,8 @@ export function DashboardHeader() {
           </BreadcrumbList>
         </Breadcrumb>
       </div>
-      <div className="ml-auto px-3">
+      <div className="ml-auto flex items-center gap-2 px-3">
+        <PWAInstallButton />
         <ThemeToggle />
       </div>
     </header>
