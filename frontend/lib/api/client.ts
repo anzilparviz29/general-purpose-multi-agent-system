@@ -7,8 +7,15 @@ import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'ax
 
 /**
  * Get API base URL from environment with fallback
+ * In production, use the proxy route to avoid CORS issues
  */
 const getApiBaseUrl = (): string => {
+  // In production (deployed), use the proxy API route
+  if (process.env.NODE_ENV === 'production' && typeof window !== 'undefined') {
+    return '/api/proxy';
+  }
+  
+  // In development or server-side, use direct backend URL
   return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 };
 
