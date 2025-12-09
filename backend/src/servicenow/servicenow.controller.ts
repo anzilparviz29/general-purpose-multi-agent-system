@@ -107,4 +107,40 @@ export class ServiceNowController {
       throw error;
     }
   }
+
+  /**
+   * Create incident manually (not linked to maintenance)
+   * POST /servicenow/create-manual
+   */
+  @Post('create-manual')
+  @HttpCode(HttpStatus.CREATED)
+  async createManualIncident(@Body() data: {
+    short_description: string;
+    description: string;
+    priority?: string;
+    urgency?: string;
+    impact?: string;
+    category?: string;
+    subcategory?: string;
+    assignment_group?: string;
+    caller_id?: string;
+  }) {
+    this.logger.log(`Creating manual incident: ${data.short_description}`);
+    
+    try {
+      const incident = await this.serviceNowService.createIncidentManual(data);
+      
+      return {
+        success: true,
+        data: incident,
+        message: 'Incident created successfully',
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error creating manual incident: ${error.message}`,
+        error.stack,
+      );
+      throw error;
+    }
+  }
 }

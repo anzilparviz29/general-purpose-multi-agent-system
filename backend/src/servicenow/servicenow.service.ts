@@ -135,6 +135,68 @@ export class ServiceNowService {
   }
 
   /**
+   * Create incident manually (not from maintenance activity)
+   */
+  async createIncidentManual(data: {
+    short_description: string;
+    description: string;
+    priority?: string;
+    urgency?: string;
+    impact?: string;
+    category?: string;
+    subcategory?: string;
+    assignment_group?: string;
+    caller_id?: string;
+  }): Promise<ServiceNowIncident> {
+    try {
+      const url = `${this.instanceUrl}${this.tableApiPath}`;
+
+      const incident: Partial<ServiceNowIncident> = {
+        short_description: data.short_description,
+        description: data.description,
+        priority: data.priority || '3',
+        urgency: data.urgency || '3',
+        impact: data.impact || '3',
+        category: data.category || 'Hardware',
+        subcategory: data.subcategory,
+        assignment_group: data.assignment_group,
+        caller_id: data.caller_id,
+        state: '1', // New
+        contact_type: 'Self-service',
+      };
+
+      const { data: response } = await firstValueFrom(
+        this.httpService
+          .post<{ result: ServiceNowIncident }>(url, incident, {
+            auth: {
+              username: this.username,
+              password: this.password,
+            },
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+          })
+          .pipe(
+            catchError((error: AxiosError) => {
+              this.logger.error('Failed to create manual ServiceNow incident', {
+                error: error.response?.data || error.message,
+                status: error.response?.status,
+              });
+              throw new Error(`ServiceNow API error: ${error.message}`);
+            }),
+          ),
+      );
+
+      this.logger.log(`Created manual ServiceNow incident: ${response.result.number}`);
+      return response.result;
+    } catch (error) {
+      this.logger.error('Error creating manual ServiceNow incident', error);
+      throw error;
+    }
+  }
+
+  /**
    * Update an existing incident in ServiceNow
    */
   async updateIncident(data: UpdateIncidentDto): Promise<ServiceNowIncident> {
