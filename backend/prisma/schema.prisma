@@ -104,20 +104,8 @@ model ServoMotor {
   lastCarbonCalculationAt DateTime?         // Last time carbon footprint was calculated
   carbonIntensityRegion   String?           @default("US_AVERAGE") // Region for carbon intensity factor
   
-  // AI Control & Speed Management
-  aiControlEnabled        Boolean           @default(false) // Whether AI can control this servo
-  currentSpeed            Int?              // Current operating speed in RPM
-  targetSpeed             Int?              // AI-recommended target speed in RPM
-  speedAdjustmentReason   String?           // Reason for last speed adjustment
-  lastSpeedAdjustment     DateTime?         // When speed was last adjusted by AI
-  anomalyDetected         Boolean           @default(false) // Current anomaly status
-  anomalyType             String?           // Type of anomaly (temperature, vibration, power)
-  anomalySeverity         String?           // LOW, MEDIUM, HIGH, CRITICAL
-  lastAnomalyDetection    DateTime?         // Last time anomaly was detected
-  
   telemetryData           TelemetryData[]     // Relation to telemetry data
   maintenanceRecords      MaintenanceRecord[] // Relation to maintenance records
-  speedAdjustmentLogs     SpeedAdjustmentLog[] // Relation to speed adjustment logs
   createdAt               DateTime            @default(now())
   updatedAt               DateTime            @updatedAt
 
@@ -126,9 +114,6 @@ model ServoMotor {
   @@index([criticalityLevel])
   @@index([lastCarbonCalculationAt])
   @@index([carbonIntensityRegion])
-  @@index([aiControlEnabled])
-  @@index([anomalyDetected])
-  @@index([lastAnomalyDetection])
   @@unique([roboticArmId, jointPosition]) // Ensure one servo per joint per arm
 }
 
@@ -286,166 +271,4 @@ enum MaintenancePriority {
   HIGH                // High priority
   MEDIUM              // Medium priority
   LOW                 // Low priority
-}
-
-// SpeedAdjustmentLog model for tracking AI-driven speed changes
-model SpeedAdjustmentLog {
-  id                    String              @id @default(cuid())
-  servoMotorId          String
-  servoMotor            ServoMotor          @relation(fields: [servoMotorId], references: [id], onDelete: Cascade)
-  
-  // Speed change details
-  previousSpeed         Int                 // Speed before adjustment (RPM)
-  newSpeed              Int                 // Speed after adjustment (RPM)
-  speedChange           Int                 // Delta (can be negative)
-  
-  // Anomaly details that triggered adjustment
-  anomalyType           String              // temperature, vibration, power, multiple
-  anomalySeverity       String              // LOW, MEDIUM, HIGH, CRITICAL
-  telemetrySnapshot     String              // JSON snapshot of telemetry at time of detection
-  
-  // AI decision details
-  adjustmentReason      String              // Detailed reason from AI agent
-  agentName             String              @default("TelemetryMonitor") // Which agent made the decision
-  confidenceScore       Float?              // AI confidence in decision (0-1)
-  
-  // SOP reference
-  sopReference          String?             // Reference to SOP document used
-  sopSection            String?             // Specific section in SOP
-  
-  // Execution details
-  appliedAt             DateTime            @default(now())
-  appliedBy             String              @default("AI_SYSTEM") // Could be AI or manual override
-  
-  // Outcome tracking
-  wasEffective          Boolean?            // Was the adjustment effective?
-  anomalyResolved       Boolean             @default(false)
-  followUpRequired      Boolean             @default(false)
-  followUpNotes         String?
-  
-  createdAt             DateTime            @default(now())
-
-  @@index([servoMotorId])
-  @@index([appliedAt])
-  @@index([anomalyType])
-  @@index([anomalySeverity])
-  @@index([agentName])
-}
-
-// KnowledgeBase model for SOP documents and procedures
-model KnowledgeBase {
-  id                    String              @id @default(cuid())
-  title                 String
-  content               String              // Full document content
-  documentType          KnowledgeDocType    @default(SOP)
-  category              String?             // e.g., "Safety", "Maintenance", "Operation"
-  tags                  String?             // Comma-separated tags for search
-  
-  // Metadata
-  author                String?
-  version               String              @default("1.0")
-  status                KnowledgeStatus     @default(DRAFT)
-  
-  // Content structure
-  filePath              String?             // If uploaded as file
-  fileUrl               String?             // URL to document storage
-  fileSize              Int?                // File size in bytes
-  mimeType              String?             // e.g., "application/pdf"
-  
-  // Search & indexing
-  isIndexed             Boolean             @default(false) // Whether added to semantic index
-  lastIndexedAt         DateTime?
-  
-  // Access control
-  isPublic              Boolean             @default(true)
-  allowedRoles          String?             // JSON array of allowed roles
-  
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
-
-  @@index([documentType])
-  @@index([category])
-  @@index([status])
-  @@index([isIndexed])
-  @@index([createdAt])
-}
-
-enum KnowledgeDocType {
-  SOP                 // Standard Operating Procedure
-  DESK_PROCEDURE      // Desk procedure/manual
-  TROUBLESHOOTING     // Troubleshooting guide
-  SAFETY              // Safety documentation
-  TECHNICAL_SPEC      // Technical specifications
-  TRAINING            // Training material
-  POLICY              // Company policy
-  OTHER               // Other documentation
-}
-
-enum KnowledgeStatus {
-  DRAFT               // Being created/edited
-  REVIEW              // Under review
-  APPROVED            // Approved for use
-  ARCHIVED            // No longer active
-}
-
-// AIAgentRun model for tracking orchestrator executions
-model AIAgentRun {
-  id                    String              @id @default(cuid())
-  clientRunId           String?             @unique // Client-provided run ID
-  
-  // Input
-  question              String              // User question/task
-  context               String?             // Additional context provided
-  
-  // Execution details
-  status                AgentRunStatus      @default(RUNNING)
-  currentAgent          String?             // Which agent is currently active
-  totalSteps            Int                 @default(0)
-  
-  // Results
-  finalAnswer           String?             // Final synthesized answer
-  agentOutputs          String?             // JSON of all agent outputs
-  
-  // Timing
-  startedAt             DateTime            @default(now())
-  completedAt           DateTime?
-  durationMs            Int?                // Duration in milliseconds
-  
-  // Metadata
-  triggeredBy           String              @default("USER") // USER, AUTOMATION, SCHEDULE
-  triggerSource         String?             // e.g., "TelemetryAnomaly", "Manual"
-  
-  // Error tracking
-  errorOccurred         Boolean             @default(false)
-  errorMessage          String?
-  errorAgent            String?             // Which agent encountered error
-  
-  createdAt             DateTime            @default(now())
-
-  @@index([status])
-  @@index([currentAgent])
-  @@index([startedAt])
-  @@index([triggeredBy])
-}
-
-enum AgentRunStatus {
-  RUNNING             // Currently executing
-  COMPLETED           // Successfully completed
-  FAILED              // Failed with error
-  CANCELLED           // Manually cancelled
-}
-
-// Settings model for application configuration
-model Settings {
-  id                    String              @id @default(cuid())
-  key                   String              @unique
-  value                 String              // JSON value
-  description           String?
-  category              String              @default("GENERAL") // GENERAL, AI, TELEMETRY, etc.
-  isSecret              Boolean             @default(false) // Whether to mask in UI
-  updatedBy             String?
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
-
-  @@index([category])
 }

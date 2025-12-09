@@ -1,649 +1,1343 @@
-"use client"
+"use client";
 
-import { useRef, useEffect } from "react"
-import Link from "next/link"
-import { ArrowRight, Bot, TrendingUp, Zap, Shield, Clock, BarChart3, CheckCircle } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { ThemeToggle } from "@/components/theme-toggle"
-import gsap from "gsap"
-import { ScrollTrigger } from "gsap/ScrollTrigger"
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-gsap.registerPlugin(ScrollTrigger)
+type AgentEvent = {
+  type: string;
+  timestamp: number;
+  trace_id?: string;
+  client_run_id?: string;
+  seq?: number;
+  node?: string;
+  outcome?: string;
+  output?: Record<string, unknown>;
+  step?: number;
+};
+
+type RunResponse = {
+  success: boolean;
+  events?: AgentEvent[];
+  shared_state?: Record<string, unknown>;
+  error?: string;
+};
+
+type ServiceNowEvent = {
+  sysId: string;
+  number: string;
+  shortDescription: string;
+  state: string;
+  agentDecision: string;
+  receivedAt: Date;
+  autoRunClientId?: string;
+};
+
+type AutoRunToast = {
+  incident?: string;
+  description?: string;
+  traceId?: string;
+  timestamp: Date;
+};
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "/api/orchestrator";
 
 export default function Home() {
-  const heroRef = useRef(null)
-  const statsRef = useRef(null)
-  const featuresRef = useRef(null)
-  const benefitsRef = useRef(null)
+  const [question, setQuestion] = useState("");
+  const [dryRun, setDryRun] = useState(true);
+  const [skipTests, setSkipTests] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [autoRunEnabled, setAutoRunEnabled] = useState(false);
+  const [autoRunLoading, setAutoRunLoading] = useState(true);
+  const [autoRunError, setAutoRunError] = useState<string | null>(null);
+  const [events, setEvents] = useState<AgentEvent[]>([]);
+  const [sharedState, setSharedState] = useState<Record<string, unknown> | null>(null);
+  const [selectedAgent, setSelectedAgent] = useState<AgentCard | null>(null);
+  const [serviceNowEvents, setServiceNowEvents] = useState<ServiceNowEvent[]>([]);
+  const [autoRunToast, setAutoRunToast] = useState<AutoRunToast | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAutoTraceRef = useRef<string | null>(null);
+  const liveCursorRef = useRef(0);
+  const livePollRef = useRef<number | null>(null);
+  const liveActiveRef = useRef(false);
+  const liveClientIdRef = useRef<string | null>(null);
+  const liveFetchRef = useRef(false);
+  const seenAutoRunClientsRef = useRef<Set<string>>(new Set());
+
+  const decisionClass = (value: string) => {
+    if (!value) return "default";
+    const token = value.toString().trim().split(/[^\w]/)[0];
+    return token ? token.toLowerCase() : "default";
+  };
+
+  const stateClass = (value: string) => {
+    if (!value) return "default";
+    const token = value.toString().trim().split(/[^\w]/)[0];
+    return token ? token.toLowerCase() : "default";
+  };
+
+  const safeString = (value: unknown) =>
+    typeof value === "string" && value.trim().length > 0 ? value : undefined;
+
+  const makeRunId = () => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `run-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  };
+
+  const mergeLiveOutputs = useCallback((batch: AgentEvent[]) => {
+    if (!batch.length) return;
+    setSharedState((prev) => {
+      const base = prev ? { ...prev } : {};
+      let changed = false;
+      batch.forEach((event) => {
+        if (event.type === "node_completed" && event.node && event.output) {
+          base[`${event.node}_output`] = event.output;
+          changed = true;
+        }
+      });
+      return changed ? base : prev;
+    });
+  }, []);
+
+  const stopLivePolling = useCallback(() => {
+    liveActiveRef.current = false;
+    liveClientIdRef.current = null;
+    if (livePollRef.current !== null) {
+      window.clearInterval(livePollRef.current);
+      livePollRef.current = null;
+    }
+  }, []);
+
+  const pollLiveEvents = useCallback(async () => {
+    if (!liveActiveRef.current || liveFetchRef.current) {
+      return;
+    }
+    liveFetchRef.current = true;
+    try {
+      const params = new URLSearchParams();
+      params.set("since", String(liveCursorRef.current));
+      if (liveClientIdRef.current) {
+        params.set("client", liveClientIdRef.current);
+      }
+      const response = await fetch(`/api/orchestrator/events/live?${params.toString()}`, {
+        cache: "no-store"
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (typeof payload.cursor === "number") {
+        liveCursorRef.current = payload.cursor;
+      }
+      if (Array.isArray(payload.events) && payload.events.length > 0) {
+        setEvents((prev) => {
+          const next = [...prev];
+          const seenSeq = new Set<number>();
+          next.forEach((event) => {
+            const seqValue = (event as { seq?: number }).seq;
+            if (typeof seqValue === "number") {
+              seenSeq.add(seqValue);
+            }
+          });
+          payload.events.forEach((event: AgentEvent & { seq?: number }) => {
+            const seq = typeof event.seq === "number" ? event.seq : undefined;
+            if (seq && seenSeq.has(seq)) {
+              return;
+            }
+            next.push(event);
+            if (seq) {
+              seenSeq.add(seq);
+            }
+            if (event.type === "trace_completed") {
+              stopLivePolling();
+            }
+          });
+          mergeLiveOutputs(payload.events);
+          return next;
+        });
+      }
+    } catch {
+      // ignore polling errors
+    } finally {
+      liveFetchRef.current = false;
+    }
+  }, [stopLivePolling, mergeLiveOutputs]);
+
+  const startLivePolling = useCallback(
+    (clientId: string) => {
+      stopLivePolling();
+      liveCursorRef.current = 0;
+      liveClientIdRef.current = clientId;
+      liveActiveRef.current = true;
+      pollLiveEvents();
+      livePollRef.current = window.setInterval(pollLiveEvents, 1000);
+    },
+    [pollLiveEvents, stopLivePolling]
+  );
+
+  useEffect(() => () => stopLivePolling(), [stopLivePolling]);
 
   useEffect(() => {
-    // Smooth scroll for navigation links
-    const handleSmoothScroll = (e: Event) => {
-      const target = e.target as HTMLAnchorElement
-      const href = target.getAttribute('href')
-      
-      if (href && href.startsWith('#')) {
-        e.preventDefault()
-        const element = document.querySelector(href)
-        if (element) {
-          element.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start'
-          })
+    let cancelled = false;
+    let controller: AbortController | null = null;
+
+    async function fetchEvents() {
+      try {
+        controller = new AbortController();
+        const response = await fetch(`${API_BASE}/hooks/servicenow`, {
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) {
+          return;
         }
+        const ct = response.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) {
+          return;
+        }
+        const payload = (await response.json()) as {
+          events?: Array<Record<string, unknown>>;
+        };
+        if (!payload?.events || !Array.isArray(payload.events)) {
+          return;
+        }
+        const parsed = payload.events
+          .map((entry) => {
+            if (!entry || typeof entry !== "object") return null;
+            const autoRunClientId =
+              typeof (entry as { auto_run_client_id?: unknown }).auto_run_client_id === "string"
+                ? ((entry as { auto_run_client_id: string }).auto_run_client_id || "").trim() || undefined
+                : undefined;
+            const record =
+              (entry.record as Record<string, unknown> | undefined) ||
+              (entry.payload as Record<string, unknown> | undefined) ||
+              ((entry as { payload?: { result?: Record<string, unknown> } }).payload?.result ??
+                null);
+            if (!record || typeof record !== "object") return null;
+            const sysId = (record.sys_id as string) ?? "unknown";
+            const number = (record.number as string) ?? "—";
+            const shortDescription =
+              (record.short_description as string) ??
+              (record.description as string) ??
+              "";
+            const state = (record.state as string) ?? "";
+            const agentDecision =
+              (record.u_agent_execution_decision as string) ??
+              (record.agent_execution_decision as string) ??
+              "";
+            const ts =
+              (entry.received_at as number | undefined) ??
+              (record.inserted_at as string | number | undefined);
+            const receivedAt =
+              typeof ts === "number"
+                ? new Date(ts * 1000)
+                : ts
+                ? new Date(ts)
+                : new Date();
+            const event: ServiceNowEvent = {
+              sysId,
+              number,
+              shortDescription,
+              state,
+              agentDecision,
+              receivedAt,
+            };
+            if (autoRunClientId) {
+              event.autoRunClientId = autoRunClientId;
+            };
+            return event;
+          })
+          .filter((item): item is ServiceNowEvent => item !== null);
+
+        if (!cancelled) {
+          setServiceNowEvents(parsed);
+          parsed.forEach((event) => {
+            if (!event.autoRunClientId) {
+              return;
+            }
+            if (seenAutoRunClientsRef.current.has(event.autoRunClientId)) {
+              return;
+            }
+            seenAutoRunClientsRef.current.add(event.autoRunClientId);
+            setEvents([]);
+            setSharedState({});
+            startLivePolling(event.autoRunClientId);
+          });
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        console.error("Failed to fetch ServiceNow events", err);
       }
     }
 
-    const navLinks = document.querySelectorAll('a[href^="#"]')
-    navLinks.forEach(link => {
-      link.addEventListener('click', handleSmoothScroll)
-    })
-
-    // Cleanup function for smooth scroll
-    const cleanup = () => {
-      navLinks.forEach(link => {
-        link.removeEventListener('click', handleSmoothScroll)
-      })
-    }
-
-    // Helper function to split text into characters
-    const splitTextIntoChars = (element: HTMLElement) => {
-      const text = element.textContent || ""
-      
-      // Store original classes and styles
-      const originalClasses = element.className
-      const computedStyle = window.getComputedStyle(element)
-      
-      element.innerHTML = ""
-      element.style.display = "block"
-      
-      return text.split("").map((char) => {
-        const span = document.createElement("span")
-        span.textContent = char === " " ? "\u00A0" : char
-        span.style.display = "inline-block"
-        span.style.willChange = "transform, opacity"
-        
-        // Preserve gradient for line 2
-        if (originalClasses.includes('bg-gradient')) {
-          span.className = originalClasses
-        }
-        
-        element.appendChild(span)
-        return span
-      })
-    }
-
-    // Hero animations - GSAP website style with character animations
-    const ctx = gsap.context(() => {
-      // Add small delay to ensure DOM is ready
-      setTimeout(() => {
-        const line1 = document.querySelector(".hero-title-line-1")
-        const line2 = document.querySelector(".hero-title-line-2")
-        
-        let chars1: HTMLElement[] = []
-        let chars2: HTMLElement[] = []
-        
-        if (line1 instanceof HTMLElement && line1.textContent?.trim()) {
-          chars1 = splitTextIntoChars(line1)
-        }
-        if (line2 instanceof HTMLElement && line2.textContent?.trim()) {
-          chars2 = splitTextIntoChars(line2)
-        }
-        
-        if (chars1.length === 0 && chars2.length === 0) return
-
-        // Create main timeline for hero sequence
-        const heroTl = gsap.timeline({ defaults: { ease: "power4.out" } })
-
-        // Animate hero title characters with stagger - GSAP signature effect
-        if (chars1.length > 0) {
-          heroTl.from(chars1, {
-            scale: 0,
-            autoAlpha: 0,
-            y: 100,
-            rotationX: -90,
-            transformOrigin: "0% 50% -50",
-            duration: 1,
-            stagger: {
-              amount: 0.5,
-              from: "start"
-            },
-            ease: "back.out(1.7)"
-          })
-          
-          // Add spinning effect to specific letters in "Predict" - single spin
-          // Spin letters at index 0 (P), 2 (e), 5 (c)
-          if (chars1[0]) {
-            gsap.to(chars1[0], {
-              rotationY: 360,
-              duration: 0.8,
-              ease: "power2.inOut",
-              delay: 1.2
-            })
-          }
-          if (chars1[2]) {
-            gsap.to(chars1[2], {
-              rotation: 360,
-              duration: 0.9,
-              ease: "power2.inOut",
-              delay: 1.4
-            })
-          }
-          if (chars1[5]) {
-            gsap.to(chars1[5], {
-              rotationY: 360,
-              duration: 0.85,
-              ease: "power2.inOut",
-              delay: 1.6
-            })
-          }
-        }
-        
-        if (chars2.length > 0) {
-          heroTl.from(chars2, {
-            scale: 0,
-            autoAlpha: 0,
-            y: 100,
-            rotationX: -90,
-            transformOrigin: "0% 50% -50",
-            duration: 1,
-            stagger: {
-              amount: 0.6,
-              from: "start"
-            },
-            ease: "back.out(1.7)"
-          }, chars1.length > 0 ? "-=0.6" : 0) // Overlap timing
-          
-          // Add spinning effect to specific letters in "Anything" - single spin
-          // Spin letters at index 0 (A), 3 (t), 6 (n)
-          if (chars2[0]) {
-            gsap.to(chars2[0], {
-              rotationY: 360,
-              duration: 0.8,
-              ease: "power2.inOut",
-              delay: 1.8
-            })
-          }
-          if (chars2[3]) {
-            gsap.to(chars2[3], {
-              rotation: 360,
-              duration: 0.9,
-              ease: "power2.inOut",
-              delay: 2
-            })
-          }
-          if (chars2[6]) {
-            gsap.to(chars2[6], {
-              rotationY: 360,
-              duration: 0.85,
-              ease: "power2.inOut",
-              delay: 2.2
-            })
-          }
-        }
-        
-        // Badge appears with subtle scale
-        heroTl.from(".hero-badge", {
-          scale: 0.9,
-          autoAlpha: 0,
-          duration: 0.6,
-          ease: "back.out(1.7)"
-        }, "-=0.6")
-
-        // Description fades in smoothly
-        heroTl.from(".hero-description", {
-          autoAlpha: 0,
-          y: 30,
-          duration: 0.8,
-          ease: "power3.out"
-        }, "-=0.3")
-
-        // Buttons appear with scale
-        heroTl.from(".hero-button", {
-          scale: 0.95,
-          autoAlpha: 0,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: "back.out(1.7)"
-        }, "-=0.4")
-      }, 100) // Small delay to ensure DOM is ready
-
-      // Stats animation with scale
-      gsap.from(".stat-item", {
-        scrollTrigger: {
-          trigger: statsRef.current,
-          start: "top 80%",
-          toggleActions: "play none none reverse"
-        },
-        scale: 0.8,
-        autoAlpha: 0,
-        y: 50,
-        duration: 1,
-        stagger: 0.15,
-        ease: "back.out(1.4)"
-      })
-
-      // Features cards animation - scale zoom effect
-      gsap.fromTo(".feature-card", 
-        {
-          scale: 0.85,
-          opacity: 0,
-          y: 60
-        },
-        {
-          scrollTrigger: {
-            trigger: featuresRef.current,
-            start: "top 75%",
-            toggleActions: "play none none none"
-          },
-          scale: 1,
-          opacity: 1,
-          y: 0,
-          duration: 1,
-          stagger: {
-            amount: 0.6,
-            from: "start"
-          },
-          ease: "power4.out"
-        }
-      )
-
-      // Benefits section animations
-      gsap.from(".benefit-item", {
-        scrollTrigger: {
-          trigger: benefitsRef.current,
-          start: "top 75%",
-          toggleActions: "play none none reverse"
-        },
-        autoAlpha: 0,
-        x: -50,
-        duration: 1,
-        stagger: 0.15,
-        ease: "power3.out"
-      })
-
-      gsap.from(".benefit-card", {
-        scrollTrigger: {
-          trigger: benefitsRef.current,
-          start: "top 75%",
-          toggleActions: "play none none reverse"
-        },
-        scale: 0.9,
-        autoAlpha: 0,
-        x: 50,
-        duration: 1.2,
-        ease: "power4.out"
-      })
-
-      // Section titles with scale effect
-      gsap.utils.toArray(".section-title").forEach((title: any) => {
-        gsap.from(title, {
-          scrollTrigger: {
-            trigger: title,
-            start: "top 85%",
-            toggleActions: "play none none reverse"
-          },
-          scale: 0.9,
-          autoAlpha: 0,
-          y: 40,
-          duration: 1,
-          ease: "power4.out"
-        })
-      })
-    }, heroRef)
-
+    fetchEvents();
+    const interval = window.setInterval(fetchEvents, 5000);
     return () => {
-      ctx.revert()
-      cleanup()
-    }
-  }, [])
-  return (
-    <div ref={heroRef} className="flex min-h-screen flex-col bg-white dark:bg-black text-black dark:text-white">
-      {/* Navigation */}
-      <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-200 dark:border-white/10 bg-white/80 dark:bg-black/80 backdrop-blur-xl">
-        <div className="container mx-auto flex h-20 items-center justify-between px-6">
-          <Link href="/" className="flex items-center space-x-3 group">
-            <div className="relative">
-              <Bot className="h-8 w-8 text-black dark:text-white transition-transform group-hover:scale-110" />
-              <div className="absolute inset-0 bg-black/20 dark:bg-white/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-            <span className="font-bold text-2xl">Agent X</span>
-          </Link>
-          
-          <nav className="hidden md:flex gap-10">
-            <Link href="#features" className="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white transition-colors">
-              Features
-            </Link>
-            <Link href="#benefits" className="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white transition-colors">
-              Benefits
-            </Link>
-            <Link href="#metrics" className="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white transition-colors">
-              Metrics
-            </Link>
-          </nav>
+      cancelled = true;
+      if (controller) {
+        controller.abort();
+      }
+      window.clearInterval(interval);
+    };
+  }, [startLivePolling]);
 
-          <div className="flex items-center gap-4">
-            <ThemeToggle />
-            <Button asChild className="bg-black dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-200 text-white dark:text-black font-semibold">
-              <Link href="/dashboard">
-                Dashboard <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAutoRun() {
+      try {
+        setAutoRunLoading(true);
+        setAutoRunError(null);
+        const response = await fetch("/api/orchestrator/auto-run", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error("Request failed");
+        }
+        const payload = await response.json();
+        if (!cancelled) {
+          setAutoRunEnabled(Boolean(payload.enabled));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setAutoRunError("Unable to load auto-run preference");
+        }
+      } finally {
+        if (!cancelled) {
+          setAutoRunLoading(false);
+        }
+      }
+    }
+    loadAutoRun();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    },
+    []
+  );
+
+  function showToast(payload: AutoRunToast) {
+    setAutoRunToast(payload);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setAutoRunToast(null);
+      toastTimerRef.current = null;
+    }, 7000);
+  }
+
+  const dismissToast = () => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setAutoRunToast(null);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    async function pollAutoRuns() {
+      try {
+        const response = await fetch("/api/orchestrator/recent", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (cancelled || !payload?.runs || !Array.isArray(payload.runs)) return;
+        const autoRuns = payload.runs.filter((run: any) => {
+          const trigger = run.trigger || run.auto_trigger || run.autoTrigger;
+          return typeof trigger === "string" && trigger.startsWith("servicenow_");
+        });
+        if (!autoRuns.length) return;
+        const latest = autoRuns[autoRuns.length - 1];
+        const traceId: string | undefined = latest.trace_id || latest.traceId || undefined;
+        const runKey = traceId || String(latest.ts || Date.now());
+        if (lastAutoTraceRef.current === runKey) {
+          return;
+        }
+        lastAutoTraceRef.current = runKey;
+        if (liveActiveRef.current) {
+          return;
+        }
+        const context =
+          (latest.context as Record<string, unknown> | undefined) ||
+          (latest.auto_context as Record<string, unknown> | undefined) ||
+          null;
+        const shared =
+          (latest.shared_state as Record<string, unknown> | undefined) ||
+          (latest.sharedState as Record<string, unknown> | undefined) ||
+          null;
+        const latestEvents = Array.isArray(latest.events) ? (latest.events as AgentEvent[]) : [];
+        if (shared) {
+          setSharedState(shared);
+        }
+        setEvents(latestEvents);
+        const contextAny = context as Record<string, any> | null;
+        const transformerCtx = contextAny?.transformer as Record<string, unknown> | undefined;
+        const postgresCtx =
+          (contextAny?.postgres as Record<string, unknown> | undefined) ||
+          (contextAny?.postgres_task as Record<string, unknown> | undefined);
+        const mysqlCtx = contextAny?.mysql as Record<string, unknown> | undefined;
+        const incidentId =
+          safeString(contextAny?.["incident_number"]) ||
+          safeString(transformerCtx?.["incident_number"]) ||
+          safeString(postgresCtx?.["incident_number"]) ||
+          safeString(mysqlCtx?.["incident_number"]);
+        const description =
+          safeString(contextAny?.["short_description"]) ||
+          safeString(transformerCtx?.["short_description"]) ||
+          safeString(postgresCtx?.["short_description"]) ||
+          safeString(mysqlCtx?.["short_description"]);
+        showToast({
+          incident: incidentId,
+          description,
+          traceId,
+          timestamp: latest.ts ? new Date(latest.ts * 1000) : new Date(),
+        });
+      } catch {
+        // ignore polling errors
+      }
+    }
+    pollAutoRuns();
+    const interval = window.setInterval(pollAutoRuns, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  const webhookEvents = useMemo(() => {
+    if (serviceNowEvents.length > 0) {
+      return serviceNowEvents;
+    }
+    const raw = (sharedState?._webhook_events ?? []) as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((entry) => {
+        if (!entry || typeof entry !== "object") return null;
+        const e = entry as {
+          received_at?: number;
+          source?: string;
+          payload?: Record<string, unknown>;
+          record?: Record<string, unknown>;
+        };
+        const result =
+          (e.record as Record<string, unknown> | undefined) ||
+          (e.payload as { result?: Record<string, unknown> })?.result ||
+          e.payload;
+        if (!result || typeof result !== "object") return null;
+        const sysId = (result.sys_id as string) ?? "unknown";
+        const number = (result.number as string) ?? "—";
+        const shortDescription =
+          (result.short_description as string) ?? (result.description as string) ?? "";
+        const state = (result.state as string) ?? "";
+        const agentDecision =
+          (result.u_agent_execution_decision as string) ??
+          (result.agent_execution_decision as string) ??
+          "";
+        const receivedAt = e.received_at
+          ? new Date(e.received_at * 1000)
+          : new Date();
+        return {
+          sysId,
+          number,
+          shortDescription,
+          state,
+          agentDecision,
+          receivedAt,
+        };
+      })
+      .filter((item): item is ServiceNowEvent => item !== null);
+  }, [serviceNowEvents, sharedState]);
+
+  const nodeEvents = useMemo(
+    () => events.filter((event) => event.type === "node_completed"),
+    [events]
+  );
+
+  const latestEvents = useMemo(() => {
+    const map: Record<string, AgentEvent> = {};
+    nodeEvents.forEach((event) => {
+      if (event.node) {
+        map[event.node] = event;
+      }
+    });
+    return map;
+  }, [nodeEvents]);
+
+  const runningNodes = useMemo(() => {
+    const lastStart: Record<string, number> = {};
+    const lastComplete: Record<string, number> = {};
+    events.forEach((event) => {
+      if (!event?.node || typeof event.timestamp !== "number") return;
+      if (event.type === "node_started") {
+        lastStart[event.node] = event.timestamp;
+      } else if (event.type === "node_completed") {
+        lastComplete[event.node] = event.timestamp;
+      }
+    });
+    const running = new Set<string>();
+    Object.keys(lastStart).forEach((node) => {
+      const startTs = lastStart[node];
+      const endTs = lastComplete[node] ?? -Infinity;
+      if (startTs && startTs >= endTs) {
+        running.add(node);
+      }
+    });
+    return running;
+  }, [events]);
+
+  const formatActivityTime = useCallback((node: string) => {
+    const event = latestEvents[node];
+    if (!event?.timestamp) return "—";
+    const date = new Date(event.timestamp * 1000);
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }, [latestEvents]);
+
+  const closeModal = () => setSelectedAgent(null);
+
+  const shorten = useMemo(
+    () =>
+      (text: string, max = 220) =>
+        text.length > max ? `${text.slice(0, max)}…` : text,
+    []
+  );
+
+  type AgentCard = {
+    id: string;
+    name: string;
+    role: string;
+    icon: string;
+    status: "active" | "idle";
+    currentTask: string;
+    primaryMetric: { label: string; value: string; percent: number };
+    stats: Array<{ label: string; value: string | number }>;
+    lastActivity: string;
+    footer: string;
+    details: string[];
+    links: string[];
+    summary: string;
+    output: Record<string, unknown> | null;
+  };
+
+  const agentCards: AgentCard[] = useMemo(() => {
+    const supervisorOutput =
+      (sharedState?.Supervisor_output as
+      | { steps?: Array<Record<string, unknown>>; needs_research?: boolean; notes?: string }
+      | undefined) ||
+      (latestEvents["Supervisor"]?.output as
+        | { steps?: Array<Record<string, unknown>>; needs_research?: boolean; notes?: string }
+        | undefined);
+    const researcherOutput =
+      (sharedState?.Researcher_output as
+      | { findings?: Array<Record<string, unknown>>; citations?: Array<Record<string, unknown>> }
+      | undefined) ||
+      (latestEvents["Researcher"]?.output as
+        | { findings?: Array<Record<string, unknown>>; citations?: Array<Record<string, unknown>> }
+        | undefined);
+    const synthesizerOutput =
+      (sharedState?.Synthesizer_output as
+      | { draft?: string; sections?: Array<Record<string, unknown>> }
+      | undefined) ||
+      (latestEvents["Synthesizer"]?.output as
+        | { draft?: string; sections?: Array<Record<string, unknown>> }
+        | undefined);
+    const executorOutputRaw =
+      (sharedState?.Executor_output as
+      | { response?: string; actions?: Array<Record<string, unknown>>; artifacts?: Array<Record<string, unknown>>; sources?: Array<unknown> }
+      | undefined) ||
+      (latestEvents["Executor"]?.output as
+        | {
+            response?: string;
+            actions?: Array<Record<string, unknown>>;
+            artifacts?: Array<Record<string, unknown>>;
+            sources?: Array<unknown>;
+          }
+        | undefined);
+    const reviewerOutput =
+      (sharedState?.Reviewer_output as
+      | { approved?: boolean; issues?: Array<Record<string, unknown>>; final?: string }
+      | undefined) ||
+      (latestEvents["Reviewer"]?.output as
+        | { approved?: boolean; issues?: Array<Record<string, unknown>>; final?: string }
+        | undefined);
+
+    const supervisorSteps = Array.isArray(supervisorOutput?.steps) ? supervisorOutput.steps.length : 0;
+    const researcherFindings = Array.isArray(researcherOutput?.findings) ? researcherOutput.findings.length : 0;
+    const researcherCitations = Array.isArray(researcherOutput?.citations) ? researcherOutput.citations.length : 0;
+    const synthesizerSections = Array.isArray(synthesizerOutput?.sections) ? synthesizerOutput.sections.length : 0;
+    const synthesizerDraftReady =
+      typeof synthesizerOutput?.draft === "string" && synthesizerOutput.draft.trim().length > 0;
+    const executorActions = Array.isArray(executorOutputRaw?.actions) ? executorOutputRaw.actions.length : 0;
+    const executorArtifacts = Array.isArray(executorOutputRaw?.artifacts) ? executorOutputRaw.artifacts.length : 0;
+    const executorResponseReady =
+      typeof executorOutputRaw?.response === "string" && executorOutputRaw.response.trim().length > 0;
+    const reviewerIssues = Array.isArray(reviewerOutput?.issues) ? reviewerOutput.issues.length : 0;
+
+    const snippet = (text?: unknown, max = 180) => {
+      if (text === undefined || text === null) return "";
+      const raw =
+        typeof text === "string"
+          ? text
+          : (() => {
+              try {
+                return JSON.stringify(text);
+              } catch {
+                return String(text);
+              }
+            })();
+      const compact = raw.replace(/\s+/g, " ").trim();
+      return compact.length > max ? `${compact.slice(0, max)}…` : compact;
+    };
+
+    const supervisorDetails = (() => {
+      const details: string[] = [];
+      if (supervisorOutput?.notes) {
+        details.push(snippet(supervisorOutput.notes, 240));
+      }
+      if (Array.isArray(supervisorOutput?.steps)) {
+        supervisorOutput.steps.forEach((step, index) => {
+          if (step && typeof step === "object") {
+            const owner =
+              (step as { owner?: string }).owner ||
+              (step as { role?: string }).role ||
+              "";
+            const action =
+              (step as { action?: string }).action ||
+              (step as { goal?: string }).goal ||
+              "";
+            if (!action) return;
+            const prefix = owner ? `${owner}: ` : "";
+            details.push(`${index + 1}. ${prefix}${snippet(action, 220)}`);
+          } else if (typeof step === "string") {
+            details.push(`${index + 1}. ${snippet(step, 220)}`);
+          }
+        });
+      }
+      if (!details.length) {
+        details.push("Supervisor workflow steps not captured yet.");
+      }
+      return details;
+    })();
+
+    const researcherDetails = (() => {
+      const details: string[] = [];
+      if (Array.isArray(researcherOutput?.findings)) {
+        researcherOutput.findings.slice(0, 8).forEach((finding, index) => {
+          if (finding && typeof finding === "object") {
+            const text =
+              (finding as { point?: string }).point ??
+              (finding as { claim?: string }).claim ??
+              JSON.stringify(finding);
+            details.push(`${index + 1}. ${snippet(text, 220)}`);
+          } else if (typeof finding === "string") {
+            details.push(`${index + 1}. ${snippet(finding, 220)}`);
+          }
+        });
+      }
+      if (Array.isArray(researcherOutput?.citations)) {
+        researcherOutput.citations.slice(0, 4).forEach((citation) => {
+          if (citation && typeof citation === "object") {
+            const title = (citation as { title?: string }).title;
+            const source = (citation as { source?: string }).source;
+            const url = (citation as { url?: string }).url;
+            details.push(`Source: ${snippet(title || source || url, 220)}`);
+          } else if (typeof citation === "string") {
+            details.push(`Source: ${snippet(citation, 220)}`);
+          }
+        });
+      }
+      if (!details.length) {
+        details.push("No research findings recorded.");
+      }
+      return details;
+    })();
+
+    const synthesizerDetails = (() => {
+      const details: string[] = [];
+      if (synthesizerOutput?.draft) {
+        details.push(snippet(synthesizerOutput.draft, 240));
+      }
+      if (Array.isArray(synthesizerOutput?.sections)) {
+        synthesizerOutput.sections.slice(0, 8).forEach((section, index) => {
+          if (section && typeof section === "object") {
+            const title = (section as { title?: string }).title;
+            const content = (section as { content?: string }).content;
+            if (!content) return;
+            const prefix = title ? `${index + 1}. ${title}: ` : `${index + 1}. `;
+            details.push(`${prefix}${snippet(content, 220)}`);
+          } else if (typeof section === "string") {
+            details.push(`${index + 1}. ${snippet(section, 220)}`);
+          }
+        });
+      }
+      if (!details.length) {
+        details.push("Synthesizer has not produced a draft yet.");
+      }
+      return details;
+    })();
+
+    const executorDetails = (() => {
+      const details: string[] = [];
+      if (executorOutputRaw?.response) {
+        details.push(snippet(executorOutputRaw.response, 240));
+      }
+      if (Array.isArray(executorOutputRaw?.actions)) {
+        executorOutputRaw.actions.slice(0, 8).forEach((action, index) => {
+          if (action && typeof action === "object") {
+            const description =
+              (action as { description?: string }).description ||
+              (action as { summary?: string }).summary ||
+              (action as { detail?: string }).detail ||
+              JSON.stringify(action);
+            details.push(`${index + 1}. ${snippet(description, 220)}`);
+          } else if (typeof action === "string") {
+            details.push(`${index + 1}. ${snippet(action, 220)}`);
+          }
+        });
+      }
+      if (Array.isArray(executorOutputRaw?.artifacts)) {
+        executorOutputRaw.artifacts.slice(0, 4).forEach((artifact, index) => {
+          if (artifact && typeof artifact === "object") {
+            const title = (artifact as { title?: string }).title;
+            const description =
+              (artifact as { description?: string }).description ||
+              (artifact as { content?: string }).content;
+            if (!description) return;
+            details.push(`${index + 1}. ${title ? `${title}: ` : ""}${snippet(description, 220)}`);
+          } else if (typeof artifact === "string") {
+            details.push(`${index + 1}. ${snippet(artifact, 220)}`);
+          }
+        });
+      }
+      if (!details.length) {
+        details.push("Executor output pending.");
+      }
+      return details;
+    })();
+
+    const reviewerDetails = (() => {
+      const details: string[] = [];
+      if (reviewerOutput?.final) {
+        details.push(snippet(reviewerOutput.final, 240));
+      }
+      if (Array.isArray(reviewerOutput?.issues)) {
+        reviewerOutput.issues.slice(0, 8).forEach((issue, index) => {
+          if (issue && typeof issue === "object") {
+            const text =
+              (issue as { detail?: string }).detail ||
+              (issue as { message?: string }).message ||
+              JSON.stringify(issue);
+            details.push(`${index + 1}. ${snippet(text, 220)}`);
+          } else if (typeof issue === "string") {
+            details.push(`${index + 1}. ${snippet(issue, 220)}`);
+          }
+        });
+      }
+      if (!details.length) {
+        details.push("Reviewer feedback not available yet.");
+      }
+      return details;
+    })();
+
+    const supervisorSummary = supervisorSteps > 0
+      ? "Plan ready — open output to review steps."
+      : "Awaiting guidance from Supervisor.";
+
+    const researcherSummary = researcherFindings > 0
+      ? "Research findings available — view output for details."
+      : "Researcher awaiting assignment.";
+
+    const synthesizerSummary = synthesizerOutput?.draft
+      ? "Draft prepared — inspect via View output."
+      : "Synthesizer awaiting prior agents.";
+
+    const executorSummary = executorActions > 0
+      ? "Action plan ready — see output for next steps."
+      : "Executor standing by for draft.";
+
+    const reviewerSummary = reviewerOutput
+      ? reviewerOutput.approved
+        ? "Approved — see output for final notes."
+        : "Rework requested — details in output."
+      : "Reviewer awaiting Executor submission.";
+
+    return [
+      {
+        id: "Supervisor",
+        name: "Supervisor Agent",
+        role: "Supervisor",
+        icon: "🗺️",
+        status: supervisorSteps > 0 || supervisorOutput?.notes ? "active" : "idle",
+        currentTask:
+          supervisorSteps > 0
+            ? `Structured ${supervisorSteps} orchestration ${
+                supervisorSteps === 1 ? "step" : "steps"
+              }`
+            : "Awaiting mission briefing",
+        primaryMetric: {
+          label: "Plan Coverage",
+          value: supervisorSteps > 0 ? "100%" : "0%",
+          percent: supervisorSteps > 0 ? 100 : 0
+        },
+        stats: [
+          { label: "Steps", value: supervisorSteps },
+          { label: "Needs Research", value: supervisorOutput?.needs_research ? "Yes" : "No" }
+        ],
+        lastActivity: formatActivityTime("Supervisor"),
+        footer: supervisorOutput?.notes
+          ? "Supervisor notes captured — open output to read details."
+          : "No supervisor notes captured yet.",
+        details: supervisorDetails,
+        links: [
+          supervisorOutput?.needs_research ? "Supervisor ➜ Researcher" : "Supervisor ➜ Synthesizer"
+        ],
+        summary: supervisorSummary,
+        output: supervisorOutput ? (supervisorOutput as Record<string, unknown>) : null
+      },
+      {
+        id: "Researcher",
+        name: "Researcher Agent",
+        role: "Researcher",
+        icon: "🔍",
+        status: researcherFindings > 0 ? "active" : "idle",
+        currentTask:
+          researcherFindings > 0
+            ? `Compiled ${researcherFindings} key findings`
+            : "Standing by for research requests",
+        primaryMetric: {
+          label: "Success Rate",
+          value: researcherFindings > 0 ? "100%" : "0%",
+          percent: researcherFindings > 0 ? 100 : 0
+        },
+        stats: [
+          { label: "Findings", value: researcherFindings },
+          { label: "Citations", value: researcherCitations }
+        ],
+        lastActivity: formatActivityTime("Researcher"),
+        footer: researcherFindings > 0 ? "Research package compiled." : "No research performed yet.",
+        details: researcherDetails,
+        links: ["Researcher ➜ Synthesizer"],
+        summary: researcherSummary,
+        output: researcherOutput ? (researcherOutput as Record<string, unknown>) : null
+      },
+      {
+        id: "Synthesizer",
+        name: "Synthesizer Agent",
+        role: "Synthesizer",
+        icon: "🧠",
+        status: synthesizerSections > 0 || synthesizerOutput?.draft ? "active" : "idle",
+        currentTask:
+          synthesizerSections > 0
+            ? `Assembled ${synthesizerSections} narrative ${synthesizerSections === 1 ? "section" : "sections"}`
+            : synthesizerDraftReady
+            ? "Draft compiled from research package"
+            : "Awaiting supervisor & researcher output",
+        primaryMetric: {
+          label: "Draft Quality",
+          value: synthesizerSections > 0 || synthesizerDraftReady ? "100%" : "0%",
+          percent: synthesizerSections > 0 || synthesizerDraftReady ? 100 : 0
+        },
+        stats: [
+          { label: "Sections", value: synthesizerSections },
+          { label: "Draft", value: synthesizerOutput?.draft ? "Ready" : "Pending" }
+        ],
+        lastActivity: formatActivityTime("Synthesizer"),
+        footer: synthesizerOutput?.draft ? "Draft ready for review." : "Draft not generated yet.",
+        details: synthesizerDetails,
+        links: ["Synthesizer ➜ Executor"],
+        summary: synthesizerSummary,
+        output: synthesizerOutput ? (synthesizerOutput as Record<string, unknown>) : null
+      },
+      {
+        id: "Executor",
+        name: "Execution Agent",
+        role: "Executor",
+        icon: "⚙️",
+        status: executorActions > 0 || executorArtifacts > 0 || executorResponseReady ? "active" : "idle",
+        currentTask:
+          executorActions > 0
+            ? `Prepared ${executorActions} actionable follow-up ${executorActions === 1 ? "item" : "items"}`
+            : executorResponseReady
+            ? "Published final response"
+            : "Awaiting synthesized solution",
+        primaryMetric: {
+          label: "Delivery Ready",
+          value: executorActions > 0 || executorResponseReady ? "100%" : "0%",
+          percent: executorActions > 0 || executorResponseReady ? 100 : 0
+        },
+        stats: [
+          { label: "Actions", value: executorActions },
+          { label: "Artifacts", value: executorArtifacts }
+        ],
+        lastActivity: formatActivityTime("Executor"),
+        footer: executorResponseReady ? "Executor response published." : "No final response generated yet.",
+        details: executorDetails,
+        links: ["Executor ➜ Reviewer"],
+        summary: executorSummary,
+        output: executorOutputRaw ? (executorOutputRaw as Record<string, unknown>) : null
+      },
+      {
+        id: "Reviewer",
+        name: "Quality Reviewer Agent",
+        role: "Reviewer",
+        icon: "✅",
+        status: reviewerOutput ? "active" : "idle",
+        currentTask: reviewerOutput
+          ? reviewerOutput.approved
+            ? "Marked solution as approved"
+            : "Flagged issues for rework"
+          : "Awaiting executor submission",
+        primaryMetric: {
+          label: "Approval Status",
+          value: reviewerOutput ? (reviewerOutput.approved ? "Approved" : "Rework") : "Pending",
+          percent: reviewerOutput ? (reviewerOutput.approved ? 100 : 50) : 0
+        },
+        stats: [
+          { label: "Issues", value: reviewerIssues },
+          { label: "Decision", value: reviewerOutput ? (reviewerOutput.approved ? "Approved" : "Changes") : "Pending" }
+        ],
+        lastActivity: formatActivityTime("Reviewer"),
+        footer: reviewerOutput
+          ? reviewerOutput.approved
+            ? "Review completed with approval."
+            : "Revisions requested."
+          : "No reviewer feedback available yet.",
+        details: reviewerDetails,
+        links: reviewerOutput
+          ? reviewerOutput.approved
+            ? ["Reviewer ➜ DONE"]
+            : ["Reviewer ➜ Synthesizer (rework)"]
+          : [],
+        summary: reviewerSummary,
+        output: reviewerOutput ? (reviewerOutput as Record<string, unknown>) : null
+      }
+    ];
+  }, [sharedState, latestEvents, formatActivityTime]);
+
+  const executorCard = useMemo(
+    () => agentCards.find((card) => card.id === "Executor"),
+    [agentCards]
+  );
+
+  const finalResponseText = useMemo(() => {
+    if (!executorCard?.output) return null;
+    const raw = executorCard.output as { response?: unknown };
+    return typeof raw.response === "string" ? raw.response.trim() : null;
+  }, [executorCard]);
+
+  async function runOrchestrator() {
+    const clientRunId = makeRunId();
+    setLoading(true);
+    setError(null);
+    setEvents([]);
+    setSharedState({});
+    startLivePolling(clientRunId);
+    try {
+      const response = await fetch(`${API_BASE}/run`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          question: question.trim() || null,
+          dry_run: dryRun,
+          skip_tests: skipTests,
+          client_run_id: clientRunId
+        })
+      });
+      const ct = response.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        const text = await response.text();
+        throw new Error(`HTTP ${response.status} ${response.statusText}: ${text.slice(0, 180)}`);
+      }
+      const payload = (await response.json()) as RunResponse;
+      if (!response.ok || payload.success === false) {
+        throw new Error(payload.error || "Request failed");
+      }
+      setEvents(payload.events ?? []);
+      setSharedState(payload.shared_state ?? null);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unexpected error running orchestrator";
+      setError(message);
+    } finally {
+      stopLivePolling();
+      setLoading(false);
+    }
+  }
+
+  async function toggleAutoRun(next: boolean) {
+    setAutoRunLoading(true);
+    setAutoRunError(null);
+    try {
+      const response = await fetch("/api/orchestrator/auto-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next })
+      });
+      if (!response.ok) {
+        throw new Error("Request failed");
+      }
+      const payload = await response.json();
+      setAutoRunEnabled(Boolean(payload.enabled));
+    } catch (err) {
+      setAutoRunError("Failed to update auto-run setting");
+    } finally {
+      setAutoRunLoading(false);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="top-nav">
+        <div className="brand">
+         
+          <div>
+          
+            <span>Kyndryl AI Accelerator (VESA)</span>
+          </div>
+        </div>
+        <nav className="nav-links">
+          <Link href="/" className="nav-link active">
+            Multi-Agent
+          </Link>
+          <Link href="/injector" className="nav-link">
+            Issue Injector
+          </Link>
+          <Link href="/prompts" className="nav-link">
+            Agent Prompts
+          </Link>
+          <Link href="/mobile" className="nav-link">
+            Mobile View
+          </Link>
+          <Link href="/auto-resolution" className="nav-link">
+            Auto Resolution
+          </Link>
+        </nav>
+        <div className="nav-status">
+          <span className="status-pill ok">All Systems Operational</span>
+          <div className="nav-meta">
+            
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section id="hero" className="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
-        {/* Dramatic gradient background */}
-        <div className="absolute inset-0 bg-gradient-to-b from-gray-100 via-white to-gray-50 dark:from-gray-900/20 dark:via-black dark:to-black" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,rgba(0,0,0,0.05),transparent_50%)] dark:bg-[radial-gradient(circle_at_50%_-20%,rgba(255,255,255,0.1),transparent_50%)]" />
-        
-        {/* Animated grid overlay */}
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,0,0,.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,0,0,.03)_1px,transparent_1px)] dark:bg-[linear-gradient(rgba(255,255,255,.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.03)_1px,transparent_1px)] bg-[size:100px_100px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000,transparent)]" />
-        
-        <div className="container mx-auto px-6 relative z-10">
-          <div className="mx-auto max-w-6xl text-center space-y-12">
-            {/* Main heading with GSAP-style typography */}
-            <div className="space-y-6">
-              <h1 className="hero-title text-6xl sm:text-7xl md:text-8xl lg:text-9xl font-black tracking-tighter leading-none">
-                <span className="hero-title-line-1 block text-black dark:text-white">Predict</span>
-                <span className="hero-title-line-2 block bg-gradient-to-r from-gray-700 via-gray-500 to-gray-600 dark:from-white dark:via-gray-100 dark:to-gray-300 bg-clip-text text-transparent">
-                  Anything
-                </span>
-              </h1>
-              
-              <div className="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gray-300 dark:border-white/30 bg-gray-100 dark:bg-white/10 backdrop-blur-sm">
-                <div className="h-2 w-2 rounded-full bg-black dark:bg-white animate-pulse" />
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-100">AI-Powered Predictive Maintenance</span>
-              </div>
-            </div>
-            
-            <p className="hero-description mx-auto max-w-3xl text-xl sm:text-2xl text-gray-600 dark:text-gray-400 font-light leading-relaxed">
-              Agent X allows you to effortlessly predict equipment failures before they happen.
-              Delivering silky-smooth operations and unmatched reliability so you can focus on production.
+      {autoRunToast && (
+        <div className="auto-toast">
+          <div>
+            <p className="auto-toast-eyebrow">FPL Incident Detected</p>
+            <p className="auto-toast-title">
+              Auto-run started
+              {autoRunToast.incident ? ` for ${autoRunToast.incident}` : ""}.
             </p>
-
-            <div className="flex flex-col sm:flex-row gap-6 justify-center items-center pt-4">
-              <Button size="lg" asChild className="hero-button text-lg px-8 py-6 bg-black dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-200 text-white dark:text-black font-bold rounded-full transition-all hover:scale-105">
-                <Link href="/dashboard">
-                  Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
-                </Link>
-              </Button>
-              <Button size="lg" variant="ghost" asChild className="hero-button text-lg px-8 py-6 text-black dark:text-white hover:text-gray-700 dark:hover:text-gray-300 font-semibold rounded-full border border-gray-300 dark:border-white/20 hover:border-gray-400 dark:hover:border-white/50 transition-all">
-                <Link href="#features">Explore Features</Link>
-              </Button>
-            </div>
-
-            {/* Stats with minimal design */}
-            <div ref={statsRef} className="grid grid-cols-3 gap-12 pt-20 max-w-3xl mx-auto">
-              <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-black dark:text-white">70%</p>
-                <p className="text-sm text-gray-500 uppercase tracking-wider">Downtime Reduced</p>
-              </div>
-              <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-black dark:text-white">40%</p>
-                <p className="text-sm text-gray-500 uppercase tracking-wider">Efficiency Boost</p>
-              </div>
-              <div className="stat-item space-y-3">
-                <p className="text-5xl font-black text-black dark:text-white">95%</p>
-                <p className="text-sm text-gray-500 uppercase tracking-wider">Accuracy</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section id="features" className="py-32 bg-gray-50 dark:bg-black border-t border-gray-200 dark:border-white/5" ref={featuresRef}>
-        <div className="container mx-auto px-6">
-          <div className="mx-auto max-w-4xl text-center mb-24">
-            <h2 className="section-title text-5xl sm:text-6xl font-black tracking-tighter mb-6">
-              <span className="text-black dark:text-white">Powerful</span>
-              <span className="block bg-gradient-to-r from-gray-700 to-gray-500 dark:from-white dark:to-gray-300 bg-clip-text text-transparent">Features</span>
-            </h2>
-            <p className="text-xl text-gray-600 dark:text-gray-400 font-light">
-              Everything you need to maintain peak performance across your production lines
+            {autoRunToast.description && (
+              <p className="auto-toast-body">{autoRunToast.description}</p>
+            )}
+            <p className="auto-toast-meta">
+              {autoRunToast.timestamp.toLocaleTimeString()} ·{" "}
+              {autoRunToast.traceId ? `Trace ${autoRunToast.traceId.slice(0, 8)}…` : "Awaiting trace"}
             </p>
           </div>
-
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-7xl mx-auto w-full">
-            <Card className="feature-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
-              <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
-                  <Bot className="h-7 w-7 text-black dark:text-white" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">AI Predictions</CardTitle>
-                <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Machine learning models predict failures 14 days in advance with 95% accuracy
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="feature-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
-              <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
-                  <TrendingUp className="h-7 w-7 text-black dark:text-white" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Real-Time Monitoring</CardTitle>
-                <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Track temperature, vibration, load, and performance metrics across all robotic arms
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="feature-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
-              <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
-                  <Shield className="h-7 w-7 text-black dark:text-white" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Automated Alerts</CardTitle>
-                <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Get instant notifications when anomalies are detected before they become failures
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="feature-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
-              <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
-                  <BarChart3 className="h-7 w-7 text-black dark:text-white" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Performance Analytics</CardTitle>
-                <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Comprehensive dashboards with efficiency metrics and historical trend analysis
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="feature-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
-              <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
-                  <Clock className="h-7 w-7 text-black dark:text-white" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Maintenance Scheduling</CardTitle>
-                <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Optimize maintenance windows based on predicted wear and production schedules
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="feature-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/50 transition-all duration-500 rounded-2xl backdrop-blur-sm group">
-              <CardHeader className="p-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/10 mb-6 group-hover:bg-gray-200 dark:group-hover:bg-white/20 transition-colors">
-                  <Zap className="h-7 w-7 text-black dark:text-white" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-black dark:text-white mb-3">Energy Optimization</CardTitle>
-                <CardDescription className="text-gray-600 dark:text-gray-400 text-base leading-relaxed">
-                  Reduce energy consumption by identifying inefficient operation patterns
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </div>
+          <button type="button" className="auto-toast-dismiss" onClick={dismissToast}>
+            ×
+          </button>
         </div>
-      </section>
+      )}
 
-      {/* Benefits Section */}
-      <section id="benefits" className="py-32 bg-white dark:bg-black border-t border-gray-200 dark:border-white/5" ref={benefitsRef}>
-        <div className="container mx-auto px-6">
-          <div className="grid gap-16 lg:grid-cols-2 items-center max-w-7xl mx-auto">
-            <div className="space-y-10">
-              <h2 className="section-title text-5xl font-black tracking-tighter">
-                <span className="text-black dark:text-white">Why Choose</span>
-                <span className="block bg-gradient-to-r from-gray-700 to-gray-500 dark:from-white dark:to-gray-300 bg-clip-text text-transparent">Agent X?</span>
-              </h2>
-              
-              <div className="space-y-8">
-                <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-white/10 border border-gray-300 dark:border-white/30">
-                    <CheckCircle className="h-6 w-6 text-black dark:text-white" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-xl text-black dark:text-white mb-2">Reduce Unplanned Downtime</h3>
-                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
-                      Predict failures up to 14 days in advance and schedule maintenance proactively
-                    </p>
-                  </div>
-                </div>
-
-                <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-white/10 border border-gray-300 dark:border-white/30">
-                    <CheckCircle className="h-6 w-6 text-black dark:text-white" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-xl text-black dark:text-white mb-2">Increase Production Efficiency</h3>
-                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
-                      Optimize performance with real-time insights and automated adjustments
-                    </p>
-                  </div>
-                </div>
-
-                <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-white/10 border border-gray-300 dark:border-white/30">
-                    <CheckCircle className="h-6 w-6 text-black dark:text-white" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-xl text-black dark:text-white mb-2">Lower Maintenance Costs</h3>
-                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
-                      Extend equipment lifespan and reduce emergency repairs with predictive maintenance
-                    </p>
-                  </div>
-                </div>
-
-                <div className="benefit-item flex gap-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-white/10 border border-gray-300 dark:border-white/30">
-                    <CheckCircle className="h-6 w-6 text-black dark:text-white" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-xl text-black dark:text-white mb-2">Enterprise-Grade Security</h3>
-                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
-                      Bank-level encryption and compliance with industry standards
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <Card className="benefit-card bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-white/10 rounded-2xl backdrop-blur-sm">
-              <CardHeader className="p-8 border-b border-gray-200 dark:border-white/10">
-                <CardTitle className="flex items-center gap-3 text-2xl font-bold text-black dark:text-white">
-                  <div className="h-3 w-3 rounded-full bg-black dark:bg-white animate-pulse shadow-lg shadow-black/50 dark:shadow-white/50" />
-                  Live Production Status
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-8 space-y-6">
-                <div className="flex items-center justify-between py-4 border-b border-gray-100 dark:border-white/5">
-                  <span className="text-base font-medium text-black dark:text-white">Line A - Operational</span>
-                  <Badge className="bg-gray-100 dark:bg-white/20 text-black dark:text-white border border-gray-300 dark:border-white/30 font-bold">100%</Badge>
-                </div>
-                <div className="flex items-center justify-between py-4 border-b border-gray-100 dark:border-white/5">
-                  <span className="text-base font-medium text-black dark:text-white">Line B - Operational</span>
-                  <Badge className="bg-gray-100 dark:bg-white/20 text-black dark:text-white border border-gray-300 dark:border-white/30 font-bold">98%</Badge>
-                </div>
-                <div className="flex items-center justify-between py-4 border-b border-gray-100 dark:border-white/5">
-                  <span className="text-base font-medium text-black dark:text-white">Line C - Maintenance Soon</span>
-                  <Badge className="bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 border border-yellow-500/50 dark:border-yellow-500/30 font-bold">87%</Badge>
-                </div>
-                <div className="flex items-center justify-between py-4">
-                  <span className="text-base font-medium text-black dark:text-white">Line D - Operational</span>
-                  <Badge className="bg-gray-100 dark:bg-white/20 text-black dark:text-white border border-gray-300 dark:border-white/30 font-bold">95%</Badge>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section id="metrics" className="py-32 bg-gradient-to-b from-gray-50 via-white to-gray-50 dark:from-black dark:via-gray-900/20 dark:to-black border-t border-gray-200 dark:border-white/5 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(0,0,0,0.03),transparent_70%)] dark:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.05),transparent_70%)]" />
-        <div className="container mx-auto px-6 relative z-10">
-          <div className="mx-auto max-w-3xl text-center space-y-10">
-            <h2 className="text-5xl sm:text-6xl font-black tracking-tighter">
-              <span className="text-black dark:text-white">Ready to</span>
-              <span className="block bg-gradient-to-r from-gray-700 to-gray-500 dark:from-white dark:to-gray-300 bg-clip-text text-transparent">Transform?</span>
-            </h2>
-            <p className="text-xl text-gray-600 dark:text-gray-400 font-light leading-relaxed">
-              Join hundreds of manufacturers already using Agent X to prevent downtime and optimize operations.
-            </p>
-            <Button size="lg" asChild className="text-lg px-10 py-7 bg-black dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-200 text-white dark:text-black font-bold rounded-full transition-all hover:scale-105 shadow-2xl shadow-black/25 dark:shadow-white/25">
-              <Link href="/dashboard">
-                Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-gray-200 dark:border-white/5 py-16 bg-gray-50 dark:bg-black">
-        <div className="container mx-auto px-6">
-          <div className="grid gap-12 md:grid-cols-4 max-w-7xl mx-auto">
-            <div className="space-y-6">
-              <div className="flex items-center space-x-3">
-                <Bot className="h-8 w-8 text-black dark:text-white" />
-                <span className="font-bold text-2xl text-black dark:text-white">Agent X</span>
-              </div>
-              <p className="text-sm text-gray-500 dark:text-gray-500 leading-relaxed">
-                AI-powered predictive maintenance for modern manufacturing.
+      <main className="app">
+        <section className="hero">
+          <div className="hero-heading">
+            <div>
+              <h1>Multi-Agent System Console</h1>
+              <p>
+                Coordinate Supervisor, Researcher, Synthesizer, Executor, and Reviewer agents with a clear mission summary,
+                real-time timeline, and full shared state visibility.
               </p>
             </div>
-            
-            <div>
-              <h3 className="font-bold text-black dark:text-white mb-6">Product</h3>
-              <ul className="space-y-3 text-sm text-gray-500">
-                <li><Link href="#features" className="hover:text-black dark:hover:text-white transition-colors">Features</Link></li>
-                <li><Link href="#benefits" className="hover:text-black dark:hover:text-white transition-colors">Benefits</Link></li>
-                <li><Link href="#pricing" className="hover:text-black dark:hover:text-white transition-colors">Pricing</Link></li>
-              </ul>
-            </div>
-            
-            <div>
-              <h3 className="font-bold text-black dark:text-white mb-6">Company</h3>
-              <ul className="space-y-3 text-sm text-gray-500">
-                <li><Link href="#about" className="hover:text-black dark:hover:text-white transition-colors">About</Link></li>
-                <li><Link href="#blog" className="hover:text-black dark:hover:text-white transition-colors">Blog</Link></li>
-                <li><Link href="#careers" className="hover:text-black dark:hover:text-white transition-colors">Careers</Link></li>
-              </ul>
-            </div>
-            
-            <div>
-              <h3 className="font-bold text-black dark:text-white mb-6">Legal</h3>
-              <ul className="space-y-3 text-sm text-gray-500">
-                <li><Link href="#privacy" className="hover:text-black dark:hover:text-white transition-colors">Privacy</Link></li>
-                <li><Link href="#terms" className="hover:text-black dark:hover:text-white transition-colors">Terms</Link></li>
-                <li><Link href="#security" className="hover:text-black dark:hover:text-white transition-colors">Security</Link></li>
-              </ul>
+            <div className="hero-actions">
+              <button type="button" className="secondary">Refresh Data</button>
             </div>
           </div>
-          
-          <div className="mt-16 pt-8 border-t border-gray-200 dark:border-white/5 text-center text-sm text-gray-600 dark:text-gray-600">
-            <p>© 2025 Agent X. All rights reserved.</p>
+          <div className="hero-metrics">
+            <div className="metric-card">
+              <span className="metric-label">Active Agents</span>
+              <span className="metric-value">{sharedState ? 5 : 0}</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">Stages Completed</span>
+              <span className="metric-value">{nodeEvents.length}</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">Trace ID</span>
+              <span className="metric-value">
+                {sharedState?.trace_id ? (sharedState.trace_id as string) : "—"}
+              </span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">Last Update</span>
+              <span className="metric-value">{new Date().toLocaleTimeString()}</span>
+            </div>
           </div>
-        </div>
-      </footer>
+        </section>
+
+        <section className="card agent-status">
+          <div className="section-header">
+            <div>
+              <h2>Multi-Agent System Status</h2>
+              <p className="section-subtitle">
+            
+              </p>
+            </div>
+            <span className="section-chip">{sharedState ? "Run complete" : "Awaiting run"}</span>
+          </div>
+          <div className={`agent-grid${runningNodes.size ? " has-running" : ""}`}>
+            {agentCards.map((card) => {
+              const isRunning = runningNodes.has(card.id);
+              return (
+                <article
+                  key={card.id}
+                  className={`agent-card ${card.status}${isRunning ? " is-running" : ""}`}
+                >
+                  <div className="agent-card-header">
+                    <div className="agent-card-title">
+                      <span className="agent-icon">{card.icon}</span>
+                      <div>
+                        <h3>{card.name}</h3>
+                        <span>{card.role}</span>
+                      </div>
+                    </div>
+                    <span
+                    className={`agent-status-badge ${isRunning ? "active" : card.status}`}
+                    >
+                    {isRunning && (
+                      <span className="agent-status-spinner" aria-hidden="true" />
+                    )}
+                    {isRunning ? "RUNNING" : card.status.toUpperCase()}
+                  </span>
+                </div>
+                <div className="agent-task">
+                  <span className="label">Current Task</span>
+                  <p>{card.currentTask}</p>
+                </div>
+                <div className="agent-progress">
+                  <div className="agent-progress-top">
+                    <span>{card.primaryMetric.label}</span>
+                    <span className="agent-progress-value">{card.primaryMetric.value}</span>
+                  </div>
+                  <div className="agent-progress-bar">
+                    <span style={{ width: `${card.primaryMetric.percent}%` }} />
+                  </div>
+                </div>
+                <div className="agent-stat-grid">
+                  {card.stats.map((stat) => (
+                    <div key={stat.label} className="agent-stat">
+                      <span className="stat-label">{stat.label}</span>
+                      <span className="stat-value">{stat.value}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="agent-body">
+                  <div className="agent-body-main">
+                    <div className="agent-summary">
+                      <p>{card.summary}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="agent-button"
+                      onClick={() => setSelectedAgent(card)}
+                    >
+                      View output
+                    </button>
+                  </div>
+                  <div className="agent-footer">
+                    <span className="footnote">{card.footer}</span>
+                    <span className="activity">Last activity · {card.lastActivity}</span>
+                  </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        {executorCard && (
+          <section className="card final-response-card">
+            <div className="final-response-header">
+              <div>
+                <h2>Final response</h2>
+                <p className="section-subtitle">Latest output prepared for delivery.</p>
+              </div>
+              <button
+                type="button"
+                className="agent-button"
+                onClick={() => setSelectedAgent(executorCard)}
+              >
+                View executor output
+              </button>
+            </div>
+            <div className="final-response-body">
+              {finalResponseText ? (
+                <p>{shorten(finalResponseText, 320)}</p>
+              ) : (
+                <p>The executor has not produced a final response yet.</p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {webhookEvents.length > 0 && (
+          <section className="card servicenow-card">
+            <div className="card-header">
+              <h2>Recent ServiceNow Inserts</h2>
+              <p className="section-subtitle">
+                Captured automatically from the ServiceNow webhook.
+              </p>
+            </div>
+            <div className="table-wrapper">
+              <table className="data-table sn-table">
+                <thead>
+                  <tr>
+                    <th>Number</th>
+                    <th>Description</th>
+                    <th>Agent Execution Decision</th>
+                    <th>State</th>
+                    <th className="sn-table__time">Received</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {webhookEvents.slice().reverse().map((entry) => (
+                    <tr key={entry.sysId + entry.receivedAt.toISOString()}>
+                      <td className="sn-table__number">{entry.number}</td>
+                      <td title={entry.shortDescription || "—"}>
+                        {entry.shortDescription || "—"}
+                      </td>
+                      <td>
+                        <span className={`sn-pill sn-pill--state-${decisionClass(entry.agentDecision)}`}>
+                          {entry.agentDecision || "—"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`sn-pill sn-pill--state-${stateClass(entry.state)}`}>
+                          {entry.state || "—"}
+                        </span>
+                      </td>
+                      <td className="sn-table__time">
+                        {entry.receivedAt.toLocaleString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                          year: "numeric",
+                          month: "short",
+                          day: "2-digit",
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        <section className="card">
+          <label htmlFor="question">Ask the team a question</label>
+          <textarea
+            id="question"
+            placeholder="How can we improve our onboarding experience?"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            rows={4}
+          />
+          <div className="controls">
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={dryRun}
+                onChange={(event) => setDryRun(event.target.checked)}
+              />
+              <span>Use mock mode (skip Ollama)</span>
+            </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={skipTests}
+                onChange={(event) => setSkipTests(event.target.checked)}
+              />
+              <span>Skip self-tests</span>
+            </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={autoRunEnabled}
+                onChange={(event) => toggleAutoRun(event.target.checked)}
+                disabled={autoRunLoading}
+              />
+              <span>Auto-run on FPL ServiceNow incidents</span>
+            </label>
+            <button type="button" onClick={runOrchestrator} disabled={loading}>
+              {loading ? "Running…" : "Run orchestrator"}
+            </button>
+          </div>
+          <div className="status">
+            {loading && <span>Working…</span>}
+            {error && <span className="error">Error: {error}</span>}
+            {autoRunError && <span className="error">{autoRunError}</span>}
+            {!loading && !error && sharedState && (
+              <span>Completed in {nodeEvents.length} stages</span>
+            )}
+          </div>
+        </section>
+
+        {selectedAgent && (
+          <div className="modal-backdrop" onClick={closeModal}>
+            <div
+              className="modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="agent-modal-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="modal-header">
+                <div>
+                  <h3 id="agent-modal-title">{selectedAgent.name} Output</h3>
+                  <p>{selectedAgent.role}</p>
+                </div>
+                <button type="button" className="modal-close" onClick={closeModal} aria-label="Close">
+                  ×
+                </button>
+              </div>
+              <div className="modal-body">
+                <section className="modal-section">
+                  <h4>Highlights</h4>
+                  <div className="modal-list">
+                    {selectedAgent.details.map((detail, index) => (
+                      <p key={index}>{detail}</p>
+                    ))}
+                  </div>
+                </section>
+                <section className="modal-section">
+                  <h4>Raw Output</h4>
+                  <div className="modal-code">
+                    {selectedAgent.output ? (
+                      <pre>{JSON.stringify(selectedAgent.output, null, 2)}</pre>
+                    ) : (
+                      <p>No structured output captured for this agent yet.</p>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
     </div>
-  )
+  );
 }

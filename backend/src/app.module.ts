@@ -10,8 +10,6 @@ import { TelemetryModule } from './telemetry/telemetry.module';
 import { ProductionLineModule } from './production-line/production-line.module';
 import { CarbonFootprintModule } from './carbon-footprint/carbon-footprint.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
-import { KnowledgeBaseModule } from './knowledge-base/knowledge-base.module';
-import { OrchestratorModule } from './orchestrator/orchestrator.module';
 
 @Module({
   imports: [
@@ -27,8 +25,6 @@ import { OrchestratorModule } from './orchestrator/orchestrator.module';
     ProductionLineModule,
     CarbonFootprintModule,
     MaintenanceModule,
-    KnowledgeBaseModule,
-    OrchestratorModule,
   ],
   controllers: [AppController],
   providers: [AppService],
