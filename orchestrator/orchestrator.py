@@ -760,10 +760,62 @@ orchestrator = Orchestrator()
 
 
 # Flask routes
+@app.route('/', methods=['GET'])
+def index():
+    """API information endpoint"""
+    return jsonify({
+        "name": "AI Orchestrator Service",
+        "version": "2.0.0",
+        "description": "Multi-agent system for robotic arm telemetry monitoring and speed control",
+        "status": "running",
+        "endpoints": {
+            "health": {
+                "path": "/health",
+                "method": "GET",
+                "description": "Health check endpoint"
+            },
+            "run": {
+                "path": "/run",
+                "method": "POST",
+                "description": "Execute multi-agent orchestrator",
+                "parameters": {
+                    "question": "string (required) - Task or question for agents",
+                    "servo_motor_id": "string (optional) - Specific servo motor ID",
+                    "run_id": "string (optional) - Custom run identifier"
+                }
+            },
+            "status": {
+                "path": "/status/<run_id>",
+                "method": "GET",
+                "description": "Get execution status of a specific run"
+            }
+        },
+        "agents": [
+            "SupervisorAgent - Workflow coordination",
+            "TelemetryMonitorAgent - Anomaly detection",
+            "SOPResearcherAgent - Knowledge base search",
+            "SpeedControllerAgent - Speed adjustment execution"
+        ],
+        "timestamp": datetime.utcnow().isoformat()
+    })
+
+
 @app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
-    return jsonify({"status": "healthy", "timestamp": datetime.utcnow().isoformat()})
+    try:
+        # Test database connection
+        orchestrator.db_client.execute_query("SELECT 1")
+        db_status = "connected"
+    except Exception as e:
+        db_status = f"error: {str(e)}"
+    
+    return jsonify({
+        "status": "healthy",
+        "database": db_status,
+        "model": os.getenv('OPENAI_MODEL', 'gpt-4-turbo-preview'),
+        "timestamp": datetime.utcnow().isoformat()
+    })
 
 
 @app.route('/run', methods=['POST'])
