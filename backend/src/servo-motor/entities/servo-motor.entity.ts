@@ -52,17 +52,6 @@ export class ServoMotorEntity implements ServoMotor {
   lastCarbonCalculationAt: Date | null;
   carbonIntensityRegion: string | null;
   
-  // AI Control & Speed Management
-  aiControlEnabled: boolean;
-  currentSpeed: number | null;
-  targetSpeed: number | null;
-  speedAdjustmentReason: string | null;
-  lastSpeedAdjustment: Date | null;
-  anomalyDetected: boolean;
-  anomalyType: string | null;
-  anomalySeverity: string | null;
-  lastAnomalyDetection: Date | null;
-  
   createdAt: Date;
   updatedAt: Date;
 }
