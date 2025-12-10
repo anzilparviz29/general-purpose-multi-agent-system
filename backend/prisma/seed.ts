@@ -9,6 +9,7 @@ async function main() {
   await prisma.maintenanceRecord.deleteMany();
   await prisma.servoMotor.deleteMany();
   await prisma.roboticArm.deleteMany();
+  await prisma.productionLine.deleteMany();
   await prisma.user.deleteMany();
   console.log('✓ Cleared existing data');
 
@@ -29,7 +30,96 @@ async function main() {
   ]);
   console.log(`✓ Created ${users.length} users`);
 
-  // Robotic arm configurations
+  // Production line configurations
+  const productionLineConfigs = [
+    {
+      lineId: 'LINE-001',
+      lineName: 'Assembly Line A',
+      lineType: 'Assembly',
+      status: 'ACTIVE' as const,
+      location: 'Floor 1, Zone A',
+      targetOutput: 500,
+      currentOutput: 487,
+      efficiency: 97.4,
+      numberOfStations: 5,
+      shiftSchedule: '3-shift',
+      supervisor: 'Jennifer Martinez',
+      commissionDate: new Date('2023-06-15'),
+      specifications: 'High-precision electronics assembly line with automated component placement and quality inspection stations',
+    },
+    {
+      lineId: 'LINE-002',
+      lineName: 'Welding Line B',
+      lineType: 'Welding',
+      status: 'ACTIVE' as const,
+      location: 'Floor 1, Zone B',
+      targetOutput: 300,
+      currentOutput: 285,
+      efficiency: 95.0,
+      numberOfStations: 5,
+      shiftSchedule: '2-shift',
+      supervisor: 'Robert Thompson',
+      commissionDate: new Date('2023-08-20'),
+      specifications: 'Automated robotic welding line for structural components with real-time quality monitoring',
+    },
+    {
+      lineId: 'LINE-003',
+      lineName: 'Packaging Line C',
+      lineType: 'Packaging',
+      status: 'ACTIVE' as const,
+      location: 'Floor 2, Zone A',
+      targetOutput: 800,
+      currentOutput: 756,
+      efficiency: 94.5,
+      numberOfStations: 5,
+      shiftSchedule: '3-shift',
+      supervisor: 'Maria Garcia',
+      commissionDate: new Date('2023-09-10'),
+      specifications: 'High-speed automated packaging with labeling, sealing, and palletizing capabilities',
+    },
+    {
+      lineId: 'LINE-004',
+      lineName: 'Material Handling Line D',
+      lineType: 'Material Handling',
+      status: 'MAINTENANCE' as const,
+      location: 'Floor 2, Zone B',
+      targetOutput: 400,
+      currentOutput: 0,
+      efficiency: 0.0,
+      numberOfStations: 5,
+      shiftSchedule: '2-shift',
+      supervisor: 'David Chen',
+      commissionDate: new Date('2023-07-05'),
+      specifications: 'Heavy-duty material handling line for large component transport and storage',
+    },
+    {
+      lineId: 'LINE-005',
+      lineName: 'Quality Inspection Line E',
+      lineType: 'Inspection',
+      status: 'ACTIVE' as const,
+      location: 'Floor 3, Zone A',
+      targetOutput: 600,
+      currentOutput: 582,
+      efficiency: 97.0,
+      numberOfStations: 5,
+      shiftSchedule: '2-shift',
+      supervisor: 'Sarah Johnson',
+      commissionDate: new Date('2023-10-01'),
+      specifications: 'Advanced automated quality inspection with AI-powered defect detection and classification',
+    },
+  ];
+
+  // Create production lines
+  const productionLines: any[] = [];
+  for (const lineConfig of productionLineConfigs) {
+    const line = await prisma.productionLine.create({
+      data: lineConfig,
+    });
+    productionLines.push(line);
+  }
+  console.log(`✓ Created ${productionLines.length} production lines`);
+
+  // Robotic arm configurations with production line assignments
   const armConfigs = [
     {
       name: 'ARM-001',
@@ -48,6 +138,7 @@ async function main() {
       powerConsumption: 3500,
       location: 'Floor 1, Cell A',
       description: 'High-payload robotic arm for welding operations',
+      productionLineId: productionLines[1].id, // Welding Line B
     },
     {
       name: 'ARM-002',
@@ -66,6 +157,7 @@ async function main() {
       powerConsumption: 2500,
       location: 'Floor 1, Cell B',
       description: 'Precision assembly robotic arm',
+      productionLineId: productionLines[0].id, // Assembly Line A
     },
     {
       name: 'ARM-003',
@@ -84,6 +176,7 @@ async function main() {
       powerConsumption: 8000,
       location: 'Floor 2, Cell A',
       description: 'Heavy-duty material handling robot',
+      productionLineId: productionLines[3].id, // Material Handling Line D
     },
     {
       name: 'ARM-004',
@@ -101,6 +194,7 @@ async function main() {
       powerConsumption: 500,
       location: 'Floor 1, Cell C',
       description: 'Collaborative robot for light assembly',
+      productionLineId: productionLines[0].id, // Assembly Line A
     },
     {
       name: 'ARM-005',
@@ -119,6 +213,7 @@ async function main() {
       powerConsumption: 1800,
       location: 'Floor 2, Cell B',
       description: 'Compact robot for pick and place operations',
+      productionLineId: productionLines[2].id, // Packaging Line C
     },
     {
       name: 'ARM-006',
@@ -137,6 +232,7 @@ async function main() {
       powerConsumption: 6500,
       location: 'Floor 2, Cell C',
       description: 'Fast cycle-time robot for automotive assembly',
+      productionLineId: productionLines[1].id, // Welding Line B
     },
     {
       name: 'ARM-007',
@@ -155,6 +251,7 @@ async function main() {
       powerConsumption: 2800,
       location: 'Floor 1, Cell D',
       description: 'Arc welding specialist robot',
+      productionLineId: productionLines[1].id, // Welding Line B
     },
     {
       name: 'ARM-008',
@@ -173,6 +270,7 @@ async function main() {
       powerConsumption: 750,
       location: 'Floor 3, Cell A',
       description: 'High-precision electronics assembly robot',
+      productionLineId: productionLines[0].id, // Assembly Line A
     },
     {
       name: 'ARM-009',
@@ -191,6 +289,7 @@ async function main() {
       powerConsumption: 600,
       location: 'Floor 3, Cell B',
       description: 'SCARA robot for high-speed assembly',
+      productionLineId: productionLines[4].id, // Quality Inspection Line E
     },
     {
       name: 'ARM-010',
@@ -209,6 +308,297 @@ async function main() {
       powerConsumption: 2200,
       location: 'Floor 3, Cell C',
       description: 'Versatile industrial robot for material handling',
+      productionLineId: productionLines[2].id, // Packaging Line C
+    },
+    // Additional arms to fill remaining stations - Assembly Line A (2 more)
+    {
+      name: 'ARM-011',
+      model: 'FANUC LR Mate 200iD',
+      manufacturer: 'FANUC',
+      serialNumber: 'FNC-2024-011',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-08-25'),
+      lastMaintenanceAt: new Date('2024-11-05'),
+      operationalHours: 640.0,
+      maxReach: 717,
+      payload: 7,
+      repeatability: 0.02,
+      ipRating: 'IP67',
+      voltage: 200,
+      powerConsumption: 1200,
+      location: 'Floor 1, Cell E',
+      description: 'Compact assembly robot for precise component placement',
+      productionLineId: productionLines[0].id, // Assembly Line A
+    },
+    {
+      name: 'ARM-012',
+      model: 'KUKA KR 6 R700',
+      manufacturer: 'KUKA',
+      serialNumber: 'KUKA-2024-012',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-09-10'),
+      lastMaintenanceAt: new Date('2024-11-18'),
+      operationalHours: 520.0,
+      maxReach: 706,
+      payload: 6,
+      repeatability: 0.03,
+      ipRating: 'IP65',
+      voltage: 230,
+      powerConsumption: 1100,
+      location: 'Floor 1, Cell F',
+      description: 'Agile robot for small parts assembly',
+      productionLineId: productionLines[0].id, // Assembly Line A
+    },
+    // Additional arms for Welding Line B (2 more)
+    {
+      name: 'ARM-013',
+      model: 'FANUC Arc Mate 100iC',
+      manufacturer: 'FANUC',
+      serialNumber: 'FNC-2024-013',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-07-15'),
+      lastMaintenanceAt: new Date('2024-10-20'),
+      operationalHours: 890.0,
+      maxReach: 1420,
+      payload: 12,
+      repeatability: 0.08,
+      ipRating: 'IP67',
+      voltage: 220,
+      powerConsumption: 2400,
+      location: 'Floor 1, Cell E',
+      description: 'Arc welding robot with through-arm cabling',
+      productionLineId: productionLines[1].id, // Welding Line B
+    },
+    {
+      name: 'ARM-014',
+      model: 'Yaskawa Motoman MA1440',
+      manufacturer: 'Yaskawa',
+      serialNumber: 'YAS-2024-014',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-08-05'),
+      lastMaintenanceAt: new Date('2024-11-12'),
+      operationalHours: 745.0,
+      maxReach: 1440,
+      payload: 6,
+      repeatability: 0.06,
+      ipRating: 'IP67',
+      voltage: 200,
+      powerConsumption: 1900,
+      location: 'Floor 1, Cell F',
+      description: 'Welding robot for automotive applications',
+      productionLineId: productionLines[1].id, // Welding Line B
+    },
+    // Additional arms for Packaging Line C (3 more)
+    {
+      name: 'ARM-015',
+      model: 'ABB IRB 460',
+      manufacturer: 'ABB',
+      serialNumber: 'ABB-2024-015',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-09-20'),
+      lastMaintenanceAt: new Date('2024-11-25'),
+      operationalHours: 480.0,
+      maxReach: 2400,
+      payload: 110,
+      repeatability: 0.05,
+      ipRating: 'IP67',
+      voltage: 400,
+      powerConsumption: 7200,
+      location: 'Floor 2, Cell D',
+      description: 'High-speed palletizing robot for packaging',
+      productionLineId: productionLines[2].id, // Packaging Line C
+    },
+    {
+      name: 'ARM-016',
+      model: 'FANUC M-410iB',
+      manufacturer: 'FANUC',
+      serialNumber: 'FNC-2024-016',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-09-25'),
+      lastMaintenanceAt: new Date('2024-11-28'),
+      operationalHours: 460.0,
+      maxReach: 2050,
+      payload: 140,
+      repeatability: 0.2,
+      ipRating: 'IP67',
+      voltage: 220,
+      powerConsumption: 8500,
+      location: 'Floor 2, Cell E',
+      description: 'Heavy-duty palletizing robot',
+      productionLineId: productionLines[2].id, // Packaging Line C
+    },
+    {
+      name: 'ARM-017',
+      model: 'KUKA KR 120 R2700',
+      manufacturer: 'KUKA',
+      serialNumber: 'KUKA-2024-017',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-10-01'),
+      lastMaintenanceAt: new Date('2024-11-30'),
+      operationalHours: 420.0,
+      maxReach: 2696,
+      payload: 120,
+      repeatability: 0.06,
+      ipRating: 'IP65',
+      voltage: 230,
+      powerConsumption: 7800,
+      location: 'Floor 2, Cell F',
+      description: 'Large payload robot for package handling',
+      productionLineId: productionLines[2].id, // Packaging Line C
+    },
+    // Additional arms for Material Handling Line D (4 more)
+    {
+      name: 'ARM-018',
+      model: 'ABB IRB 6700-300',
+      manufacturer: 'ABB',
+      serialNumber: 'ABB-2024-018',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-06-10'),
+      lastMaintenanceAt: new Date('2024-10-25'),
+      operationalHours: 980.0,
+      maxReach: 2700,
+      payload: 300,
+      repeatability: 0.08,
+      ipRating: 'IP67',
+      voltage: 400,
+      powerConsumption: 12000,
+      location: 'Floor 2, Cell D',
+      description: 'Heavy-duty material handling for large components',
+      productionLineId: productionLines[3].id, // Material Handling Line D
+    },
+    {
+      name: 'ARM-019',
+      model: 'KUKA KR 500 R2830',
+      manufacturer: 'KUKA',
+      serialNumber: 'KUKA-2024-019',
+      status: 'MAINTENANCE' as const,
+      installationDate: new Date('2024-06-20'),
+      lastMaintenanceAt: new Date('2024-12-05'),
+      operationalHours: 920.0,
+      maxReach: 2826,
+      payload: 500,
+      repeatability: 0.06,
+      ipRating: 'IP65',
+      voltage: 230,
+      powerConsumption: 15000,
+      location: 'Floor 2, Cell E',
+      description: 'Ultra-heavy payload robot for material transport',
+      productionLineId: productionLines[3].id, // Material Handling Line D
+    },
+    {
+      name: 'ARM-020',
+      model: 'Yaskawa Motoman MH600',
+      manufacturer: 'Yaskawa',
+      serialNumber: 'YAS-2024-020',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-07-01'),
+      lastMaintenanceAt: new Date('2024-11-08'),
+      operationalHours: 870.0,
+      maxReach: 3700,
+      payload: 600,
+      repeatability: 0.5,
+      ipRating: 'IP67',
+      voltage: 200,
+      powerConsumption: 16000,
+      location: 'Floor 2, Cell F',
+      description: 'Extra large payload robot for heavy material handling',
+      productionLineId: productionLines[3].id, // Material Handling Line D
+    },
+    {
+      name: 'ARM-021',
+      model: 'FANUC M-2000iA',
+      manufacturer: 'FANUC',
+      serialNumber: 'FNC-2024-021',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-07-10'),
+      lastMaintenanceAt: new Date('2024-11-15'),
+      operationalHours: 830.0,
+      maxReach: 4683,
+      payload: 2300,
+      repeatability: 0.35,
+      ipRating: 'IP67',
+      voltage: 220,
+      powerConsumption: 20000,
+      location: 'Floor 2, Cell G',
+      description: 'Extreme payload robot for heavy industrial material handling',
+      productionLineId: productionLines[3].id, // Material Handling Line D
+    },
+    // Additional arms for Quality Inspection Line E (4 more)
+    {
+      name: 'ARM-022',
+      model: 'DENSO VS087',
+      manufacturer: 'DENSO',
+      serialNumber: 'DNS-2024-022',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-09-15'),
+      lastMaintenanceAt: new Date('2024-11-22'),
+      operationalHours: 485.0,
+      maxReach: 900,
+      payload: 8,
+      repeatability: 0.02,
+      ipRating: 'IP40',
+      voltage: 100,
+      powerConsumption: 850,
+      location: 'Floor 3, Cell D',
+      description: 'High-speed SCARA robot for inspection',
+      productionLineId: productionLines[4].id, // Quality Inspection Line E
+    },
+    {
+      name: 'ARM-023',
+      model: 'Epson G20',
+      manufacturer: 'Epson',
+      serialNumber: 'EPS-2024-023',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-09-20'),
+      lastMaintenanceAt: new Date('2024-11-26'),
+      operationalHours: 465.0,
+      maxReach: 1000,
+      payload: 20,
+      repeatability: 0.015,
+      ipRating: 'IP30',
+      voltage: 100,
+      powerConsumption: 900,
+      location: 'Floor 3, Cell E',
+      description: 'Precision SCARA for quality verification',
+      productionLineId: productionLines[4].id, // Quality Inspection Line E
+    },
+    {
+      name: 'ARM-024',
+      model: 'Staubli TS2-60',
+      manufacturer: 'Staubli',
+      serialNumber: 'STB-2024-024',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-09-28'),
+      lastMaintenanceAt: new Date('2024-11-29'),
+      operationalHours: 445.0,
+      maxReach: 650,
+      payload: 5,
+      repeatability: 0.01,
+      ipRating: 'IP65',
+      voltage: 380,
+      powerConsumption: 750,
+      location: 'Floor 3, Cell F',
+      description: 'Ultra-precise SCARA for micro-inspection tasks',
+      productionLineId: productionLines[4].id, // Quality Inspection Line E
+    },
+    {
+      name: 'ARM-025',
+      model: 'Universal Robots UR5e',
+      manufacturer: 'Universal Robots',
+      serialNumber: 'UR-2024-025',
+      status: 'ONLINE' as const,
+      installationDate: new Date('2024-10-05'),
+      lastMaintenanceAt: new Date('2024-12-01'),
+      operationalHours: 410.0,
+      maxReach: 850,
+      payload: 5,
+      repeatability: 0.03,
+      ipRating: 'IP54',
+      voltage: 100,
+      powerConsumption: 350,
+      location: 'Floor 3, Cell G',
+      description: 'Collaborative robot for flexible inspection workflows',
+      productionLineId: productionLines[4].id, // Quality Inspection Line E
     },
   ];
 
@@ -563,16 +953,26 @@ async function main() {
   console.log('\n✨ Database seeded successfully!');
   console.log('\n📊 Summary:');
   console.log(`   - ${users.length} users`);
+  console.log(`   - ${productionLines.length} production lines`);
   console.log(`   - ${roboticArms.length} robotic arms`);
   console.log(`   - ${totalServoMotors} servo motors (6 per arm)`);
   console.log(`   - ${maintenanceRecords.length} maintenance records`);
-  console.log('\n💡 Robotic Arm Status:');
-  console.log(`   - ONLINE: 6 arms`);
-  console.log(`   - MAINTENANCE: 2 arms`);
-  console.log(`   - OFFLINE: 1 arm`);
-  console.log(`   - ERROR: 1 arm`);
+  console.log('\n🏭 Production Lines (All stations fully assigned):');
+  console.log(`   - Assembly Line A: 5 stations with 5 robotic arms`);
+  console.log(`   - Welding Line B: 5 stations with 5 robotic arms`);
+  console.log(`   - Packaging Line C: 5 stations with 5 robotic arms`);
+  console.log(`   - Material Handling Line D: 5 stations with 5 robotic arms`);
+  console.log(`   - Quality Inspection Line E: 5 stations with 5 robotic arms`);
+  console.log('\n💡 Production Line Status:');
+  console.log(`   - ACTIVE: 4 lines`);
+  console.log(`   - MAINTENANCE: 1 line`);
+  console.log('\n🤖 Robotic Arm Status:');
+  console.log(`   - ONLINE: ${roboticArms.filter(a => a.status === 'ONLINE').length} arms`);
+  console.log(`   - MAINTENANCE: ${roboticArms.filter(a => a.status === 'MAINTENANCE').length} arms`);
+  console.log(`   - OFFLINE: ${roboticArms.filter(a => a.status === 'OFFLINE').length} arm`);
+  console.log(`   - ERROR: ${roboticArms.filter(a => a.status === 'ERROR').length} arm`);
   console.log('\n🔧 Servo Motors:');
-  console.log(`   - All 10 robotic arms: 6 servos each (60 total)`);
+  console.log(`   - All ${roboticArms.length} robotic arms: 6 servos each (${totalServoMotors} total)`);
   console.log('\n🔨 Maintenance Records:');
   console.log(`   - Robotic Arms: ~${Math.round(maintenanceRecords.length * 0.3)} records`);
   console.log(`   - Servo Motors: ~${Math.round(maintenanceRecords.length * 0.7)} records`);
