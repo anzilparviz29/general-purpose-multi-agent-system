@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Multi-Agent System Dashboard",
+  title: "AgentX",
   description: "Advanced analytics and monitoring dashboard for multi-agent predictive maintenance system",
   manifest: "/manifest.json",
   appleWebApp: {

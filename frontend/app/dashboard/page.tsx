@@ -128,11 +128,11 @@ const chartData = [
 
 const chartConfig = {
   desktop: {
-    label: "Desktop",
+    label: "Production Units",
     color: "var(--chart-1)",
   },
   mobile: {
-    label: "Mobile",
+    label: "Efficiency %",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -236,9 +236,9 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-col items-stretch border-b p-0 sm:flex-row">
             <div className="flex flex-1 flex-col justify-center gap-1 px-6 py-5 sm:py-6">
-              <CardTitle>Area Chart - Interactive</CardTitle>
+              <CardTitle>System Performance Metrics</CardTitle>
               <CardDescription>
-                Showing total visitors for the last 3 months
+                Production output and efficiency trends over the last 3 months
               </CardDescription>
               <div className="flex gap-2 pt-3">
                 <Button
