@@ -6,6 +6,7 @@ async function main() {
   console.log('🌱 Seeding database...');
 
   // Clear existing data
+  await prisma.maintenanceRecord.deleteMany();
   await prisma.servoMotor.deleteMany();
   await prisma.roboticArm.deleteMany();
   await prisma.user.deleteMany();
@@ -228,9 +229,8 @@ async function main() {
   for (let i = 0; i < armConfigs.length; i++) {
     const armConfig = armConfigs[i];
     
-    // Only create servo motors for the first 3 arms (ARM-001, ARM-002, ARM-009)
-    // This leaves some arms without servos for testing
-    const shouldCreateServos = i === 0 || i === 1 || i === 8;
+    // Create servo motors for ALL robotic arms (all 10 arms get 6 servos each)
+    const shouldCreateServos = true;
     
     const servoMotorsData = shouldCreateServos ? [
             {
@@ -440,21 +440,142 @@ async function main() {
   console.log(`✓ Created ${roboticArms.length} robotic arms`);
   console.log(`✓ Created ${totalServoMotors} servo motors`);
 
+  // Create maintenance records for robotic arms and servo motors
+  const maintenanceRecords: any[] = [];
+  const maintenanceTypes = ['PREVENTIVE', 'CORRECTIVE', 'EMERGENCY', 'PREDICTIVE', 'INSPECTION'];
+  const maintenanceStatuses = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'OVERDUE'];
+  const maintenancePriorities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+  const technicians = ['John Smith', 'Maria Garcia', 'Chen Wei', 'Sarah Johnson', 'Ahmed Hassan'];
+
+  // Create maintenance records for each robotic arm
+  for (let i = 0; i < roboticArms.length; i++) {
+    const arm = roboticArms[i];
+    
+    // 2-3 maintenance records per robotic arm
+    const numRecords = Math.floor(Math.random() * 2) + 2;
+    
+    for (let j = 0; j < numRecords; j++) {
+      const type = maintenanceTypes[Math.floor(Math.random() * maintenanceTypes.length)] as any;
+      const status = maintenanceStatuses[Math.floor(Math.random() * maintenanceStatuses.length)] as any;
+      const priority = maintenancePriorities[Math.floor(Math.random() * maintenancePriorities.length)] as any;
+      const technician = technicians[Math.floor(Math.random() * technicians.length)];
+      
+      const daysAgo = Math.floor(Math.random() * 90) + 1;
+      const scheduledDate = new Date();
+      scheduledDate.setDate(scheduledDate.getDate() - daysAgo);
+      
+      const isCompleted = status === 'COMPLETED';
+      const startedAt = isCompleted ? new Date(scheduledDate.getTime() + 60 * 60 * 1000) : null;
+      const completedAt = isCompleted ? new Date(startedAt!.getTime() + (Math.random() * 4 + 1) * 60 * 60 * 1000) : null;
+      const downtimeHours = completedAt && startedAt ? (completedAt.getTime() - startedAt.getTime()) / (1000 * 60 * 60) : null;
+      
+      const maintenanceRecord = await prisma.maintenanceRecord.create({
+        data: {
+          activityId: `MA-${new Date().getFullYear()}-ARM-${String(i + 1).padStart(3, '0')}-${String(j + 1).padStart(2, '0')}`,
+          roboticArmId: arm.id,
+          equipmentName: arm.name,
+          type,
+          status,
+          priority,
+          scheduledDate,
+          startedAt,
+          completedAt,
+          downtimeHours,
+          estimatedDowntimeHours: Math.random() * 3 + 1,
+          technician,
+          description: `${type.toLowerCase().replace('_', ' ')} maintenance for ${arm.name}`,
+          notes: isCompleted ? 'Maintenance completed successfully. All systems operational.' : 'Scheduled maintenance activity.',
+          issueReported: type === 'EMERGENCY' || type === 'CORRECTIVE' ? 'System performance degradation detected' : null,
+          rootCause: isCompleted && (type === 'EMERGENCY' || type === 'CORRECTIVE') ? 'Wear and tear on mechanical components' : null,
+          actionsTaken: isCompleted ? 'Replaced worn components, lubricated joints, calibrated sensors' : null,
+          partsReplaced: isCompleted ? 'Servo motor bearings, lubricant' : null,
+          laborCost: isCompleted ? Math.random() * 500 + 200 : 0,
+          partsCost: isCompleted ? Math.random() * 1000 + 300 : 0,
+          totalCost: isCompleted ? Math.random() * 1500 + 500 : 0,
+          failureOccurred: type === 'EMERGENCY',
+          timeToRepairHours: isCompleted ? downtimeHours : null,
+          checklistCompleted: isCompleted,
+          nextMaintenanceDate: isCompleted ? new Date(completedAt!.getTime() + 90 * 24 * 60 * 60 * 1000) : null,
+        },
+      });
+      maintenanceRecords.push(maintenanceRecord);
+    }
+    
+    // Create maintenance records for each servo motor
+    if (arm.servoMotors && arm.servoMotors.length > 0) {
+      for (const servo of arm.servoMotors) {
+        // 1-2 maintenance records per servo motor
+        const numServoRecords = Math.floor(Math.random() * 2) + 1;
+        
+        for (let k = 0; k < numServoRecords; k++) {
+          const type = maintenanceTypes[Math.floor(Math.random() * maintenanceTypes.length)] as any;
+          const status = maintenanceStatuses[Math.floor(Math.random() * maintenanceStatuses.length)] as any;
+          const priority = maintenancePriorities[Math.floor(Math.random() * maintenancePriorities.length)] as any;
+          const technician = technicians[Math.floor(Math.random() * technicians.length)];
+          
+          const daysAgo = Math.floor(Math.random() * 60) + 1;
+          const scheduledDate = new Date();
+          scheduledDate.setDate(scheduledDate.getDate() - daysAgo);
+          
+          const isCompleted = status === 'COMPLETED';
+          const startedAt = isCompleted ? new Date(scheduledDate.getTime() + 30 * 60 * 1000) : null;
+          const completedAt = isCompleted ? new Date(startedAt!.getTime() + (Math.random() * 2 + 0.5) * 60 * 60 * 1000) : null;
+          const downtimeHours = completedAt && startedAt ? (completedAt.getTime() - startedAt.getTime()) / (1000 * 60 * 60) : null;
+          
+          const maintenanceRecord = await prisma.maintenanceRecord.create({
+            data: {
+              activityId: `MA-${new Date().getFullYear()}-SERVO-${servo.motorId}-${String(k + 1).padStart(2, '0')}`,
+              servoMotorId: servo.id,
+              roboticArmId: arm.id,
+              equipmentName: servo.motorName,
+              type,
+              status,
+              priority,
+              scheduledDate,
+              startedAt,
+              completedAt,
+              downtimeHours,
+              estimatedDowntimeHours: Math.random() * 2 + 0.5,
+              technician,
+              description: `${type.toLowerCase().replace('_', ' ')} maintenance for ${servo.motorName} (${servo.jointPosition})`,
+              notes: isCompleted ? 'Servo motor maintenance completed. Performance within acceptable parameters.' : 'Scheduled servo motor check.',
+              issueReported: type === 'EMERGENCY' || type === 'CORRECTIVE' ? 'Unusual vibration or temperature detected' : null,
+              rootCause: isCompleted && (type === 'EMERGENCY' || type === 'CORRECTIVE') ? 'Bearing wear, lubrication depletion' : null,
+              actionsTaken: isCompleted ? 'Replaced bearings, applied fresh lubricant, recalibrated encoder' : null,
+              partsReplaced: isCompleted ? 'Motor bearings, encoder calibration kit' : null,
+              laborCost: isCompleted ? Math.random() * 200 + 100 : 0,
+              partsCost: isCompleted ? Math.random() * 500 + 150 : 0,
+              totalCost: isCompleted ? Math.random() * 700 + 250 : 0,
+              failureOccurred: type === 'EMERGENCY',
+              timeToRepairHours: isCompleted ? downtimeHours : null,
+              checklistCompleted: isCompleted,
+              nextMaintenanceDate: isCompleted ? new Date(completedAt!.getTime() + 60 * 24 * 60 * 60 * 1000) : null,
+            },
+          });
+          maintenanceRecords.push(maintenanceRecord);
+        }
+      }
+    }
+  }
+
+  console.log(`✓ Created ${maintenanceRecords.length} maintenance records`);
+
   console.log('\n✨ Database seeded successfully!');
   console.log('\n📊 Summary:');
   console.log(`   - ${users.length} users`);
   console.log(`   - ${roboticArms.length} robotic arms`);
-  console.log(`   - ${totalServoMotors} servo motors`);
+  console.log(`   - ${totalServoMotors} servo motors (6 per arm)`);
+  console.log(`   - ${maintenanceRecords.length} maintenance records`);
   console.log('\n💡 Robotic Arm Status:');
   console.log(`   - ONLINE: 6 arms`);
   console.log(`   - MAINTENANCE: 2 arms`);
   console.log(`   - OFFLINE: 1 arm`);
   console.log(`   - ERROR: 1 arm`);
   console.log('\n🔧 Servo Motors:');
-  console.log(`   - ARM-001: 6 servos (all joints)`);
-  console.log(`   - ARM-002: 6 servos (all joints)`);
-  console.log(`   - ARM-009: 6 servos (all joints)`);
-  console.log(`   - Other arms: No servos (ready for testing)`);;
+  console.log(`   - All 10 robotic arms: 6 servos each (60 total)`);
+  console.log('\n🔨 Maintenance Records:');
+  console.log(`   - Robotic Arms: ~${Math.round(maintenanceRecords.length * 0.3)} records`);
+  console.log(`   - Servo Motors: ~${Math.round(maintenanceRecords.length * 0.7)} records`);
 }
 
 main()

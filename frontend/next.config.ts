@@ -6,7 +6,7 @@ const withPWA = withPWAInit({
   disable: process.env.NODE_ENV === "development",
   register: true,
   reloadOnOnline: true,
-  cacheOnFrontendNav: true,
+  cacheOnFrontEndNav: true,
   fallbacks: {
     document: "/~offline",
   },
